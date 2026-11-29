@@ -1,0 +1,155 @@
+package io.github.eyalshimshi.opentiles.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.annotation.StringRes
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.eyalshimshi.opentiles.CrashReporter
+import io.github.eyalshimshi.opentiles.OpenTilesApplication
+import io.github.eyalshimshi.opentiles.R
+import io.github.eyalshimshi.opentiles.data.AppSettings
+import io.github.eyalshimshi.opentiles.data.BoardStyle
+import io.github.eyalshimshi.opentiles.data.Song
+import io.github.eyalshimshi.opentiles.data.ThemeMode
+import io.github.eyalshimshi.opentiles.data.TileSpeed
+import io.github.eyalshimshi.opentiles.game.Difficulty
+import io.github.eyalshimshi.opentiles.game.GameResult
+import io.github.eyalshimshi.opentiles.play.GameController
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+sealed interface Screen {
+    data object Home : Screen
+    data object Settings : Screen
+    class Game(val controller: GameController) : Screen
+    class Results(val song: Song, val difficulty: Difficulty, val result: GameResult, val newBest: Boolean) : Screen
+}
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val container = (application as OpenTilesApplication).container
+    private val library = container.library
+
+    val settings: StateFlow<AppSettings?> =
+        container.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val songs: StateFlow<List<Song>?> = library.songs
+    val progress: StateFlow<Map<String, Int>> = library.progress
+
+    private val screenState = MutableStateFlow<Screen>(Screen.Home)
+    val screen: StateFlow<Screen> = screenState.asStateFlow()
+
+    private val crashState = MutableStateFlow(CrashReporter.lastReport(application))
+    val crashReport: StateFlow<String?> = crashState.asStateFlow()
+
+    private val messageState = MutableStateFlow<Int?>(null)
+
+    /** A short message for the snackbar (a string resource), shown once. */
+    val message: StateFlow<Int?> = messageState.asStateFlow()
+
+    fun addSong(uri: Uri) = library.add(uri)
+
+    fun removeSong(song: Song) = library.remove(song)
+
+    fun remakeTiles(song: Song) = library.analyze(song)
+
+    fun artworkFile(song: Song) = library.artworkFile(song)
+
+    /** Plays [song] at the chosen difficulty: one tap from the list to the game. */
+    fun play(song: Song) {
+        val current = settings.value ?: return
+        when {
+            progress.value.containsKey(song.id) -> show(R.string.message_still_making)
+            song.problem != null -> library.analyze(song)
+            song.chartVersion == 0 -> {
+                library.analyze(song)
+                show(R.string.message_still_making)
+            }
+            else -> viewModelScope.launch {
+                val chart = container.loadChart(song.id)
+                if (chart == null) {
+                    library.analyze(song)
+                    show(R.string.message_still_making)
+                    return@launch
+                }
+                closeGame()
+                val difficulty = current.difficulty
+                val controller = GameController(
+                    context = getApplication<Application>(),
+                    song = song,
+                    chart = chart,
+                    difficulty = difficulty,
+                    settings = current,
+                    scope = viewModelScope,
+                    onFinish = { result -> onFinished(song, difficulty, result) },
+                )
+                screenState.value = Screen.Game(controller)
+            }
+        }
+    }
+
+    fun playAgain() {
+        val song = when (val current = screenState.value) {
+            is Screen.Game -> current.controller.song
+            is Screen.Results -> current.song
+            else -> return
+        }
+        // The library may have newer best scores than the screen's copy.
+        play(songs.value?.firstOrNull { it.id == song.id } ?: song)
+    }
+
+    fun openSettings() {
+        screenState.value = Screen.Settings
+    }
+
+    fun goHome() {
+        closeGame()
+        screenState.value = Screen.Home
+    }
+
+    /** The app went to the background: never let a game run on unseen. */
+    fun onAppPaused() {
+        (screenState.value as? Screen.Game)?.controller?.pause()
+    }
+
+    fun dismissCrash() {
+        CrashReporter.clear(getApplication<Application>())
+        crashState.value = null
+    }
+
+    fun messageShown() {
+        messageState.value = null
+    }
+
+    fun setDifficulty(value: Difficulty) = container.settings.setDifficulty(value)
+    fun setThemeMode(value: ThemeMode) = container.settings.setThemeMode(value)
+    fun setPureBlack(value: Boolean) = container.settings.setPureBlack(value)
+    fun setDynamicColor(value: Boolean) = container.settings.setDynamicColor(value)
+    fun setAccentColor(value: Int?) = container.settings.setAccentColor(value)
+    fun setBoardStyle(value: BoardStyle) = container.settings.setBoardStyle(value)
+    fun setClassic(value: Boolean) = container.settings.setClassic(value)
+    fun setSpeed(value: TileSpeed) = container.settings.setSpeed(value)
+    fun setOffset(value: Int) = container.settings.setOffset(value)
+    fun setAnimations(value: Boolean) = container.settings.setAnimations(value)
+
+    override fun onCleared() {
+        closeGame()
+    }
+
+    private fun onFinished(song: Song, difficulty: Difficulty, result: GameResult) {
+        val newBest = result.score > 0 && library.record(song, difficulty, result)
+        screenState.value = Screen.Results(song, difficulty, result, newBest)
+    }
+
+    private fun closeGame() {
+        (screenState.value as? Screen.Game)?.controller?.close()
+    }
+
+    private fun show(@StringRes message: Int) {
+        messageState.value = message
+    }
+}

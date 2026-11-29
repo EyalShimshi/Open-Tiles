@@ -1,0 +1,181 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    # A tag such as v1.0.0 makes an official release.
+    tags: ["v*"]
+    # Documentation needs no build (and mustn't cancel one that is running).
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 9.5.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.5.0"
+
+      # The release key (an encrypted repository secret) signs every build, so each APK installs
+      # over the previous one. Create it once with "Create release signing key" (MAINTAINING.md).
+      - name: Restore the release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          IS_TAG: ${{ github.ref_type == 'tag' }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            if [ "$IS_TAG" = "true" ]; then
+              echo "::error::Releases must be signed with the release key. Add the RELEASE_KEYSTORE_BASE64 and RELEASE_KEYSTORE_PASSWORD secrets first (MAINTAINING.md)."
+              exit 1
+            fi
+            echo "::warning::No release key yet: this build is signed with a throwaway key."
+            {
+              echo "## Signing key missing"
+              echo "This build is signed with a throwaway key, so it won't install over other builds."
+              echo "Run **Actions → Create release signing key** once and add its two secrets (MAINTAINING.md)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+
+      - name: Build the release APK
+        id: build
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          APP_VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          set -o pipefail
+          gradle assembleRelease 2>&1 | tee build.log
+
+      # The useful error lines, in a box on the run's Summary page, ready to copy.
+      - name: Show build errors in the summary
+        if: failure() && steps.build.outcome == 'failure'
+        run: |
+          {
+            echo "## Build errors (copy everything in the box below)"
+            echo '```'
+            grep -E '^e: ' build.log | head -n 120 || true
+            grep -E -A 12 '^\* What went wrong' build.log | head -n 80 || true
+            grep -E 'AAPT: error|error: resource|ERROR:' build.log | head -n 40 || true
+            rules=app/build/outputs/mapping/release/missing_rules.txt
+            if [ -f "$rules" ]; then
+              echo "R8 suggests adding these lines to app/proguard-rules.pro:"
+              cat "$rules"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rename the APK
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "open-tiles-${{ github.run_number }}.apk"
+          # Decodes crash reports from this build (Decode crash report workflow); zipped, it's a tenth of the size.
+          cp app/build/outputs/mapping/release/mapping.txt "mapping-${{ github.run_number }}.txt"
+          zip -q -9 "mapping-${{ github.run_number }}.zip" "mapping-${{ github.run_number }}.txt"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            cp app/build/outputs/apk/release/app-release.apk "open-tiles-${{ github.ref_name }}.apk"
+          fi
+
+      - name: Upload the APK as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-tiles-apk-${{ github.run_number }}
+          path: open-tiles-${{ github.run_number }}.apk
+
+      # R8 can remove code that's only reached by reflection, which shows only when the app runs,
+      # so nothing is published until the APK has opened and played on an emulator.
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Smoke test on an emulator
+        id: smoke
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash .github/scripts/smoke-test.sh open-tiles-${{ github.run_number }}.apk mapping-${{ github.run_number }}.txt
+
+      - name: Keep the smoke test's screenshot and log
+        if: always() && steps.smoke.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-${{ github.run_number }}
+          path: |
+            smoke-test-*.png
+            decoded.txt
+          if-no-files-found: ignore
+
+      - name: Publish a GitHub pre-release with the APK
+        if: github.ref_type == 'branch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Open Tiles build ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          files: |
+            open-tiles-${{ github.run_number }}.apk
+            mapping-${{ github.run_number }}.zip
+          body: |
+            Development build ${{ github.run_number }} of commit ${{ github.sha }}.
+            Install: open this page on your phone and tap `open-tiles-${{ github.run_number }}.apk`, or run
+            `adb install -r open-tiles-${{ github.run_number }}.apk` on a computer.
+            `mapping-${{ github.run_number }}.zip` decodes crash reports from this build.
+
+      - name: Publish the official release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Open Tiles ${{ github.ref_name }}
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            open-tiles-${{ github.ref_name }}.apk
+            mapping-${{ github.run_number }}.zip
+          body: |
+            Install `open-tiles-${{ github.ref_name }}.apk` on Android 8 or newer, or get updates automatically with Obtainium.
+            `mapping-${{ github.run_number }}.zip` decodes crash reports from this version.
+
+      - name: Run unit tests
+        id: tests
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest 2>&1 | tee test.log
+
+      - name: Show test failures in the summary
+        if: failure() && steps.tests.outcome == 'failure'
+        run: |
+          {
+            echo "## Test failures (copy everything in the box below)"
+            echo '```'
+            grep -E -B 2 -A 8 'FAILED$|^e: ' test.log | head -n 150 || true
+            grep -E -A 12 '^\* What went wrong' test.log | head -n 40 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
