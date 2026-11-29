@@ -163,14 +163,16 @@ jobs:
             Install `open-tiles-${{ github.ref_name }}.apk` on Android 8 or newer, or get updates automatically with Obtainium.
             `mapping-${{ github.run_number }}.zip` decodes crash reports from this version.
 
+      # Runs even when the smoke test failed, so one CI round reports as much as it can.
       - name: Run unit tests
         id: tests
+        if: always() && steps.build.outcome == 'success'
         run: |
           set -o pipefail
           gradle testDebugUnitTest 2>&1 | tee test.log
 
       - name: Show test failures in the summary
-        if: failure() && steps.tests.outcome == 'failure'
+        if: always() && steps.tests.outcome == 'failure'
         run: |
           {
             echo "## Test failures (copy everything in the box below)"

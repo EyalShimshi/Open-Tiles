@@ -166,7 +166,10 @@ class SongPlayer(
     private fun createTrack(rate: Int, channels: Int): AudioTrack {
         val mask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
         val minimum = AudioTrack.getMinBufferSize(rate, mask, AudioFormat.ENCODING_PCM_16BIT)
-        val bytes = max(minimum * 2, rate * channels * 2 * BUFFER_MS / 1000)
+        // The buffer must hold whole frames: 250 ms of 22,050 Hz mono is 11,025 bytes, which isn't.
+        val frameBytes = channels * 2
+        val wanted = max(minimum * 2, rate * channels * 2 * BUFFER_MS / 1000)
+        val bytes = (wanted + frameBytes - 1) / frameBytes * frameBytes
         return AudioTrack.Builder()
             .setAudioAttributes(attributes)
             .setAudioFormat(
