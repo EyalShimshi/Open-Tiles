@@ -174,7 +174,9 @@ it, as in Magic Tiles. Under any other sound, every attack ≥ 0.35 is new. A so
 new interrupts at a step rang until that step. The hold covers whole rows (at least 2, at most 4
 beats) and may end where the next tile starts, as long tiles do in Piano Tiles. Above the level's
 share, the longest holds win. (Builds 3 and 4 let any attack end a hold, stopped one step early
-and kept a free row before the next tile; the drum-filled demo got no holds on Easy and Normal.)
+and kept a free row before the next tile; the drum-filled demo got no holds on Easy and Normal.
+Since build 6 it gets 15 of 94 tiles on Normal, the cap, and 14 of 123 on Hard; Easy's beat
+pulse leaves no room for two-beat holds.)
 
 ### 7.5 Doubles
 

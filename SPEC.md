@@ -92,7 +92,7 @@
 | Spotify (owner asked) | Not integrated (D-28); share / open-with instead | Policy forbids it |
 | DESIGN-PHILOSOPHY.md Material 3 rules | Replaced by the neon system (D-25) | DESIGN-PHILOSOPHY.md is the owner's portable brief and is left unchanged |
 
-**Measured in CI (builds 3–4):**
+**Measured in CI (builds 3–6):**
 - APK: 40.0 MB. Model export 42 s on the first run, then cached; release build about 1.5–2 minutes.
 - The port matches the Python reference: log-mel within 1.1e-4 of torchaudio, ONNX Runtime logits
   within 2.0e-5 of PyTorch over 2,001 frames, the same 85 beats as Python at most 9.9 ms apart.
@@ -103,12 +103,15 @@
   +3.3 ms (+1.0 to +6.0) from its drums. The built-in tracker's grid: +3.0 ms.
 - Onsets on click tracks at 96 and 128 BPM: every click found, 5.3 ms late (median), the lag that
   D-24 subtracts.
-- Demo charts (build 4): Easy 57 tiles in rows of 1 beat; Normal 94 in rows of ½ beat with 3
-  doubles; Hard 123 in rows of ½ beat with 8 doubles and 1 hold. Pitch-to-lane correlation 0.17
-  over 30 melody notes.
-- Emulator (2-core x86_64, Android 14): the demo's tiles (a 40 s song) took 23.6 s with Beat
-  This!, so a 4-minute song may take a few minutes there (phones are faster); 13.3 s of song time
-  after 15 s of play.
+- Demo charts: Easy 57 tiles in rows of 1 beat; Normal 94 in rows of ½ beat with 3 doubles; Hard
+  123 in rows of ½ beat with 8 doubles. Holds: none on Easy and Normal and 1 on Hard in build 4;
+  since build 6 (holds that ring over drums and may end at the next tile), Normal 15 (its 16%
+  cap), Hard 14, Easy none (its beat pulse leaves no room for two-beat holds). Pitch-to-lane
+  correlation 0.17 over 30 melody notes (build 5 briefly −0.03, see SPEC-04 §7.6).
+- Emulator (2-core x86_64, Android 14): the demo's tiles (a 40 s song) took 15.7–29.2 s with
+  Beat This!, so a 4-minute song may take a few minutes there (phones are faster); 13.3–13.5 s of
+  song time after 15 s of play. Since build 5 the smoke test also watches the demo, plays to the
+  results and opens Settings and the calibration; screenshots of each screen are kept.
 
 ## Implementation notes — first build (v0.1)
 
