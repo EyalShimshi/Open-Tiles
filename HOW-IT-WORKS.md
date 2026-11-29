@@ -55,7 +55,8 @@ Detected beats wobble by a few milliseconds and sometimes skip or double one. So
 - **The grid is moved onto the drum hits.** The neural network finds the right beats, but it was
   trained to be forgiven up to 60 ms of timing, and in tests its beats sat a steady 14–19 ms beside
   the actual hits. So Open Tiles measures, over the whole song, how far the strong attacks near the
-  beats are from the grid, and moves the grid by that amount (only when the attacks agree).
+  beats are from the grid, and moves the grid by that amount (only when the attacks agree). In the
+  tests that brought the grid from about 19 ms off to within 3 ms of the true beats.
 - The downbeats from the model show where bars start (and whether the song is in 4 or in 3).
 - The grid is extended to cover the whole song, intro and outro included.
 
@@ -115,8 +116,9 @@ also get a steady pulse on their beats even when no single attack stands out.
 
 ### Long tiles and doubles
 
-- A **long tile** (hold) is made where a note rings on without a new attack for at least two
-  rows, leaving one free row before the next tile.
+- A **long tile** (hold) is made where a note rings on for at least two rows: the sound stays
+  loud and no new note starts (drums may keep playing underneath). Like in Piano Tiles, it can
+  end right where the next tile starts.
 - A **double** (two tiles in one row, two lanes apart, like Piano Tiles) marks the strongest
   accents: a downbeat with a big kick and cymbal, or the start of a louder part. None on Easy.
 

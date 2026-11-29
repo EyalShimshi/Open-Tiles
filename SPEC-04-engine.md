@@ -6,8 +6,8 @@ How a song becomes charts. Code: `app/src/main/java/io/github/eyalshimshi/openti
 Android side (decoding) is `audio/SongAnalyzer.kt`; the model export is `tools/beat_model/`.
 
 Version 2 replaces v1's engine after the owner found v0.1's beat wrong and its tiles of mixed
-lengths (D-21…D-27). `ChartGenerator.VERSION` is 3 (2 was build 3, before the grid was moved onto
-the attacks), so older charts are remade on the first launch.
+lengths (D-21…D-27). `ChartGenerator.VERSION` is 4 (2: build 3; 3: build 4, before holds could
+ring over drums), so older charts are remade on the first launch.
 
 ## 1. Goals
 
@@ -94,7 +94,9 @@ The unit tests compare against the original Python code on a synthetic 40 s band
    true drum hits of two synthetic songs. So the whole grid moves by the strength-weighted median of
    (attack time − nearest beat) over attacks of strength ≥ 0.3 within 60 ms (or ⅕ beat) of a beat,
    less the detector's own lag (5 ms, measured on click tracks), if at least 16 attacks are near
-   beats and their median spread is ≤ 25 ms. Otherwise the grid stays as the model put it.
+   beats and their median spread is ≤ 25 ms. Otherwise the grid stays as the model put it. Build
+   4 measured the result: +1.2 ms on average (−0.6 to +3.0) against the true beats, down from
+   +18.7 ms; the demo song's grid sits +1 to +6 ms from its drums.
 6. **Extend** with the edge beats' length to cover the whole song.
 7. **Bars:** with ≥ 4 model downbeats, beats per bar is 3 if the median downbeat spacing is ≤ 3,
    else 4, and the downbeat phase is the most common beat index modulo that. Without downbeats
@@ -163,8 +165,15 @@ only fills what's left. **Two tiles are never closer than one row.**
 
 A tile becomes a hold when its point has a melody note (≥ 0.25) or an attack (≥ 0.3), and the
 sound **rings on**: stepping forward one grid step at a time, the level stays within 9 dB of the
-attack's and no attack ≥ 0.35 starts. The hold covers whole rows (at least 2, at most 4 beats) and
-ends at least one row before the next tile. Above the level's share, the longest holds win.
+attack's and nothing new starts. Under a melody note (melody ≥ 0.25 with a pitch), new means
+another clear note at a grid step (melody ≥ 0.25): a different pitch (≥ 1 semitone,
+octave-folded), or the same pitch struck again (an attack ≥ 0.35 within 70 ms of the step, from
+0.2 s after the note starts, when the note itself no longer reads as new). Drums may go on under
+it, as in Magic Tiles. Under any other sound, every attack ≥ 0.35 is new. A sound that something
+new interrupts at a step rang until that step. The hold covers whole rows (at least 2, at most 4
+beats) and may end where the next tile starts, as long tiles do in Piano Tiles. Above the level's
+share, the longest holds win. (Builds 3 and 4 let any attack end a hold, stopped one step early
+and kept a free row before the next tile; the drum-filled demo got no holds on Easy and Normal.)
 
 ### 7.5 Doubles
 

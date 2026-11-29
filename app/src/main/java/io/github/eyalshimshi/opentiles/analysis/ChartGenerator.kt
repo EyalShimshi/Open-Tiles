@@ -41,7 +41,7 @@ import kotlin.random.Random
 object ChartGenerator {
 
     /** Raise when the charts change, so that stored charts are made again. */
-    const val VERSION = 3
+    const val VERSION = 4
 
     fun generate(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long): Chart {
         val map = SongMap(features, grid, onsets)
@@ -112,6 +112,8 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
     private val onsetTimes = DoubleArray(onsets.size) { onsets[it].time }
     private val frameDb = FloatArray(features.frameCount) { (20 * log10(features.energy[it] + 1e-9)).toFloat() }
     private val loudDb: Double = percentile(frameDb.filter { it > -60f }.map { it.toDouble() }.toDoubleArray(), 0.95)
+    private val melodyReference: Double =
+        max(percentile(features.newPitchStrength.filter { it > 0f }.map { it.toDouble() }.toDoubleArray(), 0.95), 1e-6)
 
     /** Steps per beat: 4 for straight songs, 3 for swung ones. */
     val steps: Int = detectSwing()
@@ -199,9 +201,8 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
             point.low = max(point.low, onset.low.toDouble())
             point.high = max(point.high, onset.high.toDouble())
         }
-        val melodyReference = max(percentile(features.newPitchStrength.filter { it > 0f }.map { it.toDouble() }.toDoubleArray(), 0.95), 1e-6)
         for (point in points) {
-            point.melody = (features.newNoteStrength(point.time) / melodyReference).coerceIn(0.0, 1.2)
+            point.melody = melodyAt(point.time)
             point.pitch = features.newNoteAt(point.time)
             val melody = 0.8 * point.melody
             point.score = (max(point.onset, melody) + 0.25 * min(point.onset, melody)) * LEVEL_WEIGHT[point.level]
@@ -283,8 +284,8 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
     }
 
     /**
-     * Beats each chosen tile is held for (0 for a tap): where the sound rings on without a new
-     * attack for at least two rows, leaving a free row before the next tile.
+     * Beats each chosen tile is held for (0 for a tap): where the sound rings on for at least two
+     * rows. A hold may end where the next tile starts, as long tiles do in Piano Tiles.
      */
     private fun holds(chosen: List<Point>, rules: Rules, unit: Double): DoubleArray {
         val holds = DoubleArray(chosen.size)
@@ -293,7 +294,7 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
             val point = chosen[i]
             if (point.melody < HOLD_MIN_MELODY && point.onset < HOLD_MIN_ONSET) continue
             val next = if (i + 1 < chosen.size) chosen[i + 1].position else lastPosition
-            val room = min(next - point.position - unit, MAX_HOLD_BEATS)
+            val room = min(next - point.position, MAX_HOLD_BEATS)
             if (room < 2 * unit - EPSILON) continue
             val rings = ringsFor(point, room)
             val beats = floor(rings / unit + EPSILON) * unit
@@ -309,19 +310,48 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
         return holds
     }
 
-    /** How many beats (up to [limit]) the sound at [point] rings on: no new attack, and the level holds up. */
+    /** How clearly a new pitched note starts at [time], against the song's clear ones (0 to 1.2). */
+    private fun melodyAt(time: Double): Double = (features.newNoteStrength(time) / melodyReference).coerceIn(0.0, 1.2)
+
+    /**
+     * How many beats (up to [limit]) the sound at [point] rings on: until it fades or something new
+     * starts. Under a melody note, new means another clear note: a different pitch, or the same one
+     * struck again. Drums may go on under it, as in Magic Tiles. Under any other sound, every
+     * strong attack is new.
+     */
     private fun ringsFor(point: Point, limit: Double): Double {
         val attackDb = averageDb(point.time + 0.03, point.time + 0.12)
+        val pitched = point.melody >= HOLD_MIN_MELODY && !point.pitch.isNaN()
         val stepBeats = 1.0 / steps
+        val after = point.time + OWN_ATTACK_SECONDS
         var beats = 0.0
         while (beats + stepBeats <= limit + EPSILON) {
-            val position = point.position + beats + stepBeats
-            val time = grid.timeOf(position)
+            val reached = beats + stepBeats
+            val time = grid.timeOf(point.position + reached)
+            val from = max(after, time - STEP_SLACK_SECONDS)
+            val to = time + STEP_SLACK_SECONDS
+            // Something new at this step: the sound lasted until here.
+            val newHere = if (pitched) anotherNoteAt(point, time, from, to) else strongOnsetBetween(from, to)
+            if (newHere) return reached
+            // It faded, or something new started between the steps.
             if (averageDb(time - 0.02, time + 0.02) < attackDb - HOLD_DROP_DB) break
-            if (strongOnsetBetween(point.time + 0.08, time)) break
-            beats += stepBeats
+            if (!pitched && strongOnsetBetween(after, from)) break
+            beats = reached
         }
         return beats
+    }
+
+    /**
+     * Whether another clear note starts at [time]: a different pitch from [held]'s, or the same
+     * one struck again (an attack from [from] to [to]). For a moment after it starts, a note still
+     * reads as new itself, so a repeat only counts after that.
+     */
+    private fun anotherNoteAt(held: Point, time: Double, from: Double, to: Double): Boolean {
+        if (melodyAt(time) < HOLD_MIN_MELODY) return false
+        val pitch = features.newNoteAt(time)
+        if (pitch.isNaN()) return false
+        if (abs(foldOctave(pitch, held.pitch) - held.pitch) >= 1f) return true
+        return time - held.time >= OWN_NOTE_SECONDS && strongOnsetBetween(from, to)
     }
 
     private fun strongOnsetBetween(from: Double, to: Double): Boolean {
@@ -473,6 +503,9 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
         const val HOLD_MIN_ONSET = 0.3
         const val HOLD_DROP_DB = 9.0
         const val HOLD_BREAKING_ONSET = 0.35f
+        const val STEP_SLACK_SECONDS = 0.07
+        const val OWN_ATTACK_SECONDS = 0.08
+        const val OWN_NOTE_SECONDS = 0.2
         const val MELODY_WINDOW_SECONDS = 6.0
         const val PITCH_MEMORY_SECONDS = 2.5
     }

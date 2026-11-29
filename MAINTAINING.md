@@ -8,7 +8,7 @@ Notes for the owner and future maintainers: how builds are made and released, th
   1. the **beat model**: restored from the Actions cache, or exported again when `tools/beat_model/` changed (below);
   2. a release build, shrunk and obfuscated by R8;
   3. on failure, the error lines in a box on the run's Summary page;
-  4. a smoke test on an Android 14 emulator: open the app, wait for the demo song's tiles (it warns if the beats didn't come from the model), press START, play for 15 seconds, go to the home screen, come back;
+  4. a smoke test on an Android 14 emulator (320 × 640, so it scrolls to buttons below the fold): open the app, wait for the demo song's tiles (it warns if the beats didn't come from the model), watch the demo for 8 seconds, press START, play for 15 seconds, go to the home screen, come back, resume and play on to the results, then open Settings and start the timing calibration;
   5. a **pre-release** named `build-<run number>` with `open-tiles-<run number>.apk` and `mapping-<run number>.zip`;
   6. the unit tests, with any failures, and **what the analysis tests measured** (tempo, beat errors, timings), on the Summary page.
 - **Documentation-only pushes** (`*.md`, `LICENSE`) don't build.

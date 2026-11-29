@@ -32,7 +32,7 @@ Open Tiles runs on Android 8.0 and newer (ARM phones, 64- or 32-bit; x86-64 emul
 - **Automatic updates:** in [Obtainium](https://github.com/ImranR98/Obtainium), add `https://github.com/EyalShimshi/Open-Tiles` and turn on *Include prereleases*.
 - **From a computer:** `adb install -r open-tiles-<number>.apk`.
 
-The app is larger than most (tens of MB): it carries the beat-tracking model and the engine that runs it.
+The APK is about 40 MB: it carries the beat-tracking model and the engine that runs it.
 
 ## How to play
 

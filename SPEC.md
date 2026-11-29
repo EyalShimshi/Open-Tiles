@@ -92,7 +92,23 @@
 | Spotify (owner asked) | Not integrated (D-28); share / open-with instead | Policy forbids it |
 | DESIGN-PHILOSOPHY.md Material 3 rules | Replaced by the neon system (D-25) | DESIGN-PHILOSOPHY.md is the owner's portable brief and is left unchanged |
 
-**Measured in CI (build 3):** filled in from the run's summary after the build (see below).
+**Measured in CI (builds 3–4):**
+- APK: 40.0 MB. Model export 42 s on the first run, then cached; release build about 1.5–2 minutes.
+- The port matches the Python reference: log-mel within 1.1e-4 of torchaudio, ONNX Runtime logits
+  within 2.0e-5 of PyTorch over 2,001 frames, the same 85 beats as Python at most 9.9 ms apart.
+- Beat This! grid against the true beats of a 128 BPM synthetic song: +18.7 ms on average (+17.0
+  to +20.5) from the model alone, **+1.2 ms (−0.6 to +3.0) after moving it onto the attacks**
+  (D-24, build 4).
+- Demo song end to end with the model: analyzed in 1.7 s on the CI machine's CPU; its grid sits
+  +3.3 ms (+1.0 to +6.0) from its drums. The built-in tracker's grid: +3.0 ms.
+- Onsets on click tracks at 96 and 128 BPM: every click found, 5.3 ms late (median), the lag that
+  D-24 subtracts.
+- Demo charts (build 4): Easy 57 tiles in rows of 1 beat; Normal 94 in rows of ½ beat with 3
+  doubles; Hard 123 in rows of ½ beat with 8 doubles and 1 hold. Pitch-to-lane correlation 0.17
+  over 30 melody notes.
+- Emulator (2-core x86_64, Android 14): the demo's tiles (a 40 s song) took 23.6 s with Beat
+  This!, so a 4-minute song may take a few minutes there (phones are faster); 13.3 s of song time
+  after 15 s of play.
 
 ## Implementation notes — first build (v0.1)
 

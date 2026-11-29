@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs the release APK on an emulator before it's published. R8 removes code it thinks is unused,
 # and code reached only by reflection breaks only when the app runs. Opens Open Tiles, waits for the
-# built-in demo song's tiles, starts it, lets it play, goes to the home screen (which pauses the
-# game) and comes back. Fails if the app crashes; crashes are shown with the original names,
+# built-in demo song's tiles, watches its demo, starts it, lets it play, goes to the home screen
+# (which pauses the game), comes back, plays on to the results, then opens the settings and the
+# calibration. Fails if the app crashes or a screen doesn't appear; crashes are shown with the original names,
 # decoded with the build's mapping file. Taps elements by their English labels (the Start tile's is
 # shown in capitals).
 # Usage: smoke-test.sh <apk> <mapping.txt>
@@ -71,18 +72,75 @@ collect_diagnostics() {
   decode diagnostics.txt
 }
 
-# Taps the element whose text or description is exactly $1.
+# Taps the element whose text or description is exactly $1 (a long press when $2 is "long").
+# Returns 1 when none is on the screen (partly hidden at the bottom edge counts as not).
 tap_text() {
-  local bounds x1 y1 x2 y2
-  bounds=$(dump_screen | grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"[^\"]+\"" | head -n 1 |
-    grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]')
-  if [ -z "$bounds" ]; then return 1; fi
-  read -r x1 y1 x2 y2 <<< "$(echo "$bounds" | tr -c '0-9' ' ')"
-  adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+  local match x1 y1 x2 y2 x y
+  while read -r match; do
+    if [ -z "$match" ]; then continue; fi
+    read -r x1 y1 x2 y2 <<< "$(echo "$match" | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]$' | tr -c '0-9' ' ')"
+    if [ -z "${y2:-}" ] || [ $((y2 - y1)) -lt 12 ] || [ "$y2" -gt $((screen_height - 8)) ]; then continue; fi
+    x=$(((x1 + x2) / 2))
+    y=$(((y1 + y2) / 2))
+    if [ "${2:-}" = "long" ]; then
+      adb shell input swipe "$x" "$y" "$x" "$y" 1200 < /dev/null
+    else
+      adb shell input tap "$x" "$y" < /dev/null
+    fi
+    return 0
+  done <<< "$(dump_screen | grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"[^\"]+\"" | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]')"
+  return 1
+}
+
+# Waits up to $2 seconds for the element $1 and taps it; fails the test with $3 if it never shows.
+tap_when_shown() {
+  local deadline=$((SECONDS + $2))
+  until tap_text "$1"; do
+    check_no_crash "while waiting for \"$1\""
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      collect_diagnostics
+      fail "$3" decoded.txt
+    fi
+    sleep 2
+  done
+}
+
+# Waits up to $2 seconds for the text $1; fails the test with $3 if it never shows.
+wait_for_text() {
+  local deadline=$((SECONDS + $2))
+  until dump_screen | grep -q "text=\"$1\""; do
+    check_no_crash "while waiting for \"$1\""
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      collect_diagnostics
+      fail "$3" decoded.txt
+    fi
+    sleep 2
+  done
+}
+
+# Taps the element $1 on a screen that scrolls, scrolling down until it's in view; fails the test
+# with $2 if it never is. (The emulator's screen is small: 320 x 640.)
+tap_scrolling_to() {
+  local attempt
+  for attempt in 1 2 3 4 5 6; do
+    if tap_text "$1"; then return 0; fi
+    check_no_crash "while looking for \"$1\""
+    adb shell input swipe $((screen_width / 2)) $((screen_height * 7 / 10)) $((screen_width / 2)) $((screen_height * 3 / 10)) 600
+    sleep 1
+  done
+  collect_diagnostics
+  fail "$2" decoded.txt
 }
 
 adb install -r "$apk" || fail "The APK didn't install"
 adb logcat -c || true
+size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -n 1)
+screen_width=${size%x*}
+screen_height=${size#*x}
+if [ -z "$size" ]; then
+  screen_width=1080
+  screen_height=1920
+fi
 
 echo "Opening Open Tiles"
 adb shell am start -W -n "$pkg/.MainActivity"
@@ -116,17 +174,21 @@ fi
 model=$(adb logcat -d -s OpenTiles:I | grep -E 'Beat model loaded|No beat model' | tail -n 1)
 if [ -n "$model" ]; then echo "- $model" >> "$summary"; fi
 
+echo "Watching the demo song play itself"
+tap_text "Ode to Joy" long || { collect_diagnostics; fail "There is no \"Ode to Joy\" row to long-press" decoded.txt; }
+sleep 2
+screenshot song-dialog
+tap_when_shown "WATCH DEMO" 10 "The song dialog showed no Watch demo button"
+sleep 8
+check_no_crash "while the demo played"
+screenshot demo
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+check_no_crash "after leaving the demo"
+
 echo "Playing the demo song"
-tap_text "Ode to Joy" || { collect_diagnostics; fail "There is no \"Ode to Joy\" row to tap" decoded.txt; }
-deadline=$((SECONDS + 30))
-until tap_text "START"; do
-  check_no_crash "while opening the game"
-  if [ "$SECONDS" -ge "$deadline" ]; then
-    collect_diagnostics
-    fail "The game showed no Start tile within 30 seconds" decoded.txt
-  fi
-  sleep 2
-done
+tap_when_shown "Ode to Joy" 10 "There is no \"Ode to Joy\" row to tap after the demo"
+tap_when_shown "START" 30 "The game showed no Start tile within 30 seconds"
 sleep 6
 screenshot game
 sleep 9
@@ -153,5 +215,29 @@ sleep 4
 check_no_crash "when coming back"
 screenshot paused
 
-echo "Smoke test passed: Open Tiles opened, made the demo song's tiles, played it and paused in the background."
-echo "Smoke test passed: Open Tiles opened, made the demo song's tiles, played it and paused in the background." >> "$summary"
+echo "Playing on to the results"
+tap_when_shown "RESUME" 10 "The paused game showed no Resume button"
+wait_for_text "SCORE" 75 "The results didn't show within 75 seconds of resuming"
+sleep 2
+screenshot results
+tap_scrolling_to "CHOOSE ANOTHER SONG" "The results showed no Choose another song button"
+sleep 2
+
+echo "Opening the settings and the calibration"
+tap_when_shown "Settings" 10 "The home screen showed no Settings button"
+sleep 2
+screenshot settings
+tap_scrolling_to "CALIBRATE TIMING" "The settings showed no Calibrate timing button"
+sleep 2
+tap_scrolling_to "START" "The calibration showed no Start button"
+sleep 4
+check_no_crash "while calibrating"
+screenshot calibration
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+check_no_crash "after the settings"
+
+echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, and opened the settings and the calibration."
+echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, and opened the settings and the calibration." >> "$summary"

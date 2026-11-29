@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUp
@@ -240,6 +241,13 @@ private fun DrawScope.drawBoard(controller: GameController, frameNanos: Long, co
     val beatsAbove = lineY / pxPerBeat
     val beatsBelow = (height - lineY) / pxPerBeat
     fun yOf(beat: Double): Float = lineY - ((beat - nowBeat) * pxPerBeat).toFloat()
+    // Every tap tile is one row tall, so one gradient (from a tile's top) serves them all.
+    val shine = Brush.verticalGradient(
+        0f to colors.tileTop.copy(alpha = 0.8f),
+        0.85f to colors.tileTop.copy(alpha = 0f),
+        startY = 0f,
+        endY = (tileBeats * pxPerBeat).toFloat(),
+    )
 
     if (colors.haze.alpha > 0f) drawRect(Brush.verticalGradient(listOf(colors.haze, Color.Transparent), startY = 0f, endY = lineY))
     for (lane in 0 until LANES) {
@@ -278,8 +286,8 @@ private fun DrawScope.drawBoard(controller: GameController, frameNanos: Long, co
                 judgement == Judgement.MISS -> {
                     if (blinkOn) drawRect(colors.miss, Offset(left, top), Size(tileWidth, bottom - top))
                 }
-                tile.isHold -> drawHold(controller, index, left, top, bottom, tileWidth, lineY, yOf(tile.beat + tileBeats), colors, ink, nowMs)
-                judgement == null -> drawTile(left, top, tileWidth, bottom - top, colors, ink)
+                tile.isHold -> drawHold(controller, index, left, top, bottom, tileWidth, lineY, yOf(tile.beat + tileBeats), colors, ink, shine, nowMs)
+                judgement == null -> drawTile(left, top, tileWidth, bottom - top, colors, ink, shine)
                 else -> drawHitTile(left, top, tileWidth, bottom - top, nowMs - session.judgedAt(index), index, colors, effects, ink)
             }
         }
@@ -309,8 +317,8 @@ private fun DrawScope.drawBoard(controller: GameController, frameNanos: Long, co
     }
 }
 
-/** A waiting tile: solid neon with a lighter top and a bright lower edge, glowing. */
-private fun DrawScope.drawTile(left: Float, top: Float, width: Float, height: Float, colors: BoardColors, ink: Ink) {
+/** A waiting tile: solid neon fading from a lighter top, with a bright lower edge, glowing. */
+private fun DrawScope.drawTile(left: Float, top: Float, width: Float, height: Float, colors: BoardColors, ink: Ink, shine: Brush) {
     val topLeft = Offset(left, top)
     val size = Size(width, height)
     if (colors.glow.alpha > 0f) {
@@ -318,7 +326,7 @@ private fun DrawScope.drawTile(left: Float, top: Float, width: Float, height: Fl
         drawRect(colors.glow, topLeft, size, alpha = 0.25f, style = ink.glowNarrow)
     }
     drawRect(colors.tile, topLeft, size)
-    drawRect(colors.tileTop, topLeft, Size(width, height * 0.45f), alpha = 0.75f)
+    translate(left, top) { drawRect(shine, size = size) }
     drawRect(Color.White, Offset(left, top + height - ink.edge), Size(width, ink.edge), alpha = 0.45f)
 }
 
@@ -382,6 +390,7 @@ private fun DrawScope.drawHold(
     headTop: Float,
     colors: BoardColors,
     ink: Ink,
+    shine: Brush,
     nowMs: Double,
 ) {
     val session = controller.session
@@ -405,8 +414,9 @@ private fun DrawScope.drawHold(
     drawLine(colors.holdLine, Offset(center, top + ink.gap * 3), Offset(center, visibleBottom - ink.gap * 3), strokeWidth = ink.holdLine, alpha = if (judged && !holding) 0.3f else 0.85f)
     if (!judged) {
         // The head: hit it like a tap tile, then keep the finger down.
-        drawRect(colors.tile, Offset(left, headTop), Size(width, bottom - headTop))
-        drawRect(colors.tileTop, Offset(left, headTop), Size(width, (bottom - headTop) * 0.45f), alpha = 0.75f)
+        val head = Size(width, bottom - headTop)
+        drawRect(colors.tile, Offset(left, headTop), head)
+        translate(left, headTop) { drawRect(shine, size = head) }
         drawRect(Color.White, Offset(left, bottom - ink.edge), Size(width, ink.edge), alpha = 0.45f)
     } else if (holding) {
         val shimmer = (0.6f + 0.4f * sin(nowMs / 70.0).toFloat())

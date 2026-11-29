@@ -117,7 +117,7 @@ Picked song files are never copied: the library keeps their content URI with a p
 | Model memory | ≤ 0.8 GB peak during analysis (one song at a time, no ORT arena) |
 | Frame | < 4 ms of game work at 60 Hz |
 | Start after tapping Start | Immediate: the track is primed while the Start tile shows |
-| APK | Tens of MB (model ~10 MB, ONNX Runtime for 3 ABIs, compressed) |
+| APK | About 40 MB (build 3: 40.0 MB; model ~10 MB, ONNX Runtime for 3 ABIs, compressed) |
 
 ## 10. Technical spikes
 

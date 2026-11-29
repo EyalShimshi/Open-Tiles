@@ -136,7 +136,7 @@ Optional ticks at every tile while playing, mixed into the song (sample-accurate
 | Privacy | No permissions; no network access; nothing leaves the phone |
 | Performance | 60 fps (or the screen's rate) while playing; tile making off the main thread; app start under 1 s on a mid-range phone |
 | Sync | Tiles follow the audio's presentation timestamps; a user offset covers what Android can't measure |
-| Size | Tens of MB since v0.2 (the beat model and ONNX Runtime, accepted by the owner); native libraries compressed |
+| Size | About 40 MB since v0.2 (build 3: 40.0 MB; the beat model and ONNX Runtime for three ABIs, accepted by the owner); native libraries compressed |
 | Compatibility | Android 8.0+ (API 26); phones and tablets; portrait and landscape (the board keeps a phone-like width) |
 | Accessibility | 48 dp targets, labels on every control, results read as sentences; the board itself is a visual timing game (stated) |
 | Languages | English and Hebrew, RTL layouts |

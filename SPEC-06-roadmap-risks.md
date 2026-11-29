@@ -72,7 +72,7 @@ Magic Tiles 3 "Playables" build (no code copied), plus the PT2 community wiki:
 | Audio/visual sync off on some phones or Bluetooth | Medium | High | Presentation timestamps; touch-event timing; two-frame drawing lead; calibration |
 | The model's download source disappears | Low | Medium | SHA-pinned; cached in CI; keep a copy (MAINTAINING.md) |
 | ONNX Runtime updates add telemetry or permissions | Medium | Medium | Pinned to 1.28.0; check manifests before upgrading |
-| APK size (tens of MB) | Certain | Low | Owner accepted; native libraries compressed |
+| APK size (about 40 MB) | Certain | Low | Owner accepted; native libraries compressed |
 | A song file is moved or deleted | Medium | Low | Shown as "Can't find this file", with Remove; shared songs are copied |
 | Trademark complaints | Low | Medium | No "Piano Tiles" in name, icon or store title; disclaimer only |
 | Lost signing key | Low | High | Offline copy kept by the owner (MAINTAINING.md) |

@@ -10,7 +10,7 @@
 | Unit (JVM, with the exported model) | The Kotlin Beat This! against the original Python: log-mel vs torchaudio, logits vs PyTorch, beats; the grid against the true beats of a synthetic band; the demo song end to end with the model | `BeatModelTest` |
 | Unit (JVM) | Beat clock, judgement windows, touching vs timing, lane-edge forgiveness, forgiving and Classic (Piano Tiles) rules, holds and their bonus, autoplay, the smoothing clock | `GameSessionTest` |
 | Model export (CI) | Checkpoint SHA-256; ONNX Runtime vs PyTorch at 1500 and 812 frames (≤ 1e-3) | `tools/beat_model/export.py` |
-| Emulator smoke test | The shrunk release APK on Android 14: opens, makes the demo's tiles (warns if not by the model), taps START, plays 15 s, pauses in the background, comes back; logs the tile-making time, the beat source and the song time | `.github/scripts/smoke-test.sh` |
+| Emulator smoke test | The shrunk release APK on Android 14 (320 × 640): opens, makes the demo's tiles (warns if not by the model), watches the demo, taps START, plays 15 s, pauses in the background, comes back, resumes to the results, opens Settings and the calibration; logs the tile-making time, the beat source and the song time; screenshots of each screen | `.github/scripts/smoke-test.sh` |
 | Owner on a phone | Real songs on all levels, headphones, Hebrew, dark mode, rotation | Each round's *To test* list |
 
 Tests print what they measure (log-mel and logit differences, beat errors, tempo, analysis time, chart sizes); CI copies those lines to the run's Summary page, so they double as tuning tools ([SPEC-04 §9](SPEC-04-engine.md#9-evaluation)).
