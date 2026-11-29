@@ -6,8 +6,9 @@ How a song becomes charts. Code: `app/src/main/java/io/github/eyalshimshi/openti
 Android side (decoding) is `audio/SongAnalyzer.kt`; the model export is `tools/beat_model/`.
 
 Version 2 replaces v1's engine after the owner found v0.1's beat wrong and its tiles of mixed
-lengths (D-21…D-27). `ChartGenerator.VERSION` is 4 (2: build 3; 3: build 4, before holds could
-ring over drums), so older charts are remade on the first launch.
+lengths (D-21…D-27). `ChartGenerator.VERSION` is 5 (2: build 3; 3: build 4, before holds could
+ring over drums; 4: build 5, before lanes after a hold were freed), so older charts are remade on
+the first launch.
 
 ## 1. Goals
 
@@ -184,9 +185,11 @@ downbeats. The strongest win, spaced by the level's minimum. The two tiles are *
 
 ### 7.6 Lanes
 
-1. Never the previous row's lane(s).
+1. Never the previous row's lane(s), including a hold's lane right after it.
 2. Back-to-back rows (less than half a row apart) **alternate odd and even lanes** (Magic Tiles 3's
-   rule, from its code).
+   rule, from its code). A hold counts by its head row: the tile after it is free to follow the
+   melody, since the finger that taps it isn't the one holding. (Build 5 counted the whole hold,
+   and the demo's pitch-to-lane correlation fell from 0.17 to −0.03.)
 3. With a melody pitch and the previous one within 2.5 s: up → right, down → left, a jump of 5+
    semitones may skip a lane; the pitch's place in the range of the last 6 s pulls toward a lane
    (range at least 5 semitones).

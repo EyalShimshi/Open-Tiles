@@ -41,7 +41,7 @@ import kotlin.random.Random
 object ChartGenerator {
 
     /** Raise when the charts change, so that stored charts are made again. */
-    const val VERSION = 4
+    const val VERSION = 5
 
     fun generate(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long): Chart {
         val map = SongMap(features, grid, onsets)
@@ -403,7 +403,7 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
     private fun lanes(chosen: List<Point>, holds: DoubleArray, doubles: BooleanArray, unit: Double, random: Random): List<Tile> {
         val tiles = ArrayList<Tile>(chosen.size + chosen.size / 10)
         var previous = intArrayOf(random.nextInt(LANES))
-        var previousEnd = Double.NEGATIVE_INFINITY
+        var previousRowEnd = Double.NEGATIVE_INFINITY
         var direction = if (random.nextBoolean()) 1 else -1
         var previousPitch = Float.NaN
         var previousPitchTime = Double.NEGATIVE_INFINITY
@@ -411,7 +411,7 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
         val melody = ArrayDeque<Pair<Double, Float>>()
         for (i in chosen.indices) {
             val point = chosen[i]
-            val adjacent = point.position - previousEnd < 0.5 * unit
+            val adjacent = point.position - previousRowEnd < 0.5 * unit
             val pitch = point.pitch
             if (!pitch.isNaN()) melody.addLast(Pair(point.time, pitch))
             while (melody.isNotEmpty() && melody.first().first < point.time - MELODY_WINDOW_SECONDS) melody.removeFirst()
@@ -458,7 +458,9 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
             }
             while (recent.size > 3) recent.removeFirst()
             previous = lanes
-            previousEnd = point.position + max(unit, holds[i])
+            // Back-to-back means quick taps; after a hold, the next tile is free to follow the
+            // melody (it still avoids the hold's lane).
+            previousRowEnd = point.position + unit
             if (!pitch.isNaN()) {
                 previousPitch = pitch
                 previousPitchTime = point.time
