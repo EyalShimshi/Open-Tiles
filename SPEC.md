@@ -80,7 +80,14 @@ The first build was written without a local compiler; CI builds and tests it.
 | Haptics | None | Backlog: a light tick per tile, off by default |
 | Open/share an audio file into the app | The system file picker only | Backlog |
 | Performance section in Settings | The song sheet shows "tiles made in N s" and the BPM | Settings → Performance in a later round |
-| Emulator smoke test fails on an audio problem | It warns when the game clock didn't advance, but doesn't fail | Turn into a failure once the emulator's behavior is known |
+| Emulator smoke test fails on an audio problem | It warns when the game clock didn't advance, but doesn't fail | Build 2 measured 13.4 s of song time after 15 s of play: turn the warning into a failure next round |
+
+**Measured in CI (builds 1–2):**
+- APK: 1.2 MB (R8).
+- Demo song's tiles on the emulator: 0.86–2.4 s, 120.1 BPM for a 120 BPM song.
+- All unit tests pass on the first run: onset timing within 12 ms and beats within 20 ms on click tracks, tempo within 3%, Easy tiles on the demo's beats, pitch-to-lane correlation above 0.2.
+- **Bug found by the smoke test (build 1):** `AudioTrack` rejected a 250 ms buffer of 22,050 Hz mono (11,025 bytes, not whole 2-byte frames). Stereo 44.1 kHz songs would have played, so only the demo and mono files failed. The buffer is now rounded to whole frames.
+- Builds 1–2 are signed with throwaway keys until the signing-key secrets exist (MAINTAINING.md).
 
 ## Glossary
 
