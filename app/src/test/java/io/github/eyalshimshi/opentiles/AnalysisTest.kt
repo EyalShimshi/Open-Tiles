@@ -184,8 +184,9 @@ class AnalysisTest {
         describe("Demo song, built-in tracker", chart)
         assertEquals("tempo", DemoSong.BPM, chart.bpm, 2.0)
         // The demo's drums play every beat from 0.5 s.
-        val offsets = chart.beats.filter { it in 600..28_000 }.map { beat -> abs((beat - 500) - Math.round((beat - 500) / 500.0) * 500.0) }
-        assertTrue("grid on the drums: median offset ${offsets.sorted()[offsets.size / 2]} ms", offsets.sorted()[offsets.size / 2] <= 20)
+        val offsets = chart.beats.filter { it in 600..28_000 }.map { beat -> (beat - 500) - Math.round((beat - 500) / 500.0) * 500.0 }
+        println("Demo grid by the built-in tracker against its drums: mean ${"%+.1f".format(offsets.average())} ms, from ${offsets.minOrNull()} to ${offsets.maxOrNull()} ms")
+        assertTrue("grid on the drums: offsets $offsets", offsets.all { abs(it) <= 15 })
         checkPlayable(chart)
         val again = SongAnalysis.analyze(audio, tracker = null, seed = 42) {}.chart
         assertEquals("the same song and seed give the same charts", chart, again)

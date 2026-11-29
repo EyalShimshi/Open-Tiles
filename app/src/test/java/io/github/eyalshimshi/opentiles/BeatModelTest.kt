@@ -3,8 +3,10 @@ package io.github.eyalshimshi.opentiles
 import io.github.eyalshimshi.opentiles.analysis.BeatGridBuilder
 import io.github.eyalshimshi.opentiles.analysis.BeatPicker
 import io.github.eyalshimshi.opentiles.analysis.BeatThisModel
+import io.github.eyalshimshi.opentiles.analysis.FeatureExtractor
 import io.github.eyalshimshi.opentiles.analysis.LogMel
 import io.github.eyalshimshi.opentiles.analysis.MonoAudio
+import io.github.eyalshimshi.opentiles.analysis.OnsetDetector
 import io.github.eyalshimshi.opentiles.analysis.SongAnalysis
 import io.github.eyalshimshi.opentiles.audio.DemoSong
 import kotlinx.serialization.json.Json
@@ -72,11 +74,17 @@ class BeatModelTest {
         println("Beats: ${picked.beats.size} (Python ${reference.beats.size}), largest difference from Python ${"%.1f".format(versusPython.maxOrNull() ?: 0.0)} ms")
         assertTrue("same beats as the Python code", abs(picked.beats.size - reference.beats.size) <= 1 && versusPython.all { it <= 20.0 })
 
-        val grid = BeatGridBuilder.build(picked.beats, picked.downbeats, reference.signal.size / 22050.0, null)!!
-        val errors = reference.trueBeats.filter { it > 2.0 }.map { truth -> grid.beats.minOf { abs(it - truth) } * 1000 }
-        println("Grid against the true beats: ${"%.1f".format(errors.average())} ms on average, ${"%.1f".format(errors.maxOrNull() ?: 0.0)} ms at most, ${"%.2f".format(grid.bpm)} BPM, steady ${grid.steady}")
+        val duration = reference.signal.size / 22050.0
+        val truth = reference.trueBeats.filter { it > 2.0 }
+        val unaligned = BeatGridBuilder.build(picked.beats, picked.downbeats, duration, null)!!
+        println("Grid from the model alone against the true beats: ${describeErrors(unaligned.beats, truth)}")
+        val features = FeatureExtractor(LogMel.SAMPLE_RATE).also { extractor ->
+            extractor.push(FloatArray(reference.signal.size) { reference.signal[it] / 32768f })
+        }.finish()
+        val grid = BeatGridBuilder.build(picked.beats, picked.downbeats, duration, features, OnsetDetector.detect(features))!!
+        println("Grid moved onto the attacks against the true beats: ${describeErrors(grid.beats, truth)}, ${"%.2f".format(grid.bpm)} BPM, steady ${grid.steady}")
         assertEquals("tempo", 128.0, grid.bpm, 0.5)
-        assertTrue("every beat on the grid within 15 ms", errors.all { it <= 15.0 })
+        assertTrue("every beat on the grid within 10 ms", signedErrors(grid.beats, truth).all { abs(it) <= 10.0 })
     }
 
     @Test
@@ -90,10 +98,19 @@ class BeatModelTest {
         AnalysisTest.describe("Demo song, ${result.beatSource}, analyzed in $millis ms", chart)
         assertEquals(SongAnalysis.NEURAL, result.beatSource)
         assertEquals("tempo", DemoSong.BPM, chart.bpm, 1.0)
-        val offsets = chart.beats.filter { it in 1_000..28_000 }.map { beat -> abs((beat - 500) - Math.round((beat - 500) / 500.0) * 500.0) }
-        println("Demo grid against its drums: median ${offsets.sorted()[offsets.size / 2]} ms, largest ${offsets.maxOrNull()} ms")
-        assertTrue("grid on the drums", offsets.sorted()[offsets.size / 2] <= 12)
+        val truth = (2..60).map { 0.5 + 0.5 * it }
+        println("Demo grid against its drums: ${describeErrors(chart.beats.map { it / 1000.0 }.toDoubleArray(), truth)}")
+        assertTrue("grid on the drums within 10 ms", signedErrors(chart.beats.map { it / 1000.0 }.toDoubleArray(), truth).all { abs(it) <= 10.0 })
         AnalysisTest.checkPlayable(chart)
+    }
+
+    /** For each true beat inside the song, how far (ms, positive: late) the nearest grid beat is. */
+    private fun signedErrors(grid: DoubleArray, truth: List<Double>): List<Double> =
+        truth.filter { it < grid.last() - 1.0 }.map { beat -> (grid.minByOrNull { abs(it - beat) }!! - beat) * 1000 }
+
+    private fun describeErrors(grid: DoubleArray, truth: List<Double>): String {
+        val errors = signedErrors(grid, truth)
+        return "mean ${"%+.1f".format(errors.average())} ms, from ${"%+.1f".format(errors.minOrNull() ?: 0.0)} to ${"%+.1f".format(errors.maxOrNull() ?: 0.0)} ms"
     }
 
     private class Reference(

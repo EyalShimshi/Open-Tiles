@@ -5,11 +5,12 @@ Notes for the owner and future maintainers: how builds are made and released, th
 ## Builds and releases
 
 - **Every push to `main`** runs **Actions → Build APK**:
-  1. a release build, shrunk and obfuscated by R8;
-  2. on failure, the error lines in a box on the run's Summary page;
-  3. a smoke test on an Android 14 emulator: open the app, wait for the demo song's tiles, press Start, play for 15 seconds, go to the home screen, come back;
-  4. a **pre-release** named `build-<run number>` with `open-tiles-<run number>.apk` and `mapping-<run number>.zip`;
-  5. the unit tests, with any failures on the Summary page.
+  1. the **beat model**: restored from the Actions cache, or exported again when `tools/beat_model/` changed (below);
+  2. a release build, shrunk and obfuscated by R8;
+  3. on failure, the error lines in a box on the run's Summary page;
+  4. a smoke test on an Android 14 emulator: open the app, wait for the demo song's tiles (it warns if the beats didn't come from the model), press START, play for 15 seconds, go to the home screen, come back;
+  5. a **pre-release** named `build-<run number>` with `open-tiles-<run number>.apk` and `mapping-<run number>.zip`;
+  6. the unit tests, with any failures, and **what the analysis tests measured** (tempo, beat errors, timings), on the Summary page.
 - **Documentation-only pushes** (`*.md`, `LICENSE`) don't build.
 - **Official releases:** push a tag such as `v0.2.0`. The release is named after the tag and needs the signing key.
 - **Versions:** `versionCode` is the CI run number, so each build installs over the previous one. Development builds are named `0.<minor>.<run number>`; raise `minorVersion` in `app/build.gradle.kts` every round.
@@ -51,12 +52,25 @@ Builds made before the key existed are signed with throwaway keys: uninstall suc
 
 ## Changing the tile engine
 
-The engine is pure Kotlin in `app/src/main/java/io/github/eyalshimshi/opentiles/analysis/` ([SPEC-04](SPEC-04-engine.md)).
+The engine is in `app/src/main/java/io/github/eyalshimshi/opentiles/analysis/` ([SPEC-04](SPEC-04-engine.md); plain language: [HOW-IT-WORKS.md](HOW-IT-WORKS.md)). `SongAnalysis.analyze` runs it all after decoding, in pure Kotlin, so the JVM unit tests run the same code as the phone.
 
 - **Raise `ChartGenerator.VERSION` whenever charts change.** Phones then remake every song's tiles at the next launch; the stored charts are only a cache.
-- **Tuning values** live in one place each: difficulty rules in `ChartGenerator.kt` (`rulesFor`), its constants in `SongMap`'s companion, and the feature settings in `FeatureExtractor`.
-- **Tests** (`app/src/test/.../AnalysisTest.kt`) run the engine on click tracks and on the synthesized demo song. Their failure messages print the measured values (onset error, tempo, beat offsets, pitch-to-lane correlation), so one CI run shows what to tune.
+- **Tuning values** live in one place each: difficulty rules in `ChartGenerator.kt` (`rulesFor`), its constants in `SongMap`'s companion; grid thresholds in `BeatGridBuilder`; onset settings in `OnsetDetector`; board geometry (rows, line) in `GameController`'s companion; timing windows and points in `GameSession.kt` (`Timing`, `Judgement`).
+- **Tests:** `AnalysisTest` (resampler, log-mel, windows, peaks, grid, onsets, the demo song with the fallback tracker and every chart rule), `BeatModelTest` (the Kotlin pipeline against the original Python Beat This!, and the demo song with the model; skipped without the exported model), `GameSessionTest` (rules, scoring, autoplay). They print what they measure; CI copies those lines to the run's Summary page.
 - Best scores stay when charts are remade, though the old score may have been on a different chart.
+
+## The beat model
+
+- **What:** Beat This! `small0` (CPJKU, MIT), exported to ONNX by `tools/beat_model/export.py` and shipped as `app/src/main/assets/beat_this_small0.onnx`. Not committed: CI makes it, and caches it (with the test reference data) under a key that is the hash of `tools/beat_model/`.
+- **The export checks itself:** the checkpoint's SHA-256, ONNX Runtime against PyTorch at two lengths (fails above 1e-3), and it writes reference data from the original Python code (log-mel, logits, beats of a synthetic 40 s band) that `BeatModelTest` compares the Kotlin code with.
+- **To re-export,** change anything in `tools/beat_model/` (even a comment). To use the bigger `final0` (80 MB, slightly more accurate): set `CHECKPOINT` and `CHECKPOINT_SHA256` in `export.py` (`final0`: `8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331`), the asset name in `export.py`, `AppContainer` and `build.yml`, and raise `ChartGenerator.VERSION`.
+- **If the authors' download disappears,** the cached model keeps builds working; keep a copy of the checkpoint (its SHA-256 is in `export.py`).
+- **ONNX Runtime is pinned to 1.28.0** in `gradle/libs.versions.toml`: from 1.29.0 the Android library adds telemetry classes and the INTERNET permission. Before upgrading, check the new AAR's manifest (no permissions, no providers) and keep the app permission-free.
+- **Licenses:** Beat This! and ONNX Runtime are MIT, Audiowide is OFL (`licenses/`); all are credited in the README and in Settings → About.
+
+## Spotify and other services
+
+Not possible for this app (SPEC-06 §2): Spotify's Developer Policy forbids games, syncing recordings with visuals and analyzing content, and gives new apps no audio or beat data. Apple Music's and YouTube's terms are similar. Songs come from files: the picker, or Share / Open with from another app (`MainActivity` handles `SEND` and `VIEW` for `audio/*`; `SongLibrary.addShared` keeps a private copy).
 
 ## Quick checks before pushing
 

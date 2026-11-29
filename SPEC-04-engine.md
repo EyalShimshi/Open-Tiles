@@ -1,133 +1,237 @@
-# SPEC-04 — Tile engine
+# SPEC-04 — Tile engine (v2)
 
-[← Spec index](SPEC.md)
+[← Spec index](SPEC.md) · Plain-language version: [HOW-IT-WORKS.md](HOW-IT-WORKS.md)
 
-How a song becomes charts. For a data-driven app this section would describe the data pipeline; here the "data" is made from each song on the phone. Code: `app/src/main/java/io/github/eyalshimshi/opentiles/analysis/`.
+How a song becomes charts. Code: `app/src/main/java/io/github/eyalshimshi/opentiles/analysis/`; the
+Android side (decoding) is `audio/SongAnalyzer.kt`; the model export is `tools/beat_model/`.
+
+Version 2 replaces v1's engine after the owner found v0.1's beat wrong and its tiles of mixed
+lengths (D-21…D-27). `ChartGenerator.VERSION` is 3 (2 was build 3, before the grid was moved onto
+the attacks), so older charts are remade on the first launch.
 
 ## 1. Goals
 
-1. **Accurate:** a tile reaches the line when its sound starts — not "whenever the volume spikes".
-2. **Musical:** lanes follow the melody; repeated phrases look alike; big moments feel big.
-3. **Fair and fun:** each level has a density a person can play; no impossible jacks; flow without dead gaps.
-4. **Fast and private:** pure Kotlin on the phone, a few seconds per song, no network, no ML model.
+1. **On the beat:** every tile reaches the line on the song's beat grid, within a few ms for songs
+   with a steady tempo. The grid is the guide of right and wrong (owner, D-22).
+2. **Piano Tiles feel:** every tap tile is one row tall; a row is a fixed share of a beat; rests
+   are gaps; holds are tall; doubles are two lanes apart (D-21, research in SPEC-06).
+3. **Musical:** tiles where the music has attacks or melody notes, more in loud parts, lanes
+   following the melody, repeated bars alike.
+4. **Private:** everything on the phone. Analysis may take minutes (owner); about 10–60 s per song
+   is expected on a mid-range phone.
 5. **Deterministic:** the same song always gives the same charts (the seed is the song's id).
 
 ## 2. Pipeline
 
 ```mermaid
 flowchart LR
-    F[Song file] --> D[Android decoders<br/>PcmReader]
-    D --> M[Mono, ≤ 24 kHz<br/>Downmixer]
-    M --> X[Features every 10 ms<br/>FeatureExtractor]
-    X --> O[Onset strength]
-    O --> T[Tempo]
-    O --> B[Beats]
-    T --> B
-    B --> G[Grid: bars, swing,<br/>salience, timing]
-    X --> G
-    G --> N[Notes per level]
-    N --> L[Lanes, holds, doubles]
-    L --> C[(Chart JSON)]
+    F[Song file] --> D[PcmReader<br/>Android decoders]
+    D --> M[MonoCollector<br/>mean of channels,<br/>Resampler to 22,050 Hz]
+    M --> L[LogMel<br/>128 bands, 50 fps]
+    L --> B[BeatThisModel<br/>ONNX Runtime]
+    B --> P[BeatPicker<br/>peaks, sub-frame]
+    P --> G[BeatGridBuilder<br/>even or smoothed grid,<br/>bars]
+    M --> X[FeatureExtractor<br/>flux, bands, pitch, 100 fps]
+    X --> O[OnsetDetector<br/>persistence-weighted]
+    G --> C[ChartGenerator v2]
+    O --> C
+    X --> C
+    C --> J[(Chart JSON)]
 ```
 
-Decoding streams straight into feature extraction, so a whole song is never held in memory: a 4-minute song needs about 24,000 frames of a few numbers each.
+`SongAnalysis.analyze` (pure Kotlin, also run by the JVM unit tests) does everything after
+decoding. Songs are analyzed **one at a time** (`SongLibrary`'s mutex), because the model needs a
+lot of memory (§4).
 
-## 3. Decoding
+## 3. Decoding and resampling
 
-- `PcmReader` uses `MediaExtractor` and `MediaCodec`: any format Android plays (MP3, AAC, Ogg Vorbis, Opus, FLAC, WAV). Plain 16-bit WAV is read directly.
-- `Downmixer` averages channels to mono and halves 44.1/48 kHz to 22.05/24 kHz (averaging pairs). Up to 20 minutes are analyzed.
+- `PcmReader` (MediaExtractor + MediaCodec): every format Android plays. Up to 15 minutes are kept.
+- `MonoCollector`: averages the channels (as Beat This! does) and converts to 22,050 Hz with
+  `Resampler`, a windowed-sinc filter (Kaiser β 8.6, 40 zero crossings, cutoff at 95.7% of the
+  lower Nyquist frequency) evaluated at each output sample's exact position. Beat This! was trained
+  on soxr's "HQ" resampling; this filter's transition band (about 9.9–11.3 kHz from 44.1 kHz)
+  is close to it. The tests check that a 1 kHz tone keeps its level and pitch and that 15 kHz
+  can't fold back (< −60 dB).
+- The signal is kept as 16-bit samples (about 26 MB for 10 minutes).
 
-## 4. Features (per 10 ms frame)
+## 4. Beats: Beat This!
+
+[Beat This!](https://github.com/CPJKU/beat_this) (F. Foscarin, J. Schlüter, G. Widmer,
+"Beat this! Accurate beat tracking without DBN postprocessing", ISMIR 2024). Code and weights MIT.
+
+| | |
+|---|---|
+| Model | `small0` checkpoint (2.1 M parameters; GTZAN beat F1 88.8 vs 89.1 for the 20 M `final0`), SHA-256 `6074be2c…7d47b`, from the authors' share |
+| Export | `tools/beat_model/export.py` in CI: TorchScript ONNX export, opset 17, input `spectrogram` [1, T, 128], outputs `beat`, `downbeat` [1, T]. It fails the build unless ONNX Runtime matches PyTorch within 1e-3 at 1500 and 812 frames. Pinned: torch 2.5.1 CPU, beat_this commit `b95c8ab` |
+| Runtime | ONNX Runtime Android **1.28.0** on the CPU (the last version without telemetry classes and the INTERNET permission, research), up to 4 threads, no memory arena. ABIs arm64-v8a, armeabi-v7a, x86_64 |
+| Front end | `LogMel`, matched to `beat_this.preprocessing.LogMelSpect` (torchaudio): 1024-point FFT every 441 samples (50 fps), frames centred with reflected edges, periodic Hann, magnitudes ÷ √1024, 128 Slaney mel bands 30 Hz–11 kHz (no normalization), `log(1 + 1000·x)` |
+| Windows | 1500 frames (30 s), as in training. Exactly `split_piece`/`aggregate_prediction`: windows overlap by 12 frames, 6 dropped at each edge, the first padded before the song, the last moved to end at the song's end; where windows overlap, the earlier one wins |
+| Peaks | Beat This!'s "minimal" post-processing: a frame is a beat if its logit is > 0 and the largest within ±3 frames; adjacent peak frames merge into their mean. **Added:** an isolated peak is placed between frames by a parabola through its logit and its neighbours'. Downbeats snap to the nearest beat |
+| Cost | About 30 GMAC per 30 s window (research estimate); peak memory about 0.6–0.8 GB (attention matrices) |
+| Fallback | If the model can't load or run (missing asset, unsupported phone, out of memory): v1's Ellis dynamic-programming tracker on SuperFlux onset strength, then the same grid builder |
+
+The unit tests compare against the original Python code on a synthetic 40 s band
+(`BeatModelTest`, reference data written by the export script): log-mel within 2e-3 of torchaudio
+(measured 1.1e-4), logits within 5e-3 of PyTorch (measured 2e-5), the same beats within 20 ms
+(measured: the same 85 beats, within 9.9 ms), and the grid within 10 ms of the true beats after
+§5's move onto the attacks.
+
+## 5. The beat grid
+
+`BeatGridBuilder`:
+
+1. **Clean:** drop a beat closer than 40% of the typical beat length to the previous one.
+2. **Fill gaps:** a gap of about *n* local beat lengths (n ≥ 2, at least 1.6×) gets *n − 1* even
+   beats.
+3. **Steady songs:** fit beat time = a + b·(beat number) robustly (3 rounds dropping residuals
+   beyond max(35 ms, 3 × 1.4826 × median residual)). If at least 85% of beats are within that and
+   their RMS is ≤ 20 ms, **the grid is that line**: perfectly even, every small error averaged
+   out.
+4. **Songs whose tempo moves:** each beat from a straight fit through it and 3 neighbours on each
+   side (follows a ritardando within about 10 ms; the test checks < 15 ms).
+5. **Onto the attacks:** Beat This! is trained with a shift-tolerant loss (predictions up to 3
+   frames, 60 ms, off cost nothing), and build 3 measured its grids a steady **14–19 ms** off the
+   true drum hits of two synthetic songs. So the whole grid moves by the strength-weighted median of
+   (attack time − nearest beat) over attacks of strength ≥ 0.3 within 60 ms (or ⅕ beat) of a beat,
+   less the detector's own lag (5 ms, measured on click tracks), if at least 16 attacks are near
+   beats and their median spread is ≤ 25 ms. Otherwise the grid stays as the model put it.
+6. **Extend** with the edge beats' length to cover the whole song.
+7. **Bars:** with ≥ 4 model downbeats, beats per bar is 3 if the median downbeat spacing is ≤ 3,
+   else 4, and the downbeat phase is the most common beat index modulo that. Without downbeats
+   (fallback tracker): 4/4, phase by bass onsets.
+
+## 6. Sounds between the beats
+
+`FeatureExtractor` (100 fps, at 22,050 Hz), as in v1, plus per-band values:
 
 | Feature | How |
 |---|---|
-| **Spectral flux (SuperFlux)** | 1024-point Hann FFT (46 ms). Bins are grouped into bands: one per bin in the bass, one per semitone above, up to 10 kHz (about 70 bands). Each band's level is `ln(1 + 10·magnitude)`. Flux is the sum of rises over **the previous frame's maximum of the same and neighbouring bands**, so vibrato doesn't count as new notes (Böck & Widmer 2013) |
-| **Bass flux** | The same, for bands under 150 Hz: kicks and bass notes |
-| **Energy** | RMS of each 10 ms hop: quiet parts, sustained notes, loudness |
-| **New-note pitch** (every 40 ms) | 4096-point FFT (186 ms). Takes **what rose since the previous pitch window** and sums the harmonics (6, weighted 0.8ⁿ) of every candidate note from C2 to E6. The best one counts if it's at least twice the average candidate. A chord that keeps ringing doesn't rise, so the melody note played over it wins |
+| Spectral flux (SuperFlux) | 1024-point Hann FFT; semitone bands from 40 Hz to 10 kHz; level `ln(1 + 10·magnitude)`; flux = sum of rises over the previous frame's maximum of the same and neighbouring bands (Böck & Widmer 2013) |
+| Band flux and levels | The flux and the summed levels below 150 Hz, 150 Hz–2 kHz and above 2 kHz |
+| Energy | RMS per frame |
+| New-note pitch | 4096-point FFT every 40 ms on what rose since the last pitch window; harmonic sum (6 harmonics, 0.8ⁿ) over C2–E6; clear if ≥ 2× the average candidate |
 
-A frame's flux peaks just after a new sound enters its window, so frame *i* stands for time `(i + 0.5) · hop`. The click-track test checks this against real click times.
+`OnsetDetector` (after Gato Tiles' published approach, reimplemented): the flux is divided by its
+99th percentile over non-silent frames (capped at 1.5); peaks that are the largest within ±3
+frames, above the mean of −9…+6 frames by 0.06, at least 0.04, and 40 ms apart. **Persistence:**
+per band group, how much of the level rise is still there 40–80 ms later (relative to 20–60 ms
+before), weighted by the group's share of the flux. Strength = flux peak × (0.4 + 0.6 ×
+persistence), so clicks and crackle count little.
 
-## 5. Onsets, tempo and beats
+## 7. Chart generation
 
-1. **Onset strength:** flux minus its moving average over 0.5 s, clipped at 0.
-2. **Tempo:** autocorrelation of onset strength for 50–220 BPM, weighted by a log-normal prior centred on 120 BPM (one octave wide), as in librosa; refined with a parabola.
-3. **Beats:** Ellis's dynamic-programming beat tracker ("Beat Tracking by Dynamic Programming", 2007), ported from librosa: onset strength smoothed by a Gaussian (σ = period / 32), a penalty `−100·ln(gap/period)²` for gaps between half and twice the period, back-tracking from the last strong maximum, and trimming of weak beats at the edges.
+`ChartGenerator` v2.
 
-## 6. The grid
+### 7.1 Grid points
 
-- **Anchors:** the tracked beats, extended at the median beat period to the song's edges.
-- **Bars:** the beat phase (of 4) with the most bass and onset strength is the downbeat.
-- **Swing:** per bar, if onsets at the ⅓ and ⅔ positions are clearly stronger (×1.3) than at ½, the bar uses a triplet grid; otherwise eighths and sixteenths.
-- **Grid points:** beats (level 0), eighths or triplets (level 1), sixteenths (level 2). No subdivisions across a jump in the beat tracking.
-- **Salience:** each point's peak onset strength within ±35 ms, **relative to a typical beat nearby** (the 75th percentile of beat strengths within ±4 s). Quiet verses and loud choruses are judged on their own scale.
-- **Timing:** each point moves to a clear onset peak within ±30 ms (parabolic, sub-frame), so tiles land on the sound even in live, unquantized music.
-- **Per point:** the new-note pitch, the bass share of the flux, and the section's loudness (the rank of the energy averaged over ±2 s).
+Each beat is split into 4 steps (straight) or 3 (swung: off-beat attacks sit clearly nearer the
+triplet thirds than the quarters, over ≥ 24 attacks, error ratio < 0.7). Levels: downbeat 0,
+beat 1, half beat (or the swung eighth) 2, finer 3. Points within 0.15 s of the start or 0.3 s of
+the end are dropped.
 
-## 7. Notes, holds and doubles
+### 7.2 Scores
 
-**Rules per level:**
+- **Onset:** each attack counts for its nearest grid point if within min(50 ms, 0.42 × the step
+  length); the point keeps its strongest attack and its bass and treble parts.
+- **Melody:** the new-note strength at the point, ÷ the song's 95th percentile (≤ 1.2), and its
+  pitch.
+- **Score** = (max(onset, 0.8·melody) + 0.25·min(onset, 0.8·melody)) × level weight (1.25, 1.0,
+  0.75, 0.55).
+- **Bars alike:** blended 65/35 with the same position in bars ±1, ±2, ±4 of similar loudness.
+- **Strength** = score ÷ the 80th percentile of beat scores within ±6 s (at least 0.05).
+- **Bar loudness:** mean frame level in dB against the song's 95th percentile, mapped linearly
+  over 24 dB to 0…1; more than 40 dB below is near-silence (no tiles).
+
+### 7.3 Rows and selection per level
 
 | | Easy | Normal | Hard |
 |---|---|---|---|
-| Grid levels | Beats | + eighths / triplets | + sixteenths |
-| Minimum strength (beat / eighth / sixteenth) | 0.2 / – / – | 0.15 / 0.5 / – | 0.1 / 0.35 / 0.65 |
-| Minimum gap between tiles | 300 ms | 180 ms | 110 ms |
-| Minimum gap in one lane | 500 ms | 350 ms | 220 ms |
-| Tiles per second, quiet → loud parts | 1.0 → 2.0 | 1.8 → 3.4 | 2.8 → 5.5 |
-| Holds: gap of at least | 2 beats | 2 beats | 1.5 beats |
-| Holds: at most | 25% | 20% | 15% |
-| Doubles | none | 3% | 6% |
-| Fall time (top to line) | 1.9 s | 1.55 s | 1.25 s |
+| Target row length | 420 ms | 280 ms | 215 ms |
+| Row length | the grid step (2, 1, ½, ¼ beat; ⅓ when swung) nearest the target on a log scale |||
+| Least strength: downbeat / beat / half / finer | 0.10 / 0.12 / 0.45 / – | 0.08 / 0.10 / 0.28 / 0.60 | 0.06 / 0.08 / 0.18 / 0.35 |
+| Rows filled, quiet → loud bar | 40% → 85% | 35% → 75% | 50% → 92% |
+| Pulse on beats of loud bars (loudness > 0.3) | yes | yes | no |
+| Holds, at most | 22% | 16% | 12% |
+| Doubles | none | 3%, ≥ 4 beats apart | 7%, ≥ 2 beats apart |
 
-**Selection:** in active parts of the song (smoothed energy above 8% of its 95th percentile), candidates above the level's strength are taken strongest first, with bonuses for beats (+0.35), eighths (+0.1) and downbeats (+0.1), as long as the gaps and the tiles-per-second limit (over a ±1 s window, scaled by the section's loudness) allow.
+Allowed positions follow the row length: 2 beats → every other beat from a downbeat; 1 → beats;
+½ → beats and half beats (or swung eighths); finer → every step. Per bar, the budget is
+rows × fill(loudness^0.8); candidates with real strength go first (strongest first), the pulse
+only fills what's left. **Two tiles are never closer than one row.**
 
-**Holds:** a gap of enough beats after a **pitched** note, where the sound stays above half its level and no strong onset (≥ 0.6) interrupts, becomes a hold that ends a release time (≥ 200 ms, half a beat) before the next tile. The longest ones win, up to the level's share.
+### 7.4 Holds
 
-**Filling:** other gaps longer than 2.5 beats get beat tiles where the music is active, so it never plays on without tiles.
+A tile becomes a hold when its point has a melody note (≥ 0.25) or an attack (≥ 0.3), and the
+sound **rings on**: stepping forward one grid step at a time, the level stays within 9 dB of the
+attack's and no attack ≥ 0.35 starts. The hold covers whole rows (at least 2, at most 4 beats) and
+ends at least one row before the next tile. Above the level's share, the longest holds win.
 
-**Doubles:** the strongest beats (≥ 1.2× a typical beat), ranked by strength, bass share and downbeat; at least 250 ms from neighbours, 1.5 s from other doubles, never right after a hold.
+### 7.5 Doubles
 
-## 8. Lanes
+Candidates: non-hold tiles on downbeats and beats with an attack. Accent = onset × (1 + 0.5 bass)
+× (1 + 0.5 treble), × 1.5 on the first beat of a bar ≥ 0.2 louder than the one before, × 1.15 on
+downbeats. The strongest win, spaced by the level's minimum. The two tiles are **two lanes apart**
+(0 + 2 or 1 + 3, as in Piano Tiles and Magic Tiles), never sharing a lane with the row before.
 
-Lanes work like a **piano keyboard**, low on the start side:
+### 7.6 Lanes
 
-1. **Kind of tile:** a *bass* hit (bass share ≥ 55% and no pitch above E3), a *melody* note (a clear new-note pitch), or an *unpitched* hit (snare, hi-hat).
-2. **Melody:** the pitch (moved by octaves to within a fifth of the previous melody note, so octave errors don't jump) is **ranked among the melody notes within ±6 s**; the rank picks the lane, so every lane is used whatever the singer's range, and the same note in a phrase gets the same lane.
-3. **Direction:** within 1 s of the previous melody note, a higher note never goes to a lower lane, a lower one never higher, and a repeated note stays.
-4. **Bass:** lanes 0–1, moving with the bass line.
-5. **Unpitched:** the other hand from the previous tile, usually its inner lane.
-6. **Playability:** if the lane was used too recently (or is held), the nearest free lane in the melody's direction; a double's second tile goes to the other hand's side.
+1. Never the previous row's lane(s).
+2. Back-to-back rows (less than half a row apart) **alternate odd and even lanes** (Magic Tiles 3's
+   rule, from its code).
+3. With a melody pitch and the previous one within 2.5 s: up → right, down → left, a jump of 5+
+   semitones may skip a lane; the pitch's place in the range of the last 6 s pulls toward a lane
+   (range at least 5 semitones).
+4. Without one: back-to-back rows keep their direction (75%), others move randomly (seeded).
+5. Score per lane: direction ±2, step mismatch −0.5 each, distance to the melody's lane −0.6 each,
+   −0.35 per use in the last 3 tiles, plus up to 0.3 of seeded noise.
 
-## 9. Chart format
+## 8. Chart format
 
 `charts/<song id>.json`, kotlinx.serialization:
 
 ```json
-{"version":1,"durationMs":185000,"bpm":118.0,
- "easy":[{"t":2510,"lane":1},{"t":3020,"lane":2,"d":900}],
- "normal":[…],"hard":[…]}
+{"version":2,"durationMs":185000,"bpm":118.0,
+ "beats":[412,920,1428,…],"downbeat":0,"beatsPerBar":4,
+ "easy":{"tileBeats":1.0,"tiles":[{"beat":3.0,"lane":1},{"beat":5.0,"lane":2,"hold":2.0}]},
+ "normal":{…},"hard":{…}}
 ```
 
-- `t`: when the tile's bottom reaches the line (ms from the song's start); `lane`: 0–3; `d`: hold length (absent for taps).
-- **`version` is `ChartGenerator.VERSION`.** Raise it whenever charts change; the app remakes older charts at the next launch (D-19).
+- `beats`: beat times in ms covering the song; `beat` in a tile: position on that grid (12.5 is
+  halfway between beats 12 and 13); `hold`: beats held (absent for taps); `tileBeats`: the row.
+- The game converts beat positions to time with `BeatClock` (linear between beats) and scrolls the
+  board along the grid (SPEC-03 §5).
+- **`version` is `ChartGenerator.VERSION`.** Raise it whenever charts change (D-19).
 
-## 10. Tuning and evaluation
+## 9. Evaluation
 
-- **Unit tests** (CI): click tracks at 96 and 128 BPM (onset error, tempo within 3%, beat offset ≤ 20 ms); the synthesized demo song (tempo, density order Easy < Normal ≤ Hard, lanes, no lane reused too soon, determinism, Easy tiles on the drum beats, positive pitch-to-lane correlation on melody notes). Failures print the measured values.
-- **The owner's ears:** real songs on all three levels. Useful feedback: the song, the level, the moment, and whether tiles were early/late, too dense/sparse, or in odd lanes.
-- **Diagnostics:** the song sheet shows the BPM and how long the tiles took.
+- **Unit tests** (CI; values printed in the run's summary, "What the analysis tests measured"):
+  resampler, log-mel shape, model windows, peak picking, grid (steady, ritardando, waltz), onsets
+  on click tracks (median ≤ 12 ms), Beat This! parity with Python, the demo song end to end with
+  the model and with the fallback (tempo, grid on the drums, every chart rule: one row apart, no
+  repeated lane, doubles two apart, holds ≥ 2 rows), determinism, pitch-to-lane correlation.
+- **The emulator smoke test** logs how long the demo's tiles took and whether the beats came from
+  Beat This!.
+- **The owner's ears**, with **Watch demo** (ticks mixed into the song at every tile) and
+  **Tile ticks**: the ticks show the chart's timing independent of screen delay.
 
-## 11. Later
+## 10. Later
 
-- **Song structure:** compare bars (chroma and onset patterns) and give repeated sections the same tile patterns.
-- **ML notes:** Spotify Basic Pitch (Apache-2.0, `nmp.tflite` 204 KB, 22,050 Hz mono, 2 s windows; LiteRT runtime about 8 MB) for note-accurate melody, mainly for Piano mode.
-- **Meters other than 4/4:** detect 3/4 and 6/8 bars.
-- **Difficulty rating:** a strain-based star rating per chart (like osu!mania).
+- Song structure (chroma self-similarity) for identical patterns in repeated sections.
+- Per-section meter and swing.
+- `final0` (80 MB) if `small0` misses beats on real songs; a foreground service if long analyses
+  get killed in the background.
+- Note-accurate melody (e.g. Basic Pitch) for Piano mode.
 
-## 12. References
+## 11. References
 
-- D. P. W. Ellis, "Beat Tracking by Dynamic Programming", *Journal of New Music Research*, 2007; librosa's `beat_track` (ISC).
-- S. Böck and G. Widmer, "Maximum Filter Vibrato Suppression for Onset Detection", DAFx 2013 (SuperFlux).
-- C. Donahue et al., "Dance Dance Convolution", ICML 2017: placement and selection as separate steps; density per difficulty.
-- Gato Tiles' published difficulty parameters (minimum gaps, tiles per second, same-lane gaps) were a sanity check for the table in §7; no code was copied.
+- F. Foscarin, J. Schlüter, G. Widmer, "Beat this! Accurate beat tracking without DBN
+  postprocessing", ISMIR 2024; github.com/CPJKU/beat_this (MIT).
+- S. Böck and G. Widmer, "Maximum Filter Vibrato Suppression for Onset Detection", DAFx 2013.
+- D. P. W. Ellis, "Beat Tracking by Dynamic Programming", JNMR 2007 (the fallback tracker).
+- Gato Tiles (github.com/elgatolinux/gato-tiles, GPL-3.0-only): its README and source were
+  studied for ideas (persistence-weighted onsets, relative salience, bar smoothing, density by
+  loudness, holds on sustained sound, accent doubles, melody-contour lanes, demo and calibration).
+  Open Tiles reimplements them; no code was copied (Open Tiles is GPL-3.0-or-later).
+- Piano Tiles 2 web build and a Magic Tiles 3 "Playables" build (studied for constants and rules
+  only): tile = ¼ of the board, one tile ≈ an eighth note, lane parity flips, doubles two lanes
+  apart, Perfect/Great/Cool = 3/2/1.

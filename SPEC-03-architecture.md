@@ -17,7 +17,8 @@ flowchart TB
     SL --> LR[data.LibraryRepository<br/>library.json, charts, artwork]
     SL --> SA[audio.SongAnalyzer]
     SA --> PR[audio.PcmReader<br/>MediaExtractor + MediaCodec]
-    SA --> EN[analysis: FeatureExtractor,<br/>beats, ChartGenerator]
+    SA --> EN[analysis.SongAnalysis: LogMel,<br/>BeatThisModel, BeatGridBuilder,<br/>OnsetDetector, ChartGenerator]
+    EN --> ORT[ONNX Runtime<br/>beat_this_small0.onnx]
     VM --> SR[data.SettingsRepository<br/>SharedPreferences flows]
 ```
 
@@ -37,16 +38,18 @@ Versions copied from Shidur's CI-tested build (BUILD-PLAYBOOK.md §4), except mi
 | androidx.lifecycle (runtime-compose, viewmodel-compose) | 2.11.0 |
 | kotlinx-coroutines-android | 1.11.0 |
 | kotlinx-serialization-json | 1.11.0 |
+| com.microsoft.onnxruntime:onnxruntime-android (and the JVM build for tests) | 1.28.0 (pinned: later versions add telemetry and INTERNET) |
 | JUnit | 4.13.2 |
+| Model export (CI only) | Python 3.12, torch 2.5.1 CPU, beat_this `b95c8ab`, onnx 1.17.0 ([tools/beat_model](tools/beat_model/requirements.txt)) |
 
-No DI framework, no annotation processing, no navigation library, no image library, no ML runtime. Icons are ~10 vectors in `AppIcons.kt`.
+No DI framework, no annotation processing, no navigation library, no image library. One ML runtime (ONNX Runtime) for the beat model. Icons are a dozen vectors in `AppIcons.kt`; one font (Audiowide, OFL) in `res/font`.
 
 ## 3. Packages (one module)
 
 | Package | Contents | Android-free? |
 |---|---|---|
-| `analysis` | FFT, downmixer, feature extractor, tempo, beat tracker, chart generator | Yes: unit-tested on the JVM |
-| `game` | Chart model, game rules (`GameSession`), tile lengths, smoothing clock | Yes |
+| `analysis` | Resampler, log-mel, Beat This! runner and peak picking, beat grid, features, onsets, the fallback tracker, chart generator, `SongAnalysis` | Yes: unit-tested on the JVM (ONNX Runtime has a JVM build) |
+| `game` | Chart model, `BeatClock`, game rules (`GameSession`), smoothing clock | Yes |
 | `audio` | `PcmReader`, `SongAnalyzer`, `SongPlayer`; `DemoSong` (pure) | Partly |
 | `data` | Settings, library and chart storage, `SongLibrary`, artwork colors | No |
 | `play` | `GameController`: one game | No |
@@ -60,18 +63,20 @@ The hard part of a rhythm game is that the picture and the sound must agree.
 - **Lead-in:** 2 seconds of silence are written before the song, so the first tiles can fall into place. Song time runs from −2000 ms.
 - **Start:** the track is created and its buffer filled while the Start tile shows; Start just calls `play()`.
 - **Where playback is:** `AudioTrack.getTimestamp()` gives a frame position and the `System.nanoTime()` at which that frame is presented — after the mixer, the output buffers and, on most phones, wired or Bluetooth latency. Polled every 100 ms until it is valid after each (re)start, then every second; between polls the position is extrapolated at the sample rate. Until the first valid timestamp, the clock runs from the time of `play()`.
-- **Drawing:** each frame (`withFrameNanos`, whose frame time is in the same `System.nanoTime` base) asks for the position at the frame's own time. `SmoothClock` advances with frame time and corrects 10% of the difference to the audio each frame (snapping if it's over 60 ms off), so tiles glide.
+- **Drawing:** each frame (`withFrameNanos`, whose frame time is in the same `System.nanoTime` base) asks for the position at the frame's own time **plus two frame lengths** (measured), because a frame reaches the screen about two refreshes after it starts. `SmoothClock` advances with frame time and corrects 10% of the difference to the audio each frame (snapping if it's over 60 ms off), so tiles glide.
 - **Touches:** a touch's song time is the audio position now minus the touch event's age (`uptimeMillis`), so processing delays don't count against the player.
-- **Timing offset:** Settings → Timing shifts the song time for drawing and judging by −250…+250 ms, for audio delays Android doesn't report.
+- **Timing offset:** Settings → Timing shifts the song time for drawing and judging by −300…+300 ms, for audio delays Android doesn't report; **Calibrate timing** measures it (median of 16 taps to a metronome played through `SongPlayer`).
+- **Ticks:** for Watch demo and Tile ticks, `SongPlayer` mixes a 40 ms wood-block tick into the PCM at each tile's sample position before writing it, so ticks and music share one clock.
 - **Audio focus:** `AUDIOFOCUS_GAIN` while playing; losing it (a call, another app) pauses the game. Leaving the app pauses it too.
 
 ## 5. Game loop and drawing
 
 - `GameController` lives in the view model, so a rotation doesn't stop the music. It owns the player, the `GameSession` and the clock.
-- Every frame: update the clock → `GameSession.update` (misses, completed holds) → finish or fail → the `Canvas` redraws. Only the board redraws per frame; the HUD recomposes when the score changes; judgement text fades in a graphics layer.
-- Visible tiles are found with a binary search on tile times; a frame draws only those.
-- Touches: one `pointerInput` handler reads every pointer's down and up, so several fingers work. The lane is the x position divided by the lane width.
-- Tile length is the time to the next tile (clamped to 110–420 ms), so tiles stack like rows; holds are as long as the hold.
+- Every frame: update the clock → (demo: `GameSession.autoPlay`) → `GameSession.update` (misses, completed holds) → finish or fail → the `Canvas` redraws. Only the board redraws per frame; the HUD recomposes when the score changes; judgement text pops and fades in a graphics layer.
+- **The board scrolls along the beat grid:** `BeatClock` maps song time to a beat position (linear between beats); a tile at beat *b* is `(b − now) × pixels per beat` above the line, with pixels per beat = board height ÷ (4.25 rows × row beats). So tiles on the grid touch exactly, and each reaches the line on its beat even when the tempo moves.
+- Visible tiles are found with a binary search on tile beats; a frame draws only those, plus the scrolling beat lines.
+- Touches: one `pointerInput` handler reads every pointer's down and up, so several fingers work. The lane is the x position ÷ the lane width (within 22% of a lane's edge, the next lane counts too); the touch's beat position (from its y) lets Classic mode tell a tile from the empty board.
+- Classic failure: the board eases back over 0.5 s to show the tile that got away, which blinks for 0.5 s.
 
 ## 6. Storage
 
@@ -79,12 +84,14 @@ The hard part of a rhythm game is that the picture and the sound must agree.
 |---|---|---|
 | Settings | SharedPreferences `open_tiles` | Exposed as a `Flow<AppSettings>` |
 | Song list, best scores | `files/library.json` | kotlinx.serialization, written atomically (temp file + rename) |
-| Charts | `files/charts/<id>.json` | [SPEC-04 §9](SPEC-04-engine.md#9-chart-format) |
+| Charts | `files/charts/<id>.json` | [SPEC-04 §8](SPEC-04-engine.md#8-chart-format) |
+| Shared songs | `files/songs/<id>.<ext>` | Copies of songs shared from other apps |
+| Metronome | `cache/metronome-v1.wav` | Generated for calibration |
 | Artwork | `files/artwork/<id>.jpg` | 256 px square JPEG |
 | Demo song | `files/demo/ode-to-joy.wav` | 22,050 Hz mono WAV, about 1.7 MB |
 | Last crash | `files/last_crash.txt` | Text |
 
-Song files are never copied: the library keeps their content URI with a persistable read permission. Backups are off (URIs and permissions don't move to another phone).
+Picked song files are never copied: the library keeps their content URI with a persistable read permission. Songs shared from another app come with temporary access only, so they are copied (D-28). Backups are off (URIs and permissions don't move to another phone).
 
 ## 7. Adding a song
 
@@ -92,23 +99,25 @@ Song files are never copied: the library keeps their content URI with a persista
 2. `takePersistableUriPermission(FLAG_GRANT_READ_URI_PERMISSION)`.
 3. Tags with `MediaMetadataRetriever` (title, artist, duration, artwork); the file name as the fallback title.
 4. Artwork: centre-cropped, scaled to 256 px; its dominant colorful hue becomes the board's seed.
-5. The song is listed at once; `SongAnalyzer` makes its charts on `Dispatchers.Default`, reporting progress by decoded time.
-6. A file that can't be opened is marked *missing*; one that can't be decoded, *unsupported*; under 10 s, *too short*.
+5. The song is listed at once; `SongAnalyzer` makes its charts on `Dispatchers.Default` (decoding 25% of the progress bar, the analysis the rest), one song at a time. The model is loaded off the main thread on first use.
+6. **Shared or "Open with":** `MainActivity` takes the `SEND`/`VIEW` URI; `SongLibrary.addShared` copies the file, reads its tags, then continues as above.
+7. A file that can't be opened is marked *missing*; one that can't be decoded, *unsupported*; under 10 s, *too short*.
 
 ## 8. Permissions and security
 
 - **No permissions** in the manifest, no `INTERNET`. Crash reports and the source link open in the browser through intents.
 - The signing key is only in encrypted repository secrets ([SPEC-05 §4](SPEC-05-quality-release.md#4-signing)).
-- R8 shrinks and obfuscates release builds; serializers are called directly, so no keep rules are needed.
+- R8 shrinks and obfuscates release builds; serializers are called directly. One keep rule: `ai.onnxruntime.**` (its native code looks up Java names).
 
 ## 9. Performance budgets
 
 | What | Budget |
 |---|---|
-| Tiles for a 4-minute song | < 10 s on a mid-range phone (FFT work: about 24,000 small and 6,000 large transforms) |
+| Tiles for a 4-minute song | Up to a few minutes on a mid-range phone (owner: ≤ 5 min); mostly the model, 9 windows of ~30 GMAC |
+| Model memory | ≤ 0.8 GB peak during analysis (one song at a time, no ORT arena) |
 | Frame | < 4 ms of game work at 60 Hz |
 | Start after tapping Start | Immediate: the track is primed while the Start tile shows |
-| APK | < 10 MB |
+| APK | Tens of MB (model ~10 MB, ONNX Runtime for 3 ABIs, compressed) |
 
 ## 10. Technical spikes
 

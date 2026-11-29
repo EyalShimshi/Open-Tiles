@@ -1,14 +1,15 @@
 # Open Tiles — Specification
 
-> **A free, open-source Android game in the style of piano-tiles games: pick any song on your phone, and Open Tiles turns it into a playable tile chart on the device, in seconds.**
+> **A free, open-source Android game in the style of piano-tiles games: pick any song on your phone, and Open Tiles turns it into a playable tile chart on the device.**
 
 | | |
 |---|---|
-| **Status** | v0.1, first build |
+| **Status** | v0.2, round 2 (Piano Tiles feel, Beat This! beat grid, neon look) |
 | **Date** | 2026-11-29 |
 | **License** | GPL-3.0-or-later |
 | **Distribution** | GitHub Releases (APK, Obtainium) |
-| **Process / look** | [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md) / [DESIGN-PHILOSOPHY.md](DESIGN-PHILOSOPHY.md) |
+| **Process / look** | [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md) / [SPEC-02-design.md](SPEC-02-design.md) (neon; overrides the Material 3 look of [DESIGN-PHILOSOPHY.md](DESIGN-PHILOSOPHY.md), keeps its principles) |
+| **How the algorithm works** | [HOW-IT-WORKS.md](HOW-IT-WORKS.md) (plain language), [SPEC-04-engine.md](SPEC-04-engine.md) (exact) |
 
 ---
 
@@ -25,17 +26,16 @@
 
 ## At a glance
 
-- **What:** a 4-lane tile game. The song plays as recorded; each tile reaches the line exactly when its note sounds; tap it in time.
-- **From any song:** MP3, AAC/M4A, Ogg, Opus, FLAC or WAV, picked with the system file picker. Tiles are made on the phone in a few seconds; nothing is uploaded.
-- **A smart chart engine** (signal processing in pure Kotlin, [SPEC-04](SPEC-04-engine.md)):
-  - tiles land on real note attacks (SuperFlux onsets) on a tracked beat and bar grid, with swing detection;
-  - lanes work like a piano keyboard: bass on the start side, the melody spread by pitch;
-  - holds on sustained notes, two-hand doubles on big accents;
-  - three difficulties whose density follows the song's energy.
-- **Game:** forgiving by default (a miss breaks the combo), with a Classic switch (one miss ends it). Perfect / Great / Good timing, score, combo, 1–3 stars, best scores.
-- **Look:** Material 3, dynamic color, pure black; the game board in three styles (Classic, Song colors, Neon) tinted by the song's artwork. English and Hebrew.
+- **What:** a 4-lane tile game that plays like Piano Tiles and Magic Tiles 3. The song plays as recorded; every tap tile is one row tall, rows are a fixed slice of the beat, and each tile reaches the line on the song's beat grid.
+- **From any song:** MP3, AAC/M4A, Ogg, Opus, FLAC or WAV, picked with the system file picker, or shared/opened from another app. Analysis happens on the phone (seconds to a couple of minutes); nothing is uploaded.
+- **The engine** ([SPEC-04](SPEC-04-engine.md), [HOW-IT-WORKS](HOW-IT-WORKS.md)):
+  - beats and downbeats from **Beat This!** (a 2024 neural beat tracker, MIT), run with ONNX Runtime on the phone;
+  - an even beat grid for songs with a steady tempo; tiles only on grid positions (the BPM decides right from wrong);
+  - which positions get tiles from persistence-weighted attacks and melody notes, judged against the music around them; density by loudness;
+  - holds on ringing notes, doubles two lanes apart on big accents, lanes following the melody with Magic Tiles 3's odd/even alternation.
+- **Game:** forgiving by default; Classic mode plays by Piano Tiles' rules (lowest row first; a tile that gets away or a tap on the empty board ends it). Perfect / Great / Good = 3 / 2 / 1 points, hold bonus, stars, best scores. **Watch demo** plays a song by itself with ticks mixed into the audio; **Calibrate timing** measures the delay by tapping along to a metronome.
+- **Look:** neon, flashy and sharp: always dark, glowing, no rounded corners, Audiowide font; boards Neon, Classic (black on white) and Song (artwork-colored neon). English and Hebrew.
 - **Privacy:** no permissions, no internet access, no accounts, no ads, no tracking.
-
 ## Decision log
 
 | # | Topic | Decision | Source / rationale |
@@ -43,9 +43,9 @@
 | D-01 | Build or join | **Build Open Tiles.** Prior art is studied for ideas only | Owner. Research: the closest project, Gato Tiles (GPL-3.0), is six weeks old with one day of commits; Echo Tiles (F-Droid) places tiles randomly ([01 §2](SPEC-01-product.md#2-prior-art)) |
 | D-02 | Name | **Open Tiles.** "Piano Tiles" and "Magic Tiles" never appear in the name, icon, package or store title; one plain disclaimer in About | Owner. "PIANO TILES" is US Reg. 4750812 (Kooapps), "MAGIC TILES" US Reg. 5589944 (Amanotes). A web piano trainer is also called OpenTiles (opentiles.site): different category |
 | D-03 | Gameplay | **Rhythm mode:** the original recording plays and tiles are synced to it. **Piano mode** (taps play the melody) comes later as an extra | Owner |
-| D-04 | Tile engine | **On-device signal processing, made smart:** spectral-flux onsets, beat and bar tracking, swing grids, new-note pitch, keyboard lanes, holds, doubles, energy-following density. ML transcription (Spotify Basic Pitch) only later, mainly for Piano mode | Owner asked for "a smart, accurate and fun" engine. Research: tools that chart full mixes use spectral flux and DP beat tracking; Basic Pitch "works best on one instrument" |
+| D-04 | Tile engine | *Superseded by D-23 (round 2).* **On-device signal processing, made smart:** spectral-flux onsets, beat and bar tracking, swing grids, new-note pitch, keyboard lanes, holds, doubles, energy-following density. ML transcription (Spotify Basic Pitch) only later, mainly for Piano mode | Owner asked for "a smart, accurate and fun" engine. Research: tools that chart full mixes use spectral flux and DP beat tracking; Basic Pitch "works best on one instrument" |
 | D-05 | Mistakes | **Forgiving by default** (a miss breaks the combo, the song plays on) **+ a Classic switch** (a miss or a wrong tap ends the game) | Owner |
-| D-06 | Board look | **Three in-app board styles:** Classic (default), Song colors, Neon | Owner: "all options as theme changes in the app" |
+| D-06 | Board look | *Superseded by D-25 (round 2).* **Three in-app board styles:** Classic (default), Song colors, Neon | Owner: "all options as theme changes in the app" |
 | D-07 | Languages | **English + Hebrew** (RTL) | Owner |
 | D-08 | Platform | **minSdk 26** (Android 8, about 99% of phones), targetSdk 36, compileSdk 37 | Owner. [apilevels.com](https://apilevels.com/), 2026-11-29: Android 10+ 96.6%, 12+ 87.4% |
 | D-09 | License | **GPL-3.0-or-later** | Owner |
@@ -60,12 +60,39 @@
 | D-18 | Package | `io.github.eyalshimshi.opentiles` | Agent, like Shidur |
 | D-19 | Charts as data | One JSON chart per song, tagged with the engine's `VERSION`; older charts are remade automatically on the next launch | Agent: engine improvements reach every song without user action |
 | D-20 | Developer verification | Register the package and the key fingerprint in the Android Developer Console before sharing widely (global enforcement in 2027) | [developer.android.com/developer-verification](https://developer.android.com/developer-verification) |
-
+| D-21 | Tile geometry | **Piano Tiles rows:** every tap tile is one row tall; a row is a fixed slice of the beat (about an eighth note; per level from the tempo); the board shows 4.25 rows and scrolls one row per row of music; rests are gaps; holds are tall; the line is at 75% | Owner, round 2: "tiles are different lengths… all tiles should be the same length, mimic Piano Tiles". Research: PT2 and MT3 tiles are ¼ of the screen, one tile ≈ an eighth note, MT3's sync line at about 72% (SPEC-06 §3) |
+| D-22 | Timing guide | **Tiles only on the beat grid** (beats, halves, quarters, or triplet thirds in swung songs); a sound between grid positions never gets its own tile | Owner: "give weight to the song BPM… as a guide of right and wrong when placing a tile" |
+| D-23 | Beat engine | **Beat This! `small0`** (CPJKU, ISMIR 2024; code and weights MIT) exported to ONNX in CI from the SHA-pinned checkpoint, run with **ONNX Runtime Android 1.28.0**; v1's DSP tracker as the fallback. Steady songs get one even grid (robust line fit); others a local fit per beat | Owner: "heavier app is fine for a better result", "even 5 minutes of analysis". Research: state of the art without DBN (GTZAN F1 88.8; `final0` 89.1 for 8× the size); madmom and md_beat_this are non-commercial (GPL-incompatible); ORT ≥ 1.29 adds telemetry and INTERNET |
+| D-24 | Grid onto the attacks | The finished grid is **moved by the strength-weighted median distance from its beats to the strong attacks near them** (within 60 ms), less the onset detector's 5 ms lag, when ≥ 16 attacks agree (median spread ≤ 25 ms) | Build 3 measured Beat This!'s grids a steady 14–19 ms off the true drum hits of two synthetic songs: its training loss forgives up to 3 frames (60 ms). Too small for its benchmarks, too big for a rhythm game |
+| D-25 | Look | **Neon, flashy and sharp**, always dark: custom components, glow, cut corners, no rounded shapes, Audiowide (OFL); 8 neon colors; boards Neon (default), Classic (black on white, like the original), Song. Material 3 stays only as the text/color plumbing | Owner: "ditch the Material 3 Android design… neon and flashy and sharp (no round edges)" |
+| D-26 | Prior art | **Gato Tiles' ideas reimplemented**, no code copied: persistence-weighted onsets, salience relative to the surroundings, bar smoothing, density by loudness, holds on ringing sound, accent doubles, melody-contour lanes, demo mode, metronome calibration | Owner: "use some techniques from gato-tiles". Gato Tiles is GPL-3.0-only; copying would force Open Tiles' GPL-3.0-or-later to -only |
+| D-27 | Rules and score | Classic = Piano Tiles rules (lowest row first, later tiles ignored, empty-board tap or escaped tile ends it, scroll-back and red blink). Default stays forgiving. Hits: finger on the tile **or** tile at the line (±0.8 row, 160–400 ms). Perfect ±60 ms, Great ±120 ms. Points 3/2/1 + 1 per held row (≤ 10) | PT2 / MT3 rules (research); owner asked for the PT feeling |
+| D-28 | Spotify | **No Spotify integration.** Songs can instead be **shared to / opened with** Open Tiles, which keeps a private copy (shared access is temporary) | Owner asked to check. Spotify's Developer Policy forbids games, syncing recordings with visuals and analyzing content; new apps get no audio and no beat data; capture is blocked (SPEC-06 §2) |
+| D-29 | Checking sync | **Watch demo** (autoplay) and optional **tile ticks** mixed into the audio stream at each tile (sample-accurate); **tap-along calibration** sets the offset; the board is drawn two frames ahead | Agent: lets the owner hear whether charts sit on the beat, separately from screen delay |
+| D-30 | Size and ABIs | APK includes ONNX Runtime for arm64-v8a, armeabi-v7a and x86_64 (compressed native libraries) and the 10 MB model | Owner allowed a heavier app; x86_64 for the CI emulator and Chromebooks |
+| D-31 | One analysis at a time | Songs are analyzed one after another | The model's peak memory is about 0.6–0.8 GB |
 ## Next steps
 
-1. **Owner:** create the signing key once (MAINTAINING.md, *Signing key*), then install the newest build from the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases).
-2. **Play real songs on all three levels** and report how the charts feel: timing, density, lanes, holds. This tunes the engine ([04 §10](SPEC-04-engine.md#10-tuning-and-evaluation)).
-3. Round 2 menu: [06 §1](SPEC-06-roadmap-risks.md#1-milestones).
+1. **Owner:** install the newest build from the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases). Songs from v0.1 get new tiles automatically on the first launch.
+2. **Owner:** run *Create release signing key* once (MAINTAINING.md, *Signing key*), so later builds install as updates instead of needing an uninstall.
+3. **Check the beat:** long-press a song → *Watch demo*. The ticks are mixed into the song at every tile: if they land on the beat, the chart is right. Then *Calibrate timing* in Settings and play.
+4. **Report per song:** the song, the level, the moment, and whether tiles were early/late, too dense/sparse, or in odd lanes. This tunes SPEC-04 §7.3.
+5. Round 3 menu: [06 §1](SPEC-06-roadmap-risks.md#1-milestones).
+
+## Implementation notes — round 2 (v0.2)
+
+| Spec says | v0.2 does | Why / next step |
+|---|---|---|
+| Analysis may take minutes (owner) | Beat This! `small0` on the CPU, one song at a time, progress in the song's row | `final0` (80 MB, +0.3 F1) if real songs show missed beats; a foreground service if Android kills long analyses in the background |
+| Repeated sections get the same patterns | Bar-level score blending (±1, ±2, ±4 bars of similar loudness) | True section matching (chroma self-similarity) later |
+| Per-section meter and swing | One subdivision (straight or swung) and one meter per song | Rare in pop; later if real songs need it |
+| Piano mode (D-03) | Not yet | Needs note transcription and a synthesizer |
+| PT2 start ramp (61% → 100% speed) and revive | Not done | The recording can't slow down; a revive would need seeking |
+| Haptics | None | Backlog |
+| Spotify (owner asked) | Not integrated (D-28); share / open-with instead | Policy forbids it |
+| DESIGN-PHILOSOPHY.md Material 3 rules | Replaced by the neon system (D-25) | DESIGN-PHILOSOPHY.md is the owner's portable brief and is left unchanged |
+
+**Measured in CI (build 3):** filled in from the run's summary after the build (see below).
 
 ## Implementation notes — first build (v0.1)
 
@@ -76,9 +103,9 @@ The first build was written without a local compiler; CI builds and tests it.
 | Piano mode (D-03) | Not yet | Rhythm mode first; Piano mode needs note transcription and a piano synthesizer (M3) |
 | Repeated sections get the same patterns ([04 §8](SPEC-04-engine.md#8-lanes)) | Lanes follow each note's pitch, ranked within ±6 s, so repeated phrases usually match but aren't forced to | Needs bar-level self-similarity (chroma); M2 |
 | In-app language choice | Follows the phone's language; Android 13+ also offers a per-app language in system settings | Avoids AppCompat; add an in-app picker if wanted |
-| Timing calibration screen | A timing slider in Settings (±250 ms) | A tap-along calibration is in the backlog |
+| Timing calibration screen | A timing slider in Settings (±250 ms) | Done in v0.2 |
 | Haptics | None | Backlog: a light tick per tile, off by default |
-| Open/share an audio file into the app | The system file picker only | Backlog |
+| Open/share an audio file into the app | The system file picker only | Done in v0.2 |
 | Performance section in Settings | The song sheet shows "tiles made in N s" and the BPM | Settings → Performance in a later round |
 | Emulator smoke test fails on an audio problem | It warns when the game clock didn't advance, but doesn't fail | Build 2 measured 13.4 s of song time after 15 s of play: turn the warning into a failure next round |
 
@@ -88,18 +115,21 @@ The first build was written without a local compiler; CI builds and tests it.
 - All unit tests pass on the first run: onset timing within 12 ms and beats within 20 ms on click tracks, tempo within 3%, Easy tiles on the demo's beats, pitch-to-lane correlation above 0.2.
 - **Bug found by the smoke test (build 1):** `AudioTrack` rejected a 250 ms buffer of 22,050 Hz mono (11,025 bytes, not whole 2-byte frames). Stereo 44.1 kHz songs would have played, so only the demo and mono files failed. The buffer is now rounded to whole frames.
 - Builds 1–2 are signed with throwaway keys until the signing-key secrets exist (MAINTAINING.md).
-
 ## Glossary
 
 | Term | Meaning |
 |---|---|
-| Tile | One note to tap. A **hold** is a long tile kept pressed; a **double** is two tiles at once |
-| Lane | One of the four columns. Lane 0 is on the start side (left in English) |
+| Tile | One note to tap, one row tall. A **hold** is a tall tile kept pressed; a **double** is two tiles in one row, two lanes apart |
+| Row | A fixed slice of the beat (about an eighth note on Normal); the height of a tap tile and the least distance between tiles |
+| Lane | One of the four columns. Lane 0 is on the left in every language |
 | Chart | All tiles of a song for one difficulty |
-| Line | Where tiles should be tapped, 80% down the board |
-| Onset | The moment a new sound starts |
+| Line | Where tiles reach on their beat, 75% down the board |
+| Beat grid | One time per beat for the whole song; tiles sit on its beats and their halves, quarters or thirds |
+| Beat This! | The neural beat and downbeat tracker Open Tiles runs on the phone (CPJKU, 2024, MIT) |
+| Onset / attack | The moment a new sound starts; **persistence**: how much of it is still sounding 40–80 ms later |
 | Spectral flux / SuperFlux | How much the spectrum rose since the previous frame; SuperFlux ignores vibrato |
 | Beat / downbeat | The song's pulse / the first beat of a bar |
 | Lead-in | Two seconds of silence before the song, so the first tiles can fall into place |
 | Presentation timestamp | When a sample actually leaves the speaker, reported by Android's AudioTrack |
-| Judgement | How close a tap was: Perfect (±45 ms), Great (±90 ms), Good |
+| Judgement | How close a tap was to the beat: Perfect (±60 ms, 3 points), Great (±120 ms, 2), Good (1) |
+| Demo / ticks | The game playing itself; ticks are clicks mixed into the song at every tile, to check the timing by ear |

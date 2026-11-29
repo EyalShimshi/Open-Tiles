@@ -66,10 +66,13 @@ class BeatGrid(
  * Turns detected beats into a clean [BeatGrid]: fills beats the tracker skipped and drops doubled
  * ones, and fits straight lines through the beat times. A song that keeps one tempo (most
  * produced music) gets one perfectly even grid, so tiny detection errors average out; a song
- * whose tempo moves (a live band, a ritardando) is smoothed beat by beat. The grid is then
- * extended to cover the song. Beat times are not moved toward detected attacks: spectral-flux
- * peaks lag real attacks by a varying 0-20 ms in busy mixes, while Beat This! is trained on
- * annotated beat times.
+ * whose tempo moves (a live band, a ritardando) is smoothed beat by beat.
+ *
+ * Beat This! is trained with a loss that forgives predictions up to 3 frames (60 ms) off, so its
+ * beats can sit a steady 10-20 ms beside the attacks (CI measured 14-19 ms on synthetic songs).
+ * The whole grid is therefore moved by the median distance from its beats to the strong attacks
+ * near them, less the onset detector's own small lag, when enough attacks agree. Then the grid is
+ * extended to cover the song.
  */
 object BeatGridBuilder {
 
@@ -78,11 +81,25 @@ object BeatGridBuilder {
     private const val STEADY_RMS = 0.020
     private const val STEADY_SHARE = 0.85
 
+    /** How late the onset detector finds a sharp attack (AnalysisTest measures 5.3 ms on click tracks). */
+    private const val DETECTOR_LAG = 0.005
+    private const val ALIGN_REACH = 0.06
+    private const val ALIGN_MIN_ATTACKS = 16
+    private const val ALIGN_MIN_STRENGTH = 0.3f
+    private const val ALIGN_MAX_SPREAD = 0.025
+
     /**
-     * The grid from [rawBeats] and [downbeats] (seconds) of a song [duration] seconds long; without
-     * downbeats, bars start where the bass in [features] hits hardest.
+     * The grid from [rawBeats] and [downbeats] (seconds) of a song [duration] seconds long, moved
+     * onto the song's [onsets]; without downbeats, bars start where the bass in [features] hits
+     * hardest.
      */
-    fun build(rawBeats: DoubleArray, downbeats: DoubleArray, duration: Double, features: Features?): BeatGrid? {
+    fun build(
+        rawBeats: DoubleArray,
+        downbeats: DoubleArray,
+        duration: Double,
+        features: Features?,
+        onsets: List<Onset> = emptyList(),
+    ): BeatGrid? {
         var beats = clean(rawBeats.sorted().toDoubleArray())
         if (beats.size < MIN_BEATS) return null
         beats = fillGaps(beats)
@@ -92,7 +109,7 @@ object BeatGridBuilder {
         } else {
             smoothed(beats)
         }
-
+        beats = shiftToAttacks(beats, onsets)
         val extended = extend(beats, duration)
         val first = extended.second
         val grid = extended.first
@@ -165,6 +182,41 @@ object BeatGridBuilder {
         }
         return out
     }
+    /**
+     * [beats] moved by the strength-weighted median distance from each strong attack to its nearest
+     * beat (within 60 ms, or a fifth of a beat), less [DETECTOR_LAG]; unchanged when fewer than
+     * [ALIGN_MIN_ATTACKS] attacks are near beats or they disagree (median spread over 25 ms).
+     */
+    internal fun shiftToAttacks(beats: DoubleArray, onsets: List<Onset>): DoubleArray {
+        if (beats.size < 2 || onsets.isEmpty()) return beats
+        val reach = min(ALIGN_REACH, 0.2 * median(DoubleArray(beats.size - 1) { beats[it + 1] - beats[it] }))
+        val offsets = ArrayList<Double>()
+        val weights = ArrayList<Double>()
+        for (onset in onsets) {
+            if (onset.strength < ALIGN_MIN_STRENGTH) continue
+            val delta = onset.time - beats[nearestIndex(beats, onset.time)]
+            if (abs(delta) > reach) continue
+            offsets.add(delta)
+            weights.add(onset.strength.toDouble())
+        }
+        if (offsets.size < ALIGN_MIN_ATTACKS) return beats
+        val order = offsets.indices.sortedBy { offsets[it] }
+        val half = weights.sum() / 2
+        var running = 0.0
+        var center = offsets[order.last()]
+        for (i in order) {
+            running += weights[i]
+            if (running >= half) {
+                center = offsets[i]
+                break
+            }
+        }
+        val spread = median(DoubleArray(offsets.size) { abs(offsets[it] - center) })
+        if (spread > ALIGN_MAX_SPREAD) return beats
+        val shift = (center - DETECTOR_LAG).coerceIn(-reach, reach)
+        return DoubleArray(beats.size) { beats[it] + shift }
+    }
+
     /** The grid extended with the edge beats' length to cover 0 to [duration]; also the index of the first original beat. */
     private fun extend(beats: DoubleArray, duration: Double): Pair<DoubleArray, Int> {
         val n = beats.size
@@ -212,10 +264,15 @@ object BeatGridBuilder {
         return Pair(4, scores.indices.maxByOrNull { scores[it] } ?: 0)
     }
 
+    /** Index of the value in the sorted [values] nearest to [time]. */
     private fun nearestIndex(values: DoubleArray, time: Double): Int {
-        var best = 0
-        for (i in values.indices) if (abs(values[i] - time) < abs(values[best] - time)) best = i
-        return best
+        var low = 0
+        var high = values.size - 1
+        while (high - low > 1) {
+            val middle = (low + high) ushr 1
+            if (values[middle] <= time) low = middle else high = middle
+        }
+        return if (abs(values[high] - time) < abs(values[low] - time)) high else low
     }
 
     /** Least-squares line (value at [from], slope per index) through [values] from..to, optionally only [use]d ones. */

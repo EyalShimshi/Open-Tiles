@@ -41,7 +41,7 @@ import kotlin.random.Random
 object ChartGenerator {
 
     /** Raise when the charts change, so that stored charts are made again. */
-    const val VERSION = 2
+    const val VERSION = 3
 
     fun generate(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long): Chart {
         val map = SongMap(features, grid, onsets)

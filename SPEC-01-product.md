@@ -47,8 +47,8 @@ Research on 2026-11-29 (GitHub, F-Droid, Google Play, papers). Full notes are in
 
 | Release | Scope |
 |---|---|
-| **v0.1 (this build)** | F-01 to F-12: the full loop — add a song, make tiles, play, results — plus settings, demo song, crash catcher |
-| v0.2 | Owner's feedback on real songs; engine tuning; P1 items picked from the backlog |
+| v0.1 | F-01 to F-13: the full loop — add a song, make tiles, play, results — plus settings, demo song, crash catcher |
+| **v0.2 (this build)** | The owner's feedback: Piano Tiles rows and rules, Beat This! beat grid, neon look (F-02, F-05, F-06, F-08, F-12 revised); F-15 calibration, F-16 open with, F-19 demo, F-20 tile ticks |
 | Later | Piano mode (M3), ML note mode, structure-aware patterns, F-Droid if wanted |
 
 ## 6. Functional requirements
@@ -56,7 +56,7 @@ Research on 2026-11-29 (GitHub, F-Droid, Google Play, papers). Full notes are in
 Priorities: **P0** must be in v0.1, **P1** next rounds, **P2** later.
 
 ### F-01 Add a song (P0)
-Pick an audio file with the system file picker; the song appears at once and its tiles are made in the background.
+Pick an audio file with the system file picker (or share one to the app, F-16); the song appears at once and its tiles are made in the background.
 - No permission prompt; MP3, M4A/AAC, Ogg, Opus, FLAC and WAV work.
 - Title, artist and artwork come from the file's tags; without a title, the file name.
 - Adding the same file again doesn't duplicate it.
@@ -64,7 +64,8 @@ Pick an audio file with the system file picker; the song appears at once and its
 ### F-02 Make tiles (P0)
 The engine ([SPEC-04](SPEC-04-engine.md)) makes Easy, Normal and Hard charts on the phone.
 - Progress shows inside the song's row ("Making tiles… 42%").
-- A 4-minute song is ready in under 10 seconds on a mid-range phone (target; measured in the song sheet).
+- Beats come from the Beat This! model on the phone (v0.2); a 4-minute song may take up to a few minutes (the owner accepted up to 5); one song at a time. The time shows in the song dialog.
+- Every tile sits on the song's beat grid (D-22).
 - Errors say what happened: file missing, unreadable, or shorter than 10 seconds.
 
 ### F-03 Song list (P0)
@@ -76,20 +77,21 @@ Home lists the songs, newest first, with artwork (or a monogram), artist and len
 Easy, Normal and Hard in a segmented control above the list; the choice is remembered.
 
 ### F-05 Play (P0)
-The game screen shows four lanes, falling tiles and the line; a Start tile starts the song.
-- The song plays as recorded; each tile's bottom edge reaches the line when its note sounds (within ±20 ms of the audio on a phone with correct audio timestamps).
-- Taps are judged Perfect (±45 ms), Great (±90 ms) or Good (up to 250 ms early, 150 ms late).
-- Hold tiles count when held to the end (with 150 ms grace).
-- Multi-touch: two lanes can be tapped at the same time.
+The game screen shows four lanes, falling tiles and the line (75% down); a Start tile starts the song.
+- Every tap tile is one row tall; a row is a fixed slice of the beat; the board shows about 4 rows and moves one row per row of music (D-21).
+- The song plays as recorded; each tile's bottom edge reaches the line on its beat (within ±20 ms of the audio on a phone with correct audio timestamps).
+- A tap hits a tile when the finger is on it, or when the tile is at the line (about ±0.8 row). Judged Perfect (±60 ms, 3 points), Great (±120 ms, 2), Good (1).
+- Hold tiles give 1 point per row when held to the end (150 ms grace, at most 10).
+- Multi-touch: two lanes can be tapped at the same time; a finger near a lane's edge also counts for the next lane.
 
 ### F-06 Mistakes (P0)
-Forgiving by default: a missed tile breaks the combo and the song plays on; taps with no tile are ignored. **Classic mode** (Settings): a missed tile, or a tap where no tile is near, ends the game.
+Forgiving by default: a missed tile breaks the combo and the song plays on; taps with no tile are ignored. **Classic mode** (Settings) plays by Piano Tiles' rules: only the lowest row can be hit, touching a later tile does nothing, and a tile that gets away or a tap on the empty board at or above the lowest row ends the game; the board slides back and the culprit blinks red (D-27).
 
 ### F-07 Pause and interruptions (P0)
 A pause button, the back gesture, leaving the app, a phone call or another app's audio pause the game. Paused: Resume, Restart, Back to songs. The screen stays on while playing.
 
 ### F-08 Results (P0)
-Score (tiles hit, plus holds held to the end), accuracy, Perfect/Great/Good/missed counts, longest streak, 1–3 stars (accuracy ≥ 50 / 75 / 90%), "New best". Play again or choose another song.
+Score (3 / 2 / 1 points per Perfect / Great / Good, plus hold rows), accuracy, Perfect/Great/Good/missed counts, longest streak, 1–3 stars (accuracy ≥ 50 / 75 / 90%), "New best". Play again or choose another song.
 
 ### F-09 Best scores (P0)
 The best game per song and difficulty is kept and shown in the list and the song sheet.
@@ -97,11 +99,11 @@ The best game per song and difficulty is kept and shown in the list and the song
 ### F-10 Demo song (P0)
 A synthesized "Ode to Joy" (public-domain melody) with bass and drums is in the list from the first launch, playable offline.
 
-### F-11 Song sheet (P0)
-Artwork, title, artist, BPM, how long the tiles took, best scores per level; Play, Make tiles again, Remove from Open Tiles (the file stays on the phone).
+### F-11 Song dialog (P0)
+Artwork, title, artist, BPM, how long the tiles took, best scores per level; Play, Watch demo (F-19), Make tiles again, Remove from Open Tiles (the file stays on the phone; a shared song's copy is deleted).
 
 ### F-12 Settings (P0)
-Board style (Classic, Song colors, Neon), tile speed (slower, normal, faster), Classic mode, timing offset (±250 ms); theme, wallpaper colors, accent, pure black; animations; version, privacy line, source code, report a problem, disclaimer.
+Game: Classic mode, tile speed (slower, normal, faster), tile ticks (F-20). Timing: offset (±300 ms) and Calibrate timing (F-15). Look: board (Neon, Classic, Song), neon color (8), effects. About: version, privacy line, source code, report a problem, credits, disclaimer.
 
 ### F-13 Crash catcher (P0)
 After a crash, the next launch offers Copy details, Report on GitHub (a pre-filled issue) and Close. Nothing is sent automatically.
@@ -109,17 +111,23 @@ After a crash, the next launch offers Copy details, Report on GitHub (a pre-fill
 ### F-14 Piano mode (P2)
 Taps play the melody on a piano sound; the music advances only as you tap. Needs note transcription (D-04).
 
-### F-15 Timing calibration (P1)
-Tap along with a click to measure the timing offset automatically.
+### F-15 Timing calibration (P1, done in v0.2)
+A 100 BPM metronome through the game's audio path; 16 taps after a 4-click count-in; the median offset is offered as the timing setting. Results suggest it when taps were 30 ms+ off on average.
 
-### F-16 Open with Open Tiles (P1)
-Share or open an audio file from another app into Open Tiles.
+### F-16 Open with Open Tiles (P1, done in v0.2)
+Share or "Open with" an audio file from another app; Open Tiles keeps a private copy (the sharing app's access is temporary). Replaces the Spotify request (D-28).
 
 ### F-17 Haptics (P1)
 A light tick on each tile, off by default.
 
 ### F-18 Search and sort (P2)
 Search the song list and sort by name, recent or best.
+
+### F-19 Watch demo (P1, done in v0.2)
+The game plays a song by itself on the chosen level, every tile hit exactly on time, with a tick mixed into the audio at every tile; no score is saved.
+
+### F-20 Tile ticks (P1, done in v0.2)
+Optional ticks at every tile while playing, mixed into the song (sample-accurate), to hear the chart's timing.
 
 ## 7. Non-functional requirements
 
@@ -128,7 +136,7 @@ Search the song list and sort by name, recent or best.
 | Privacy | No permissions; no network access; nothing leaves the phone |
 | Performance | 60 fps (or the screen's rate) while playing; tile making off the main thread; app start under 1 s on a mid-range phone |
 | Sync | Tiles follow the audio's presentation timestamps; a user offset covers what Android can't measure |
-| Size | APK under 10 MB |
+| Size | Tens of MB since v0.2 (the beat model and ONNX Runtime, accepted by the owner); native libraries compressed |
 | Compatibility | Android 8.0+ (API 26); phones and tablets; portrait and landscape (the board keeps a phone-like width) |
 | Accessibility | 48 dp targets, labels on every control, results read as sentences; the board itself is a visual timing game (stated) |
 | Languages | English and Hebrew, RTL layouts |

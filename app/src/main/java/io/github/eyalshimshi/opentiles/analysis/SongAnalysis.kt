@@ -63,6 +63,7 @@ object SongAnalysis {
      */
     fun analyze(audio: MonoAudio, tracker: BeatTracking?, seed: Long, onProgress: (Double) -> Unit): AnalysisResult {
         val features = features(audio)
+        val onsets = OnsetDetector.detect(features)
         onProgress(FEATURES_DONE)
         var grid: BeatGrid? = null
         var source = SIMPLE
@@ -71,7 +72,7 @@ object SongAnalysis {
                 val mel = LogMel.compute(audio.samples, audio.length) { onProgress(FEATURES_DONE + (MEL_DONE - FEATURES_DONE) * it) }
                 val activations = tracker.activations(mel, LogMel.frameCount(audio.length)) { onProgress(MEL_DONE + (MODEL_DONE - MEL_DONE) * it) }
                 val picked = BeatPicker.pick(activations)
-                grid = BeatGridBuilder.build(picked.beats, picked.downbeats, features.durationSeconds, features)
+                grid = BeatGridBuilder.build(picked.beats, picked.downbeats, features.durationSeconds, features, onsets)
                 if (grid != null) source = NEURAL
             } catch (e: CancellationException) {
                 throw e
@@ -82,8 +83,7 @@ object SongAnalysis {
             }
         }
         onProgress(MODEL_DONE)
-        val beats = grid ?: simpleGrid(features)
-        val onsets = OnsetDetector.detect(features)
+        val beats = grid ?: simpleGrid(features, onsets)
         val chart = ChartGenerator.generate(features, beats, onsets, seed)
         onProgress(1.0)
         return AnalysisResult(chart, source)
@@ -103,11 +103,11 @@ object SongAnalysis {
     }
 
     /** The beat grid from the built-in tracker (Ellis's dynamic programming), when the model can't run. */
-    internal fun simpleGrid(features: Features): BeatGrid {
+    internal fun simpleGrid(features: Features, onsets: List<Onset>): BeatGrid {
         val onset = onsetStrength(features.flux, features.frameRate)
         val bpm = TempoEstimator.estimate(onset, features.frameRate)
         val beats = BeatTracker.track(onset, features.frameRate, bpm).map { features.timeOf(it) }.toDoubleArray()
-        return BeatGridBuilder.build(beats, DoubleArray(0), features.durationSeconds, features)
+        return BeatGridBuilder.build(beats, DoubleArray(0), features.durationSeconds, features, onsets)
             ?: evenGrid(bpm, features.durationSeconds)
     }
 

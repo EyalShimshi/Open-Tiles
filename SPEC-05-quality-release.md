@@ -6,12 +6,14 @@
 
 | Kind | What | Where |
 |---|---|---|
-| Unit (JVM) | FFT; downmixing across chunk edges; onset timing, tempo and beats on click tracks at 96 and 128 BPM; charts from the synthesized demo song (tempo, density by level, lanes, lane reuse, determinism, Easy on the beat, pitch-to-lane correlation) | `AnalysisTest` |
-| Unit (JVM) | Judgement windows, forgiving and Classic mistakes, holds, tile lengths, the smoothing clock | `GameSessionTest` |
-| Emulator smoke test | The shrunk release APK on Android 14: opens, makes the demo's tiles, plays 15 s, pauses in the background, comes back; logs the tile-making time and the song time | `.github/scripts/smoke-test.sh` |
+| Unit (JVM) | FFT; downmixing; resampling (level, pitch, no fold-back); log-mel shape and bands; model windows like the reference; peak picking between frames; beat grid (steady with a skipped and a doubled beat, ritardando, waltz); onsets and the fallback tracker on click tracks; the demo song with the fallback tracker: tempo, grid on the drums, every chart rule, determinism, pitch-to-lane correlation | `AnalysisTest` |
+| Unit (JVM, with the exported model) | The Kotlin Beat This! against the original Python: log-mel vs torchaudio, logits vs PyTorch, beats; the grid against the true beats of a synthetic band; the demo song end to end with the model | `BeatModelTest` |
+| Unit (JVM) | Beat clock, judgement windows, touching vs timing, lane-edge forgiveness, forgiving and Classic (Piano Tiles) rules, holds and their bonus, autoplay, the smoothing clock | `GameSessionTest` |
+| Model export (CI) | Checkpoint SHA-256; ONNX Runtime vs PyTorch at 1500 and 812 frames (≤ 1e-3) | `tools/beat_model/export.py` |
+| Emulator smoke test | The shrunk release APK on Android 14: opens, makes the demo's tiles (warns if not by the model), taps START, plays 15 s, pauses in the background, comes back; logs the tile-making time, the beat source and the song time | `.github/scripts/smoke-test.sh` |
 | Owner on a phone | Real songs on all levels, headphones, Hebrew, dark mode, rotation | Each round's *To test* list |
 
-Tests print measured values when they fail, so they double as tuning tools ([SPEC-04 §10](SPEC-04-engine.md#10-tuning-and-evaluation)).
+Tests print what they measure (log-mel and logit differences, beat errors, tempo, analysis time, chart sizes); CI copies those lines to the run's Summary page, so they double as tuning tools ([SPEC-04 §9](SPEC-04-engine.md#9-evaluation)).
 
 ## 2. Static checks
 
@@ -24,11 +26,12 @@ Tests print measured values when they fail, so they double as tuning tools ([SPE
 
 1. JDK 21, Gradle 9.5.0.
 2. Restore the signing key from secrets (a warning and a throwaway key if it's missing; tags fail without it).
-3. `gradle assembleRelease` (R8); errors in a box on the Summary page, with R8's missing rules if any.
-4. Rename to `open-tiles-<run>.apk`; zip `mapping-<run>.zip`.
-5. Emulator smoke test; screenshots kept as an artifact.
-6. Pre-release `build-<run>` (or a release for tags).
-7. `gradle testDebugUnitTest`; failures in a box.
+3. The beat model: restored from the cache (key: hash of `tools/beat_model/`), or exported with Python 3.12 and saved to the cache at once; the build fails if the model is missing.
+4. `gradle assembleRelease` (R8); errors in a box on the Summary page, with R8's missing rules if any.
+5. Rename to `open-tiles-<run>.apk`; zip `mapping-<run>.zip`.
+6. Emulator smoke test; screenshots kept as an artifact.
+7. Pre-release `build-<run>` (or a release for tags).
+8. `gradle testDebugUnitTest`; failures in a box; what the analysis tests measured in another box.
 
 Other workflows: **Create release signing key** (once, by hand) and **Decode crash report** (on new `Crash:` issues).
 
@@ -56,15 +59,19 @@ GitHub Releases (pre-release per push, releases per tag) and Obtainium (D-12). U
 ## 8. Privacy
 
 - No permissions, no network, no analytics, no ads, no accounts.
-- Songs are read through the system picker's grants; tiles, artwork and scores stay in the app's private storage.
+- Songs are read through the system picker's grants; songs shared from other apps are copied into private storage; tiles, artwork and scores stay in the app's private storage. The beat model runs on the phone.
 - The only way data leaves the phone is the user opening a pre-filled GitHub issue or copying crash details.
 
 ## 9. Licensing
 
 - Code: GPL-3.0-or-later (`LICENSE`).
 - Theme generator and crash catcher reused from Shidur (same owner, same license).
-- Material Icons path data: Apache-2.0 (compatible).
-- Beat tracking after Ellis (2007) and librosa (ISC); no third-party code copied.
+- Material Icons path data (Sharp style): Apache-2.0 (compatible with GPL-3.0).
+- **Beat This!** model weights and the reference algorithm (windows, post-processing): MIT (compatible); credited in the README and in Settings → About. The training data included copyrighted recordings; the authors state the weights are not a derivative work.
+- **ONNX Runtime**: MIT, version 1.28.0 (no telemetry, no INTERNET permission).
+- **Audiowide** font: SIL Open Font License 1.1 (`licenses/Audiowide-OFL.txt`); bundled unmodified.
+- **Gato Tiles** (GPL-3.0-only): ideas only, no code copied, so Open Tiles stays GPL-3.0-or-later.
+- The fallback beat tracker follows Ellis (2007) and librosa (ISC); no third-party code copied.
 - The demo song is a public-domain composition synthesized by the app; no recordings are distributed.
 - Trademarks: "Piano Tiles" and "Magic Tiles" appear only in the disclaimer.
 

@@ -234,7 +234,7 @@ jobs:
           {
             echo "## What the analysis tests measured"
             echo '```'
-            grep -E '^ +(Log-mel|Beat This!|Beats:|Grid against|Demo |Onsets at|Pitch-to-lane)' test.log | sed -E 's/^ +//' || true
+            grep -E '^ +(Log-mel|Beat This!|Beats:|Grid |Demo |Onsets at|Pitch-to-lane)' test.log | sed -E 's/^ +//' || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

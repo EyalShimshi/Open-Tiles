@@ -1,6 +1,6 @@
 # Open Tiles
 
-**Play your own music as tiles.** Pick any song on your phone and Open Tiles turns it into a tile game in a few seconds, right on the device: tiles fall in time with the music, and you tap each one as it reaches the line.
+**Play your own music as tiles.** Pick any song on your phone and Open Tiles turns it into a Piano Tiles–style game, right on the device: a neural beat tracker finds the song's beat, every tile lands on it, and you tap each one as it reaches the line.
 
 Free and open source (GPL-3.0-or-later). No ads, no accounts, no internet, no permissions.
 
@@ -8,56 +8,68 @@ Free and open source (GPL-3.0-or-later). No ads, no accounts, no internet, no pe
 
 ## Features
 
-- **Any song you have:** MP3, M4A/AAC, Ogg, Opus, FLAC or WAV, picked with Android's own file picker. The song file stays where it is.
-- **Tiles that follow the music:**
-  - each tile lands on a real note or beat, on the song's tracked beat and bar grid (swing included);
-  - lanes follow the melody like a piano keyboard: low notes on one side, high notes on the other;
-  - long notes become hold tiles, and big accents become double tiles;
-  - Easy, Normal and Hard, with more tiles in loud parts than in quiet ones.
-- **Play your way:** forgiving by default, or Classic mode, where one miss ends the game. Slower or faster tiles, and a timing setting for Bluetooth headphones.
-- **Scores:** Perfect, Great and Good timing, combos, 1 to 3 stars, and your best score per song and level.
-- **Three board styles:** Classic (dark tiles on a light board), Song colors (from the song's artwork) and Neon.
-- **Material 3 design:** colors from your wallpaper, light and dark themes, pure black for OLED screens.
+- **Any song you have:** MP3, M4A/AAC, Ogg, Opus, FLAC or WAV, picked with Android's file picker, or shared to Open Tiles ("Share" / "Open with") from your music or file app.
+- **Tiles on the beat:**
+  - **Beat This!**, a 2024 neural beat tracker, finds every beat and bar on your phone;
+  - songs with a steady tempo get a perfectly even beat grid, and tiles only ever sit on it;
+  - tiles go where the music has notes and drum hits, more in loud parts, none in silence;
+  - lanes follow the melody (higher notes to the right); long notes become hold tiles, big accents double tiles.
+- **Plays like the classics:** every tile is one row tall and rows are a fixed slice of the beat, so tiles stack when the notes are back to back. Easy, Normal and Hard.
+- **Play your way:** forgiving by default, or **Classic mode** with Piano Tiles' rules (tap the lowest tile first; a tile that gets away, or a tap on the empty board, ends the game). Slower or faster tiles.
+- **Timing you can trust:** **Watch demo** plays a song by itself with a tick on every tile, mixed into the music, so you can hear that the tiles sit on the beat. **Calibrate timing** measures your headphones' delay as you tap along to a metronome.
+- **Scores:** Perfect, Great and Good (3, 2 and 1 points), hold bonuses, streaks, 1 to 3 stars and your best per song and level.
+- **Neon look:** dark, glowing and sharp, in eight neon colors; boards in Neon, Classic (black on white) or the colors of the song's artwork. Effects can be turned off.
 - **English and Hebrew.**
 - **A built-in song** to play at once: Beethoven's "Ode to Joy", synthesized by the app.
 
+How the tiles are made, in plain language: [HOW-IT-WORKS.md](HOW-IT-WORKS.md).
+
 ## Install
 
-Open Tiles runs on Android 8.0 and newer.
+Open Tiles runs on Android 8.0 and newer (ARM phones, 64- or 32-bit; x86-64 emulators and Chromebooks).
 
 - **On your phone:** open the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases), open the newest build and tap the `.apk` file. Allow installing from your browser when Android asks; if Play Protect asks, choose *Install anyway*.
 - **Automatic updates:** in [Obtainium](https://github.com/ImranR98/Obtainium), add `https://github.com/EyalShimshi/Open-Tiles` and turn on *Include prereleases*.
 - **From a computer:** `adb install -r open-tiles-<number>.apk`.
 
+The app is larger than most (tens of MB): it carries the beat-tracking model and the engine that runs it.
+
 ## How to play
 
-1. Tap **Add a song** and pick a song file. Its tiles are ready in a few seconds.
+1. Tap **Add a song** and pick a song file (or share one to Open Tiles). Open Tiles listens to the whole song; this takes from a few seconds to a couple of minutes.
 2. Choose Easy, Normal or Hard at the top, then tap the song.
-3. Tap **Start**. Tap each tile as its bottom edge reaches the line, in time with the music. Hold long tiles until they end.
-4. Long-press a song for its details, best scores and *Make tiles again*.
+3. Tap **Start**. Tap each tile as it reaches the line, in time with the music. Hold long tiles until they end. Never tap the empty board in Classic mode.
+4. Long-press a song for its details, best scores, **Watch demo** and *Make tiles again*.
 
-If tiles reach the line before you hear the beat, or after (common with Bluetooth headphones), adjust **Settings → Timing**.
+If tiles seem early or late (common with Bluetooth headphones), use **Settings → Calibrate timing**.
+
+### Why there's no Spotify
+
+Spotify's developer rules forbid games, syncing its recordings with visuals and analyzing its audio, and Spotify gives new apps no access to audio or beat data. Use song files you have instead, or share them to Open Tiles from another app.
 
 ## Privacy and permissions
 
-- Open Tiles asks for **no permissions** and has **no internet access**.
-- Songs are opened through Android's file picker, which gives the app access to the files you pick and nothing else.
-- Everything stays on your phone: the tiles, artwork and scores are stored in the app's private storage. Removing a song from Open Tiles doesn't delete the song file.
+- Open Tiles asks for **no permissions** and has **no internet access**; the beat model runs on your phone.
+- Songs are opened through Android's file picker, which gives the app access to the files you pick and nothing else. Songs shared from another app are copied into the app's private storage (the sharing app's access ends when Open Tiles closes); removing such a song deletes the copy.
+- Everything stays on your phone: the tiles, artwork and scores are stored in the app's private storage. Removing a song you picked doesn't delete the song file.
 - After a crash, the app offers to copy the details or open a pre-filled GitHub issue. Nothing is sent unless you choose to.
 
 ## Building from source
 
-Builds run on GitHub Actions ([build.yml](.github/workflows/build.yml)); every push to `main` publishes a pre-release. To build locally, install JDK 21, Gradle 9.5 and the Android SDK, then run `gradle assembleRelease` and `gradle testDebugUnitTest`. See [MAINTAINING.md](MAINTAINING.md) for the release flow and [SPEC.md](SPEC.md) for how the app works, including the [tile engine](SPEC-04-engine.md).
+Builds run on GitHub Actions ([build.yml](.github/workflows/build.yml)); every push to `main` publishes a pre-release. CI first exports the beat model to `app/src/main/assets/beat_this_small0.onnx` with [tools/beat_model/export.py](tools/beat_model/export.py) (Python 3.12; it downloads the authors' checkpoint and checks its SHA-256). To build locally, run that script once (`pip install -r tools/beat_model/requirements.txt`), then, with JDK 21, Gradle 9.5 and the Android SDK, `gradle assembleRelease` and `gradle testDebugUnitTest`. Without the model the app still builds and uses a simpler beat tracker. See [MAINTAINING.md](MAINTAINING.md) for the release flow and [SPEC.md](SPEC.md) for the full specification.
 
 ## Contributing
 
-Issues and pull requests are welcome. Bugs, crashes and songs whose tiles feel wrong are especially useful: say which song, which level and what felt off.
+Issues and pull requests are welcome. Bugs, crashes and songs whose tiles feel wrong are especially useful: say which song, which level, the moment, and what felt off (early, late, too many, too few).
 
-## Acknowledgements
+## Credits
 
-- The beat tracker follows Daniel P. W. Ellis, "Beat Tracking by Dynamic Programming" (2007), as implemented in [librosa](https://librosa.org/) (ISC).
-- Onsets use the SuperFlux idea of Sebastian Böck and Gerhard Widmer, "Maximum Filter Vibrato Suppression for Onset Detection" (DAFx 2013).
-- Icons are from Google's Material Icons (Apache-2.0).
+- **[Beat This!](https://github.com/CPJKU/beat_this)** by Francesco Foscarin, Jan Schlüter and Gerhard Widmer (Johannes Kepler University Linz), "Beat this! Accurate beat tracking without DBN postprocessing", ISMIR 2024. Code and model weights under the MIT license.
+- **[ONNX Runtime](https://onnxruntime.ai/)** by Microsoft (MIT) runs the model on the phone.
+- **[Audiowide](https://fonts.google.com/specimen/Audiowide)** by Astigmatic, under the [SIL Open Font License](licenses/Audiowide-OFL.txt).
+- **[Gato Tiles](https://github.com/elgatolinux/gato-tiles)** (GPL-3.0): ideas from its published approach (sound-persistence weighting, relative salience, density by loudness, melody lanes, demo mode, metronome calibration) were reimplemented; no code was copied.
+- Onsets use the SuperFlux idea of Sebastian Böck and Gerhard Widmer (DAFx 2013); the fallback beat tracker follows Daniel P. W. Ellis, "Beat Tracking by Dynamic Programming" (2007), as in [librosa](https://librosa.org/).
+- Icons are Google's Material Icons in the Sharp style (Apache-2.0), plus a few drawn by the app.
 
 ## License
 

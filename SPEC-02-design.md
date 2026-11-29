@@ -1,71 +1,108 @@
-# SPEC-02 — Design
+# SPEC-02 — Design (v2: neon)
 
 [← Spec index](SPEC.md)
 
-Follows [DESIGN-PHILOSOPHY.md](DESIGN-PHILOSOPHY.md). This file maps its vocabulary to Open Tiles and records what is specific to a tile game.
+In round 2 the owner asked to **"ditch the Material 3 Android design: neon, flashy and sharp, no
+round edges"** (D-25). Open Tiles keeps the *principles* of
+[DESIGN-PHILOSOPHY.md](DESIGN-PHILOSOPHY.md) (one tap to play, honest words, every state designed,
+RTL, accessibility, reduced motion) but replaces its *look*: no Material components on screen,
+no dynamic color, no light theme, no rounded corners. Code: `ui/theme/Theme.kt`,
+`ui/components/Neon.kt`, `ui/components/AppIcons.kt`.
 
-## 1. Principles applied
+## 1. Visual system
 
-| Philosophy term | In Open Tiles |
+### Colors (always dark)
+
+| Token | Value | Use |
+|---|---|---|
+| Background | `#05040B` | Every screen, the neon board |
+| Surface / high | `#0C0A17` / `#17132D` | Panels, rows, dialogs |
+| Text / muted | `#F4F1FF` / `#A29BC7` | |
+| Danger | `#FF2E63` | Errors, misses, Classic failure, Remove |
+| Gold | `#FFE14D` | Stars, New best |
+| **Neon color** | chosen in Settings | Glow, buttons, lines, the board |
+
+Neon colors (Settings, each with a paired **partner** color for gradients and second accents):
+cyan `#00F0FF` (default) + magenta, magenta `#FF2BD6` + cyan, lime `#B6FF1A` + sky, orange
+`#FF8A1F` + magenta, violet `#A36BFF` + cyan, red `#FF2E63` + yellow, yellow `#FFE14D` + magenta,
+blue `#3D8BFF` + lime.
+
+### Shape: sharp
+
+- Rectangles everywhere; buttons cut two opposite corners (12 dp), panels the other two (16 dp).
+- No rounded corners, no circles: icons are Material's *Sharp* style or polygons (gear, eye,
+  star); switches have square knobs; the slider's knob is a diamond.
+
+### Glow
+
+- `Modifier.neonGlow`: four strokes around the shape, 16/10/6/3 dp wide at 5/9/16/35% opacity
+  (works on every Android version, unlike blur filters before Android 9).
+- Text glows with a zero-offset shadow (22 px blur) in its own color.
+
+### Type
+
+- **Audiowide** (SIL Open Font License, `licenses/Audiowide-OFL.txt`) for display text, titles,
+  numbers and buttons; buttons and section titles are upper-case with wide letter spacing.
+- The system font for body text. Audiowide has no Hebrew letters; Android falls back to the system
+  font for them.
+
+## 2. Components
+
+| Component | Look |
 |---|---|
-| Item | A song |
-| Artwork | The song's embedded cover art, or a monogram on a color picked from its title |
-| Hero screen | The game screen, tinted by the song (content tints the hero) |
-| Now surface | None in v0.1: tile making shows its progress inside the song's row |
-| One tap to value | Tap a song → the game opens with the Start tile ready |
+| `NeonButton` | Filled with the neon color and dark text, or outlined; glows; brightens when pressed |
+| `NeonIconButton` | 48 dp square with a thin neon frame |
+| `NeonSwitch` | Sharp track, square knob, glows when on |
+| `NeonChoice` | A row of cells in a neon frame; the chosen one filled |
+| `NeonSlider` | Thin track, glowing fill from zero, diamond knob; screen-reader adjustable |
+| `NeonProgress` | 4 dp bar with a glowing fill |
+| `NeonPanel` / `NeonDialog` | Dark panel with a neon edge, two cut corners; dialogs glow |
+| `NeonTopBar` | Upper-case glowing title, back button |
+| `SectionTitle` | A short neon bar and an upper-case label |
 
-- **Calm chrome, expressive board:** Home, Settings and Results use the app's colors; the board takes the song's colors and the chosen board style.
-- **Speed you can feel:** tiles are made in the background with visible progress; the player is prepared while the Start tile shows, so the music starts at once.
-- **Honest words:** what happened + what to do; Classic mode says plainly that it ends at the first mistake.
+## 3. The board
 
-## 2. Colors
+Piano Tiles geometry (D-21): 4 lanes; the board shows **4.25 rows** (5.3 at Slower, 3.4 at
+Faster); every tap tile is one row tall; the **line is at 75%** of the board's height (Magic Tiles
+3: about 72%). The board scrolls along the beat grid: one row per row of music.
 
-| Where | Scheme |
-|---|---|
-| Home, Settings, dialogs | Dynamic color (Android 12+), otherwise the accent (default `#6750A4`); light, dark, pure black |
-| Game and Results | Generated from the song's seed with the §2.2 generator: the artwork's dominant colorful hue, or a preset picked by the title. Pure black applies too |
-
-**Board styles** (D-06), all from the song's scheme:
-
-| Role | Classic (default) | Song colors | Neon |
+| Element | Neon (default) | Classic | Song |
 |---|---|---|---|
-| Board | `surface` | `surfaceContainer` → `surface` gradient | Near-black, with a soft `primaryContainer` glow at the top |
-| Tiles | `onSurface` (near-black on light, near-white on dark) | `primary` | `primary` → `tertiary` gradient with a glow |
-| Hit tile (fading) | `surfaceVariant` | `primaryContainer` | `primary` at 25% |
-| Hold body / stripe / held | `onSurface` / `primaryContainer` / `primary` | `primary` / `onPrimary` / `tertiary` | `tertiary` / white / `primary` |
-| Line | `primary` 50% | `onSurfaceVariant` 50% | `primary` |
-| Pressed lane | `primary` 10% | `primary` 12% | `primary` 18% |
-| Miss | `error` | `error` | `error` |
+| Board | `#05040B` with a partner-colored haze above the line | White `#F7F7FA` | Neon, with the artwork's color made neon (full brightness, ≥ 80% saturation) and its partner (+150° hue) |
+| Lanes | Neon at 14% | Light gray | as Neon |
+| Beat / bar lines (scrolling) | Neon at 8% / 20% | Black at 6% / 12% | as Neon |
+| Tile | Neon, upper 45% in a neon–partner blend, a bright lower edge, glow | Black | as Neon |
+| Hit tile | A white flash (120 ms), a glowing frame that grows and fades (320 ms), 6 sparks (420 ms), then a faint ghost that scrolls away | Light gray | as Neon |
+| Hold | Translucent body, white center line, a solid head one row tall; while held, the part past the line is used up and a shimmer sits on the line | Black body, neon line | as Neon |
+| Line | Glowing; **pulses on every beat**, harder on the first beat of a bar | Dark at 25% | as Neon |
+| Miss | Red | Red | Red |
+| Streak milestones (25, 50, 100…) | The board flashes | — | as Neon |
 
-Neon is always dark and ignores pure black; it is the one place that breaks the "calm" rule, by the owner's choice.
+With **Effects** off: no flash, bursts, sparks, pulse or milestone flash; tiles still turn into
+ghosts.
 
-## 3. Shapes and type
-
-- Tiles: 10 dp corners, 2 dp gaps between lanes and between stacked tiles.
-- Artwork: squircles, 28% corners in lists, 22% on Results.
-- Settings: grouped cards (24 dp outer, 4 dp inner corners, 2 dp gaps).
-- Score: `displayMedium`, bold, tabular figures. Judgements: `titleLarge`, bold.
+**Classic failure** (as in Piano Tiles): the board slides back over 0.5 s so the tile that got away
+sits on the line, it (or the tapped empty cell) blinks red 4 times in 0.5 s, then the panel
+appears (1.1 s after the mistake).
 
 ## 4. Information architecture
 
 ```mermaid
 flowchart TD
     H[Home: songs] -->|tap a song| G[Game]
-    H -->|long-press| S[Song sheet]
-    S -->|Play| G
+    H -->|long-press| D[Song dialog]
+    D -->|Play| G
+    D -->|Watch demo| W[Game, playing itself]
     H -->|Add a song| P[System file picker]
-    P --> H
-    H -->|settings icon| ST[Settings]
+    X[Another app: Share / Open with] --> H
+    H -->|gear| ST[Settings]
+    ST -->|Calibrate timing| C[Calibration]
     G -->|song ends| R[Results]
+    R -->|Calibrate timing| C
     G -->|pause| PA[Paused]
-    PA -->|Back to songs| H
     G -->|Classic mistake| F[Failed]
-    F -->|Try again| G
     R -->|Play again| G
-    R -->|Choose another song| H
 ```
-
-There are no tabs: one list, one game. Back always goes one step toward Home; while playing, back pauses first.
 
 ## 5. Screens
 
@@ -73,84 +110,84 @@ There are no tabs: one list, one game. Back always goes one step toward Home; wh
 
 ```
 ┌──────────────────────────────────┐
-│ Open Tiles                    ⚙  │
-│ ( Easy | Normal | Hard )         │
-│ ┌──────────────────────────────┐ │
-│ │ Play your own music          │ │  ← until the first own song
-│ │ Pick a song file… [+ Add]    │ │
-│ └──────────────────────────────┘ │
-│ Songs                            │
-│ [▣] Song title           ★★☆     │
-│     Artist · 3:41                │
-│ [▣] New song                     │
+│ OPEN TILES (two neon colors)  [⚙]│
+│ ▬▬▬▬ gradient bar                │
+│ [ EASY | NORMAL | HARD ]         │
+│ [ + ADD A SONG ]  (filled, glow) │
+│ ▭ PLAY YOUR OWN MUSIC  (partner) │  ← until the first own song
+│ ── SONGS                         │
+│ ⧄[▣] Song title          ★★☆     │  panel rows, cut corners
+│     Artist · 3:41 · 118 BPM      │
+│ ⧄[▣] New song                    │
 │     Making tiles… 42%  ▬▬▬───    │
-│ [O] Ode to Joy                   │
-│     Ludwig van Beethoven · 0:39  │
-│                     [+ Add a song]│
 └──────────────────────────────────┘
 ```
 
-### Song sheet (long-press)
-
-Artwork, title, artist; "118 BPM · tiles made in 2.3 s"; best per level (stars, score); **Play**, **Make tiles again**, **Remove from Open Tiles** (not for the demo).
+Long-press: a glowing dialog with the artwork, artist, "118 BPM · tiles made in 23.4 s", best per
+level, **PLAY**, **WATCH DEMO**, **MAKE TILES AGAIN**, **REMOVE FROM OPEN TILES** (red; not for
+the demo). Messages appear as a glowing panel at the bottom for 2.8 s.
 
 ### Game
 
 ```
 ┌──────────────────────────────────┐
-│ ⏸  ▬▬▬▬▬▬▬─────────────          │  progress
-│               128                │  score
-│              12 in a row         │
-│   │ ██  │     │     │            │
-│   │ ██  │     │ ██  │            │
-│ ██│     │     │ ██  │            │
-│ ██│     │ ██  │     │            │
-│───┼─────┼─────┼─────┼────  Great │  line (80% down)
-│   │     │     │     │            │
+│ [⏸] ▬▬▬▬▬▬────────────           │  progress (neon)
+│               128                │  score (Audiowide, glow)
+│            12 in a row           │
+│   │ ██ │    │    │               │
+│ ██│    │    │ ██ │               │  rows touch when notes do
+│ ██│    │ ██ │    │               │
+│───┼────┼────┼────┼──── PERFECT   │  line at 75%, pulsing
+│   │    │    │    │               │
 └──────────────────────────────────┘
 ```
 
-- **Ready:** the song's title, level and "Tap each tile as it reaches the line…"; a **Start** tile at the line in the first tile's lane (a spinner while the player prepares).
-- **Playing:** system bars hidden, screen kept on. Tapped tiles fade; missed ones turn `error`; holds light up while held and are used up as they pass the line.
-- **Paused:** dimmed board with a card: Resume, Restart, Back to songs.
-- **Failed (Classic):** "A tile got away" or "No tile there", the score, Try again, Back to songs.
-- **Error:** "Can't play this song" + why + Back to songs.
+- **Ready:** title (glow), level, the hint ("…Never tap the empty board."), and a **START** tile
+  on the line in the first tile's lane.
+- **Demo:** a framed DEMO badge instead of pause; starts by itself; the hint explains the ticks.
+- **Paused / Failed / Error:** a glowing panel (red for Failed and Error) over the dimmed board.
+- Judgement text (PERFECT neon, GREAT partner, GOOD white, MISS red) pops above the line.
 - On wide screens the board keeps a phone-like width (62% of the height), centered.
 
 ### Results
 
-Artwork (22% corners), title, level; stars that pop in with a spring; "New best"; the score; Details (accuracy, Perfect, Great, Good, Missed, Longest streak); **Play again**, **Choose another song**.
+Artwork, title (glow), level; three gold stars popping in; NEW BEST in a gold frame; the score in
+large glowing digits; Details (accuracy, Perfect, Great, Good, Missed, Longest streak); when taps
+were 30 ms+ off on average (20+ hits), a line saying so and **CALIBRATE TIMING**; **PLAY AGAIN**,
+**CHOOSE ANOTHER SONG**.
 
 ### Settings
 
-1. **Game:** board style (three radio rows with a one-line description each), tile speed, Classic mode, timing.
-2. **Colors:** theme, wallpaper colors (Android 12+), accent swatches, pure black.
-3. **Interface:** animations.
-4. **About:** version + privacy line, source code + license, report a problem; the disclaimer below.
+1. **Game:** Classic mode; tile speed (Slower / Normal / Faster); tile ticks.
+2. **Timing:** offset slider (−300…+300 ms, 5 ms steps) and **CALIBRATE TIMING**.
+3. **Look:** board (Neon / Classic / Song); neon color (8 square swatches, the chosen one glowing);
+   effects.
+4. **About:** version + privacy, source code + license, report a problem, credits; the disclaimer.
+
+### Calibration
+
+Instructions; a 220 dp glowing square to tap ("TAP", then "7 / 16", then "DONE"); a strip of the
+taps from 150 ms early to 150 ms late; the result ("You tap 32 ms late on average") with **USE +32
+MS** and **AGAIN**. A 100 BPM metronome (accent every 4) plays through the game's own audio path;
+the first 4 clicks are a count-in; 16 taps within 250 ms of a click are needed; the median becomes
+the offset.
 
 ## 6. States
 
 | State | Treatment |
 |---|---|
-| Making tiles | Progress inside the row; tapping the song says "Tiles for this song are still being made" |
-| No own songs | Invitation card with Add a song |
-| File missing / unreadable / too short | The row's subtitle in `error` with the reason; the sheet offers Make tiles again and Remove |
-| Player preparing | Spinner inside the Start tile |
-| Can't play | Error card on the board |
-| After a crash | Crash dialog at the next launch |
+| Making tiles | "Making tiles… 42%" and a neon bar in the row; the row's frame brightens |
+| No own songs | The partner-colored invitation panel |
+| File missing / unreadable / too short | The row's subtitle in red with the reason |
+| Player preparing | "…" in the Start tile |
+| Shared song arriving | "Adding the song and making its tiles" |
+| After a crash | Crash dialog (glowing panel, red warning icon) |
 
-## 7. RTL and languages
+## 7. RTL, accessibility, words
 
-- English and Hebrew; Hebrew strings use plural or infinitive forms.
-- Lists, settings and dialogs mirror. **The board does not:** lanes are a piano keyboard, low notes on the left, like a real piano in any language (the same rule as not mirroring media-transport icons).
-- Mixed-direction values (BPM, "ms") are wrapped in Unicode isolates; sentences that start with "Open Tiles" in Hebrew start with a right-to-left mark.
-
-## 8. Accessibility
-
-- 48 dp targets; every icon button labelled; song rows read as one sentence with their stars ("2 of 3 stars").
-- The board is described ("Game board. Tap each tile as it reaches the line.") and the Start tile is a labelled button. The game itself depends on seeing and timing; that is stated, not hidden.
-- Reduced motion: with Animations off, the screens don't crossfade, the stars don't pop and judgements don't rise.
-
-## 9. Words
-
-Sentence case, plain and calm: *Add a song*, *Make tiles again*, *Back to songs*, *A tile got away*. Every setting has a one-line effect; the timing setting says how to tell which way to move it.
+- English and Hebrew. Lists, settings and dialogs mirror; **the board does not** (lanes are a
+  keyboard: higher notes to the right in any language).
+- 48 dp targets; icon buttons labelled; switches, choices and swatches have roles; the slider is
+  adjustable by screen readers; the board and the Start tile are described.
+- Effects off = reduced motion (no crossfades, pops, bursts or pulses).
+- Words stay plain and calm even in the loud look: *Add a song*, *A tile got away*, *Watch demo*.
