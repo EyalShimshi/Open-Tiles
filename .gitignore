@@ -14,6 +14,11 @@ local.properties
 .DS_Store
 Thumbs.db
 
+# The beat model and its test reference are exported by CI (tools/beat_model/export.py)
+app/src/main/assets/beat_this_small0.onnx
+app/src/test/resources/beat_reference/
+__pycache__/
+
 # Signing material must never be committed
 *.jks
 *.keystore

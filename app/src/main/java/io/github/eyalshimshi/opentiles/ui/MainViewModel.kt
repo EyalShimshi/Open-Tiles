@@ -10,8 +10,8 @@ import io.github.eyalshimshi.opentiles.OpenTilesApplication
 import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.data.BoardStyle
+import io.github.eyalshimshi.opentiles.data.NeonColor
 import io.github.eyalshimshi.opentiles.data.Song
-import io.github.eyalshimshi.opentiles.data.ThemeMode
 import io.github.eyalshimshi.opentiles.data.TileSpeed
 import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.game.GameResult
@@ -26,6 +26,8 @@ import kotlinx.coroutines.launch
 sealed interface Screen {
     data object Home : Screen
     data object Settings : Screen
+    /** Tap-along timing calibration; [from] is where Back goes. */
+    class Calibration(val from: Screen) : Screen
     class Game(val controller: GameController) : Screen
     class Results(val song: Song, val difficulty: Difficulty, val result: GameResult, val newBest: Boolean) : Screen
 }
@@ -48,10 +50,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val messageState = MutableStateFlow<Int?>(null)
 
-    /** A short message for the snackbar (a string resource), shown once. */
+    /** A short message (a string resource), shown once. */
     val message: StateFlow<Int?> = messageState.asStateFlow()
 
+    /** A song file picked in the app: the file stays where it is. */
     fun addSong(uri: Uri) = library.add(uri)
+
+    /** A song file shared or opened from another app: kept as a private copy, as access to it is temporary. */
+    fun addSharedSong(uri: Uri) {
+        goHome()
+        library.addShared(uri)
+        show(R.string.message_adding_shared)
+    }
 
     fun removeSong(song: Song) = library.remove(song)
 
@@ -59,8 +69,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun artworkFile(song: Song) = library.artworkFile(song)
 
-    /** Plays [song] at the chosen difficulty: one tap from the list to the game. */
-    fun play(song: Song) {
+    /** Plays [song] at the chosen difficulty: one tap from the list to the game. [demo] lets it play itself. */
+    fun play(song: Song, demo: Boolean = false) {
         val current = settings.value ?: return
         when {
             progress.value.containsKey(song.id) -> show(R.string.message_still_making)
@@ -84,8 +94,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     chart = chart,
                     difficulty = difficulty,
                     settings = current,
+                    demo = demo,
                     scope = viewModelScope,
-                    onFinish = { result -> onFinished(song, difficulty, result) },
+                    onFinish = { result -> onFinished(song, difficulty, result, demo) },
                 )
                 screenState.value = Screen.Game(controller)
             }
@@ -104,6 +115,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openSettings() {
         screenState.value = Screen.Settings
+    }
+
+    fun openCalibration() {
+        val from = screenState.value
+        closeGame()
+        screenState.value = Screen.Calibration(if (from is Screen.Settings) Screen.Settings else Screen.Home)
+    }
+
+    fun closeCalibration() {
+        screenState.value = (screenState.value as? Screen.Calibration)?.from ?: Screen.Home
     }
 
     fun goHome() {
@@ -126,21 +147,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setDifficulty(value: Difficulty) = container.settings.setDifficulty(value)
-    fun setThemeMode(value: ThemeMode) = container.settings.setThemeMode(value)
-    fun setPureBlack(value: Boolean) = container.settings.setPureBlack(value)
-    fun setDynamicColor(value: Boolean) = container.settings.setDynamicColor(value)
-    fun setAccentColor(value: Int?) = container.settings.setAccentColor(value)
+    fun setNeonColor(value: NeonColor) = container.settings.setNeonColor(value)
     fun setBoardStyle(value: BoardStyle) = container.settings.setBoardStyle(value)
     fun setClassic(value: Boolean) = container.settings.setClassic(value)
     fun setSpeed(value: TileSpeed) = container.settings.setSpeed(value)
     fun setOffset(value: Int) = container.settings.setOffset(value)
-    fun setAnimations(value: Boolean) = container.settings.setAnimations(value)
+    fun setEffects(value: Boolean) = container.settings.setEffects(value)
+    fun setClicks(value: Boolean) = container.settings.setClicks(value)
 
     override fun onCleared() {
         closeGame()
     }
 
-    private fun onFinished(song: Song, difficulty: Difficulty, result: GameResult) {
+    private fun onFinished(song: Song, difficulty: Difficulty, result: GameResult, demo: Boolean) {
+        if (demo) {
+            goHome()
+            return
+        }
         val newBest = result.score > 0 && library.record(song, difficulty, result)
         screenState.value = Screen.Results(song, difficulty, result, newBest)
     }

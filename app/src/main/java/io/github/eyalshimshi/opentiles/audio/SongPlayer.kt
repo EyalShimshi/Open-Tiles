@@ -12,8 +12,11 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import java.io.IOException
+import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 /**
  * Plays a song through an AudioTrack, after [leadInMs] of silence, and says where playback is with
@@ -25,6 +28,8 @@ class SongPlayer(
     context: Context,
     private val uri: Uri,
     private val leadInMs: Int,
+    /** Song times (ms, increasing) to tick at, mixed into the song itself so they are never late. */
+    private val clicksMs: DoubleArray? = null,
     private val onReady: () -> Unit,
     private val onProblem: (Problem) -> Unit,
 ) {
@@ -137,8 +142,13 @@ class SongPlayer(
                 if (playing) created.play()
                 mainHandler.post { if (!released) onReady() }
                 write(ShortArray(rate * leadInMs / 1000 * channels))
+                val tick = if (clicksMs != null) tickSound(rate) else null
+                var songFrame = 0L
                 while (!released) {
-                    write(if (sourceChannels > 2) firstTwoChannels(chunk, sourceChannels) else chunk)
+                    val data = if (sourceChannels > 2) firstTwoChannels(chunk, sourceChannels) else chunk
+                    if (tick != null && clicksMs != null) mixTicks(data, channels, songFrame, rate, clicksMs, tick)
+                    write(data)
+                    songFrame += data.size / channels
                     chunk = reader.readChunk() ?: break
                 }
                 // Silence after the end, so the last notes play out of the track's buffer.
@@ -203,6 +213,39 @@ class SongPlayer(
         return ShortArray(frames * 2) { chunk[(it / 2) * channels + it % 2] }
     }
 
+    /** First tick that may still sound in the chunk being mixed (the chunks come in order). */
+    private var nextTick = 0
+
+    /** Adds the ticks that sound during [data] (interleaved, starting at song frame [startFrame]). */
+    private fun mixTicks(data: ShortArray, channels: Int, startFrame: Long, rate: Int, times: DoubleArray, tick: FloatArray) {
+        val endFrame = startFrame + data.size / channels
+        fun frameOf(index: Int): Long = Math.round(times[index] * rate / 1000.0)
+        while (nextTick < times.size && frameOf(nextTick) + tick.size <= startFrame) nextTick++
+        var index = nextTick
+        while (index < times.size && frameOf(index) < endFrame) {
+            val tickStart = frameOf(index)
+            val from = max(tickStart, startFrame)
+            val to = min(tickStart + tick.size, endFrame)
+            var frame = from
+            while (frame < to) {
+                val value = tick[(frame - tickStart).toInt()] * TICK_LEVEL
+                val base = ((frame - startFrame) * channels).toInt()
+                for (channel in 0 until channels) {
+                    val mixed = data[base + channel] + value
+                    data[base + channel] = mixed.coerceIn(Short.MIN_VALUE.toFloat(), Short.MAX_VALUE.toFloat()).toInt().toShort()
+                }
+                frame++
+            }
+            index++
+        }
+    }
+
+    /** A short, bright wood-block tick. */
+    private fun tickSound(rate: Int): FloatArray = FloatArray(rate * TICK_MS / 1000) { i ->
+        val t = i.toDouble() / rate
+        (0.7 * sin(2 * PI * 2200.0 * t) * exp(-t / 0.005) + 0.3 * sin(2 * PI * 1100.0 * t) * exp(-t / 0.012)).toFloat()
+    }
+
     private companion object {
         const val TAG = "OpenTiles"
         const val BUFFER_MS = 250
@@ -210,5 +253,7 @@ class SongPlayer(
         const val JOIN_TIMEOUT_MS = 500L
         const val WARM_UP_POLL_NANOS = 100_000_000L
         const val STABLE_POLL_NANOS = 1_000_000_000L
+        const val TICK_MS = 40
+        const val TICK_LEVEL = 0.6f * Short.MAX_VALUE
     }
 }

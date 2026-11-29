@@ -3,559 +3,490 @@ package io.github.eyalshimshi.opentiles.analysis
 import io.github.eyalshimshi.opentiles.game.Chart
 import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.game.LANES
-import io.github.eyalshimshi.opentiles.game.Note
-import java.util.TreeSet
+import io.github.eyalshimshi.opentiles.game.Level
+import io.github.eyalshimshi.opentiles.game.Tile
+import java.util.TreeMap
 import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.random.Random
 
 /**
- * Turns a song's [Features] into tile charts, one per difficulty:
- * - **When:** tiles sit on a beat grid (beats, bars, and straight or triplet subdivisions per bar)
- *   where the music has onsets, nudged to the onset itself so they land exactly on the sound.
- *   Stronger onsets and downbeats come first; harder levels keep weaker and faster notes, and every
- *   level has more tiles in loud parts than in quiet ones.
- * - **Where:** lanes work like a piano keyboard: bass hits on the start side, melody notes spread by
- *   pitch (ranked within the surrounding seconds, so every lane is used), keeping the melody's
- *   direction; unpitched hits (snares, hi-hats) alternate hands.
- * - **How:** sustained notes over long gaps become holds, the strongest accents two-hand doubles,
- *   and no lane is reused faster than the level allows.
+ * Turns a song's beat grid and sounds into tile charts, one per difficulty, played like Piano
+ * Tiles: every tile is one row tall, a row being a fixed share of a beat (the level's unit, about
+ * an eighth note), so rows line up with the music's pulse.
  *
- * The same features and seed always give the same charts.
+ * - **Where tiles may go:** only on the beat grid: beats, half beats and quarter beats (or the
+ *   triplet thirds of swung songs). The grid is the guide of right and wrong: a sound between grid
+ *   positions never gets a tile of its own.
+ * - **Which positions get one:** each grid position scores the attacks on it (weighted by how long
+ *   their sound lasts, so clicks count little) and melody notes starting there, judged against the
+ *   typical beat around it, so quiet songs get tiles too. Downbeats and beats weigh more than
+ *   off-beats. Bars that repeat get similar scores, so a repeated pattern gives a repeated rhythm.
+ * - **How many:** louder bars fill more rows; near-silence gets none. Easy keeps beats, harder
+ *   levels add off-beats and finer notes; two tiles are never closer than a row.
+ * - **Long tiles** where a note rings on without new attacks; **doubles** (two lanes apart, as in
+ *   Piano Tiles) on the strongest accents.
+ * - **Lanes** follow the melody (higher notes to the right) when there is one, never repeat the
+ *   previous lane, and alternate odd and even lanes between neighbouring rows, as Magic Tiles 3 does.
+ *
+ * The same input and seed always give the same charts.
  */
 object ChartGenerator {
 
     /** Raise when the charts change, so that stored charts are made again. */
-    const val VERSION = 1
+    const val VERSION = 2
 
-    fun generate(features: Features, seed: Long): Chart {
-        val durationMs = (features.durationSeconds * 1000).roundToInt()
-        if (features.frameCount < MIN_FRAMES) {
-            return Chart(VERSION, durationMs, TempoEstimator.DEFAULT_BPM, emptyList(), emptyList(), emptyList())
-        }
-        val onset = onsetStrength(features.flux, features.frameRate)
-        val bpm = TempoEstimator.estimate(onset, features.frameRate)
-        val beats = BeatTracker.track(onset, features.frameRate, bpm).map { features.timeOf(it) }
-        val map = SongMap(features, onset, beats, bpm)
+    fun generate(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long): Chart {
+        val map = SongMap(features, grid, onsets)
         return Chart(
             version = VERSION,
-            durationMs = durationMs,
-            bpm = (bpm * 10).roundToInt() / 10.0,
-            easy = map.notes(Difficulty.EASY, Random(seed)),
-            normal = map.notes(Difficulty.NORMAL, Random(seed + 1)),
-            hard = map.notes(Difficulty.HARD, Random(seed + 2)),
+            durationMs = (features.durationSeconds * 1000).roundToInt(),
+            bpm = (grid.bpm * 10).roundToInt() / 10.0,
+            beats = grid.beats.map { (it * 1000).roundToInt() },
+            downbeat = grid.downbeat,
+            beatsPerBar = grid.beatsPerBar,
+            easy = map.level(Difficulty.EASY, Random(seed)),
+            normal = map.level(Difficulty.NORMAL, Random(seed + 1)),
+            hard = map.level(Difficulty.HARD, Random(seed + 2)),
         )
     }
-
-    private const val MIN_FRAMES = 200
-}
-
-/** A place on the beat grid: [level] 0 is a beat, 1 an eighth note or triplet, 2 a sixteenth note. */
-private class GridPoint(val time: Double, val level: Int, val beat: Int, val downbeat: Boolean) {
-    /** Song time in ms, moved onto the onset when there is a clear one nearby. */
-    var ms: Int = (time * 1000).roundToInt()
 }
 
 /** What each difficulty keeps. */
 private class Rules(
-    val maxLevel: Int,
-    /** Minimum strength, relative to a typical beat nearby, for each grid level. */
-    val thresholds: DoubleArray,
-    val minGapMs: Int,
-    val sameLaneGapMs: Int,
-    /** Tiles per second in the quietest and the loudest parts of the song. */
-    val quietPerSecond: Double,
-    val loudPerSecond: Double,
-    /** Gaps at least this many beats long, over a sustained note, may become holds. */
-    val holdBeats: Double,
+    /** The row length (ms) the level aims for: about Magic Tiles 3's tile time. */
+    val targetRowMs: Double,
+    /** Share of rows with a tile in the quietest and the loudest bars. */
+    val quietFill: Double,
+    val loudFill: Double,
+    /** Least relative strength for a tile, by grid level: downbeat, beat, half beat, finer. */
+    val minStrength: DoubleArray,
+    /** A steady pulse on beats of loud bars, even where no attack stands out. */
+    val pulse: Boolean,
     val holdShare: Double,
     val doubleShare: Double,
+    /** Least beats between two doubles. */
+    val doubleGapBeats: Double,
 )
 
 private fun rulesFor(difficulty: Difficulty): Rules = when (difficulty) {
-    Difficulty.EASY -> Rules(0, doubleArrayOf(0.2, 9.0, 9.0), 300, 500, 1.0, 2.0, 2.0, 0.25, 0.0)
-    Difficulty.NORMAL -> Rules(1, doubleArrayOf(0.15, 0.5, 9.0), 180, 350, 1.8, 3.4, 2.0, 0.2, 0.03)
-    Difficulty.HARD -> Rules(2, doubleArrayOf(0.1, 0.35, 0.65), 110, 220, 2.8, 5.5, 1.5, 0.15, 0.06)
+    Difficulty.EASY -> Rules(420.0, 0.4, 0.85, doubleArrayOf(0.10, 0.12, 0.45, 9.0), true, 0.22, 0.0, 99.0)
+    Difficulty.NORMAL -> Rules(280.0, 0.35, 0.75, doubleArrayOf(0.08, 0.10, 0.28, 0.6), true, 0.16, 0.03, 4.0)
+    Difficulty.HARD -> Rules(215.0, 0.5, 0.92, doubleArrayOf(0.06, 0.08, 0.18, 0.35), false, 0.12, 0.07, 2.0)
 }
 
-private class SongMap(
-    private val features: Features,
-    private val onset: FloatArray,
-    beats: List<Double>,
-    bpm: Double,
+/** A position on the beat grid where a tile may go. */
+private class Point(
+    /** Beat position (beat index plus the step's share of the beat). */
+    val position: Double,
+    val time: Double,
+    val beat: Int,
+    /** Which subdivision of its beat: 0 is the beat itself. */
+    val step: Int,
+    /** 0 downbeat, 1 beat, 2 half beat (or the swung eighth), 3 finer. */
+    val level: Int,
+    val bar: Int,
+    /** Position inside the bar, in subdivisions. */
+    val barStep: Int,
 ) {
-    private val period: Double
-    private val grid: List<GridPoint>
-    private val relative: DoubleArray
-    private val pitchOf: FloatArray
-    private val lowShare: FloatArray
-    private val loudness: DoubleArray
-    private val smoothEnergy: FloatArray
-    private val quietLevel: Double
+    var onset = 0.0
+    var low = 0.0
+    var high = 0.0
+    var melody = 0.0
+    var pitch = Float.NaN
+    var score = 0.0
+    var strength = 0.0
+}
+
+private class SongMap(private val features: Features, private val grid: BeatGrid, private val onsets: List<Onset>) {
+
+    private val duration = features.durationSeconds
+    private val beatsPerBar = grid.beatsPerBar
+    private val onsetTimes = DoubleArray(onsets.size) { onsets[it].time }
+    private val frameDb = FloatArray(features.frameCount) { (20 * log10(features.energy[it] + 1e-9)).toFloat() }
+    private val loudDb: Double = percentile(frameDb.filter { it > -60f }.map { it.toDouble() }.toDoubleArray(), 0.95)
+
+    /** Steps per beat: 4 for straight songs, 3 for swung ones. */
+    val steps: Int = detectSwing()
+    private val firstBar = Math.floorDiv(-grid.downbeat, beatsPerBar)
+    private val points: List<Point> = buildPoints()
+    private val barCount = (points.maxOfOrNull { it.bar } ?: 0) + 1
+    private val loudness = DoubleArray(barCount) { barLoudness(it) }
 
     init {
-        val gaps = beats.zipWithNext { a, b -> b - a }
-        period = if (gaps.isEmpty()) 60.0 / bpm else gaps.sorted()[gaps.size / 2]
-        val anchors = beatAnchors(beats, features.durationSeconds, period)
-        val radius = max(1, (SALIENCE_SECONDS * features.frameRate).roundToInt())
-
-        // A typical beat's strength around each beat: the yardstick for every onset nearby.
-        val beatStrength = DoubleArray(anchors.size) { peakNear(onset, features, anchors[it], radius) }
-        val floor = max(percentile(beatStrength, 0.75) * 0.1, 1e-6)
-        val reference = DoubleArray(anchors.size)
-        var low = 0
-        var high = 0
-        for (i in anchors.indices) {
-            while (anchors[i] - anchors[low] > REFERENCE_SECONDS) low++
-            while (high + 1 < anchors.size && anchors[high + 1] - anchors[i] <= REFERENCE_SECONDS) high++
-            reference[i] = max(percentile(beatStrength.copyOfRange(low, high + 1), 0.75), floor)
-        }
-
-        // Bars: the beat phase where kicks and strong onsets fall most is the downbeat.
-        val lowOnset = onsetStrength(features.lowFlux, features.frameRate)
-        val phase = (0 until BEATS_PER_BAR).maxByOrNull { p ->
-            anchors.indices.filter { it % BEATS_PER_BAR == p }.sumOf {
-                peakNear(lowOnset, features, anchors[it], radius) + 0.5 * beatStrength[it]
-            }
-        } ?: 0
-
-        // Swing: bars whose off-beat onsets sit on triplet positions get a triplet grid.
-        val straight = HashMap<Int, Double>()
-        val triplets = HashMap<Int, Double>()
-        for (i in 0 until anchors.size - 1) {
-            val length = anchors[i + 1] - anchors[i]
-            val bar = (i - phase).floorDiv(BEATS_PER_BAR)
-            val half = peakNear(onset, features, anchors[i] + length / 2, radius) / reference[i]
-            val third = max(
-                peakNear(onset, features, anchors[i] + length / 3, radius),
-                peakNear(onset, features, anchors[i] + 2 * length / 3, radius),
-            ) / reference[i]
-            straight[bar] = (straight[bar] ?: 0.0) + half
-            triplets[bar] = (triplets[bar] ?: 0.0) + third
-        }
-        val tripletBars = straight.keys.filter { bar ->
-            val t = triplets[bar] ?: 0.0
-            t > TRIPLET_RATIO * (straight[bar] ?: 0.0) && t > TRIPLET_MIN
-        }.toSet()
-
-        val points = ArrayList<GridPoint>(anchors.size * 4)
-        for (i in anchors.indices) {
-            val start = anchors[i]
-            points.add(GridPoint(start, 0, i, (i - phase).mod(BEATS_PER_BAR) == 0))
-            if (i + 1 < anchors.size) {
-                val length = anchors[i + 1] - start
-                // No subdivisions across a jump in the beat tracking.
-                if (length < period * 1.6) {
-                    if ((i - phase).floorDiv(BEATS_PER_BAR) in tripletBars) {
-                        points.add(GridPoint(start + length / 3, 1, i, false))
-                        points.add(GridPoint(start + 2 * length / 3, 1, i, false))
-                    } else {
-                        points.add(GridPoint(start + length * 0.25, 2, i, false))
-                        points.add(GridPoint(start + length * 0.5, 1, i, false))
-                        points.add(GridPoint(start + length * 0.75, 2, i, false))
-                    }
-                }
-            }
-        }
-        grid = points
-        relative = DoubleArray(grid.size) { peakNear(onset, features, grid[it].time, radius) / reference[grid[it].beat] }
-
-        // Land on the sound: move each point to a clear onset peak close by.
-        val refineRadius = max(1, (REFINE_SECONDS * features.frameRate).roundToInt())
-        for (point in grid) {
-            val center = features.frameAt(point.time)
-            var bestFrame = -1
-            var bestValue = 0f
-            for (frame in max(1, center - refineRadius)..min(onset.size - 2, center + refineRadius)) {
-                if (onset[frame] > bestValue) {
-                    bestValue = onset[frame]
-                    bestFrame = frame
-                }
-            }
-            if (bestFrame > 0 && bestValue >= REFINE_MIN_RELATIVE * reference[point.beat]) {
-                val before = onset[bestFrame - 1].toDouble()
-                val at = bestValue.toDouble()
-                val after = onset[bestFrame + 1].toDouble()
-                val curvature = before - 2 * at + after
-                val offset = if (curvature < 0) 0.5 * (before - after) / curvature else 0.0
-                point.ms = ((features.timeOf(bestFrame) + offset / features.frameRate) * 1000).roundToInt()
-            }
-        }
-
-        pitchOf = FloatArray(grid.size) { features.newNoteAt(grid[it].ms / 1000.0) }
-        lowShare = FloatArray(grid.size) { index ->
-            val frame = features.frameAt(grid[index].ms / 1000.0)
-            var lowSum = 0f
-            var sum = 0f
-            for (f in max(0, frame - 1)..min(features.frameCount - 1, frame + 1)) {
-                lowSum += features.lowFlux[f]
-                sum += features.flux[f]
-            }
-            if (sum > 0f) lowSum / sum else 0f
-        }
-
-        smoothEnergy = movingAverage(features.energy, max(1, (ENERGY_SMOOTHING_SECONDS * features.frameRate).roundToInt()))
-        quietLevel = QUIET_FRACTION * percentile(DoubleArray(features.energy.size) { features.energy[it].toDouble() }, 0.95)
-        val sections = movingAverage(features.energy, max(1, (SECTION_SECONDS * features.frameRate).roundToInt()))
-        val activeSections = sections.indices.filter { smoothEnergy[it] >= quietLevel }.map { sections[it] }.sorted().toFloatArray()
-        loudness = DoubleArray(grid.size) { index ->
-            if (activeSections.isEmpty()) {
-                0.5
-            } else {
-                val found = java.util.Arrays.binarySearch(activeSections, sections[features.frameAt(grid[index].time)])
-                val position = if (found >= 0) found else -found - 1
-                position.toDouble() / activeSections.size
-            }
-        }
+        scorePoints()
     }
 
-    fun notes(difficulty: Difficulty, random: Random): List<Note> {
+    fun level(difficulty: Difficulty, random: Random): Level {
         val rules = rulesFor(difficulty)
-        val chosen = TreeSet<Int>()
-        val pointAt = HashMap<Int, Int>()
-
-        fun tryAdd(index: Int): Boolean {
-            val ms = grid[index].ms
-            if (chosen.contains(ms)) return false
-            val below = chosen.floor(ms)
-            val above = chosen.ceiling(ms)
-            if (below != null && ms - below < rules.minGapMs) return false
-            if (above != null && above - ms < rules.minGapMs) return false
-            val perSecond = rules.quietPerSecond + (rules.loudPerSecond - rules.quietPerSecond) * loudness[index]
-            val limit = max(1, (perSecond * DENSITY_WINDOW_MS * 2 / 1000).roundToInt())
-            if (chosen.subSet(ms - DENSITY_WINDOW_MS, false, ms + DENSITY_WINDOW_MS, false).size + 1 > limit) return false
-            chosen.add(ms)
-            pointAt[ms] = index
-            return true
-        }
-
-        grid.indices
-            .filter { i ->
-                val point = grid[i]
-                point.level <= rules.maxLevel && relative[i] >= rules.thresholds[point.level] && isActive(point.time)
-            }
-            .sortedWith(
-                compareByDescending<Int> {
-                    relative[it] + LEVEL_BONUS[grid[it].level] + if (grid[it].downbeat) DOWNBEAT_BONUS else 0.0
-                }.thenBy { it },
-            )
-            .forEach { tryAdd(it) }
-
-        // Long gaps over a sustained, pitched note become holds (the longest ones, up to the level's
-        // share); other long gaps get beats, so the music never plays on without tiles.
-        val periodMs = period * 1000
-        val release = max(HOLD_RELEASE_MS, (periodMs * 0.5).roundToInt())
-        val snapshot = chosen.toIntArray()
-        val candidates = ArrayList<Pair<Int, Int>>()
-        for (k in 0 until snapshot.size - 1) {
-            val start = snapshot[k]
-            val gap = snapshot[k + 1] - start
-            val pitched = !pitchOf[pointAt.getValue(start)].isNaN()
-            if (pitched && gap >= rules.holdBeats * periodMs && gap - release >= MIN_HOLD_MS && isSustained(start, snapshot[k + 1])) {
-                candidates.add(start to gap - release)
-            }
-        }
-        val holds = HashMap<Int, Int>()
-        candidates.sortedWith(compareByDescending<Pair<Int, Int>> { it.second }.thenBy { it.first })
-            .take((snapshot.size * rules.holdShare).toInt())
-            .forEach { holds[it.first] = it.second }
-        for (k in 0 until snapshot.size - 1) {
-            val start = snapshot[k]
-            val end = snapshot[k + 1]
-            if (holds.containsKey(start) || end - start < FILL_BEATS * periodMs) continue
-            for (i in grid.indices) {
-                val point = grid[i]
-                if (point.ms > start && point.ms < end && point.level == 0 && isActive(point.time)) tryAdd(i)
-            }
-        }
-
-        // Doubles: the strongest accents, preferably kicks on downbeats, never crowded.
-        val doubles = HashSet<Int>()
-        val wanted = (chosen.size * rules.doubleShare).roundToInt()
-        if (wanted > 0) {
-            val ranked = chosen
-                .filter { ms ->
-                    val index = pointAt.getValue(ms)
-                    grid[index].level == 0 && !holds.containsKey(ms) && relative[index] >= DOUBLE_MIN_RELATIVE
-                }
-                .sortedWith(
-                    compareByDescending<Int> {
-                        val index = pointAt.getValue(it)
-                        relative[index] + lowShare[index] * 0.5 + if (grid[index].downbeat) 0.3 else 0.0
-                    }.thenBy { it },
-                )
-            for (ms in ranked) {
-                if (doubles.size >= wanted) break
-                val next = chosen.higher(ms)
-                val previous = chosen.lower(ms)
-                if (next != null && next - ms < DOUBLE_CLEARANCE_MS) continue
-                if (previous != null && (ms - previous < DOUBLE_CLEARANCE_MS || holds.containsKey(previous))) continue
-                if (doubles.any { abs(it - ms) < DOUBLE_SPACING_MS }) continue
-                doubles.add(ms)
-            }
-        }
-
-        return assignLanes(chosen.toIntArray(), pointAt, holds, doubles, rules, random)
+        val unit = rowBeats(rules)
+        val chosen = select(rules, unit)
+        val holds = holds(chosen, rules, unit)
+        val doubles = doubles(chosen, holds, rules)
+        return Level(unit, lanes(chosen, holds, doubles, unit, random))
     }
 
-    private fun assignLanes(
-        times: IntArray,
-        pointAt: Map<Int, Int>,
-        holds: Map<Int, Int>,
-        doubles: Set<Int>,
-        rules: Rules,
-        random: Random,
-    ): List<Note> {
-        // What each tile is: a bass hit, a melody note (with its pitch) or an unpitched hit.
-        val kinds = IntArray(times.size)
-        val pitches = FloatArray(times.size) { Float.NaN }
-        val melodicTimes = ArrayList<Int>()
-        val melodicPitches = ArrayList<Float>()
-        var previousMelodic = Float.NaN
-        var previousMelodicTime = Int.MIN_VALUE / 2
-        for ((n, t) in times.withIndex()) {
-            val index = pointAt.getValue(t)
-            val raw = pitchOf[index]
-            val bass = lowShare[index] >= BASS_SHARE && (raw.isNaN() || raw < BASS_PITCH)
-            kinds[n] = when {
-                bass -> BASS
-                raw.isNaN() -> UNPITCHED
-                else -> MELODIC
-            }
-            if (kinds[n] == MELODIC) {
-                val near = t - previousMelodicTime < CONTOUR_MS
-                val pitch = if (near) foldOctave(raw, previousMelodic) else raw
-                pitches[n] = pitch
-                melodicTimes.add(t)
-                melodicPitches.add(pitch)
-                previousMelodic = pitch
-                previousMelodicTime = t
-            } else {
-                pitches[n] = raw
-            }
-        }
+    private fun barOf(beat: Int): Int = Math.floorDiv(beat - grid.downbeat, beatsPerBar) - firstBar
 
-        val notes = ArrayList<Note>(times.size + doubles.size)
-        val freeFrom = IntArray(LANES) { Int.MIN_VALUE / 2 }
-        var lastLane = -1
-        var lastMelodicLane = -1
-        var lastMelodicPitch = Float.NaN
-        var lastMelodicTime = Int.MIN_VALUE / 2
-        var lastBassLane = -1
-        var lastBassPitch = Float.NaN
-        var windowStart = 0
-        var windowEnd = 0
-        for ((n, t) in times.withIndex()) {
-            val pitch = pitches[n]
-            var direction = 0
-            val wanted = when (kinds[n]) {
-                MELODIC -> {
-                    while (melodicTimes[windowStart] < t - LANE_WINDOW_MS) windowStart++
-                    while (windowEnd + 1 < melodicTimes.size && melodicTimes[windowEnd + 1] <= t + LANE_WINDOW_MS) windowEnd++
-                    var below = 0
-                    var equal = 0
-                    for (m in windowStart..windowEnd) {
-                        val other = melodicPitches[m]
-                        if (other < pitch) below++ else if (other == pitch) equal++
-                    }
-                    val rank = (below + 0.5 * equal) / (windowEnd - windowStart + 1)
-                    var lane = (rank * LANES).toInt().coerceIn(0, LANES - 1)
-                    if (lastMelodicLane >= 0 && t - lastMelodicTime < CONTOUR_MS) {
-                        direction = when {
-                            pitch > lastMelodicPitch -> 1
-                            pitch < lastMelodicPitch -> -1
-                            else -> 0
-                        }
-                        lane = when {
-                            direction > 0 && lane <= lastMelodicLane -> min(LANES - 1, lastMelodicLane + 1)
-                            direction < 0 && lane >= lastMelodicLane -> max(0, lastMelodicLane - 1)
-                            direction == 0 -> lastMelodicLane
-                            else -> lane
-                        }
-                    }
-                    lane
-                }
-                BASS -> when {
-                    lastBassLane >= 0 && !pitch.isNaN() && !lastBassPitch.isNaN() && pitch > lastBassPitch -> 1
-                    lastBassLane >= 0 && !pitch.isNaN() && !lastBassPitch.isNaN() && pitch < lastBassPitch -> 0
-                    lastBassLane >= 0 && !pitch.isNaN() && pitch == lastBassPitch -> lastBassLane
-                    lastLane == 0 -> 1
-                    lastLane == 1 -> 0
-                    else -> random.nextInt(2)
-                }
-                else -> {
-                    // Unpitched hits alternate hands, usually on the inner lane.
-                    val otherSide = if (lastLane in 0 until LANES / 2) LANES / 2 else 0
-                    val inner = if (otherSide == 0) LANES / 2 - 1 else LANES / 2
-                    val outer = if (otherSide == 0) 0 else LANES - 1
-                    if (random.nextFloat() < INNER_CHANCE) inner else outer
-                }
-            }
-            val lane = playableLane(wanted, t, direction, freeFrom, rules)
-            val duration = holds[t] ?: 0
-            notes.add(Note(t, lane, duration))
-            freeFrom[lane] = t + duration
-            if (t in doubles) {
-                val second = secondLane(lane, t, freeFrom, rules)
-                if (second >= 0) {
-                    notes.add(Note(t, second, 0))
-                    freeFrom[second] = t
-                }
-            }
-            when (kinds[n]) {
-                MELODIC -> {
-                    lastMelodicLane = lane
-                    lastMelodicPitch = pitch
-                    lastMelodicTime = t
-                }
-                BASS -> {
-                    lastBassLane = lane
-                    if (!pitch.isNaN()) lastBassPitch = pitch
-                }
-            }
-            lastLane = lane
+    /** Swung songs put their off-beat notes on the triplet thirds rather than the halves. */
+    private fun detectSwing(): Int {
+        var straightError = 0.0
+        var swungError = 0.0
+        var count = 0
+        for (onset in onsets) {
+            if (onset.strength < 0.2f) continue
+            val position = grid.positionAt(onset.time)
+            if (position < 0 || position >= grid.beats.size - 1) continue
+            val phase = position - floor(position)
+            if (min(phase, 1 - phase) < 0.12) continue
+            straightError += onset.strength * STRAIGHT.minOf { abs(phase - it) }
+            swungError += onset.strength * SWUNG.minOf { abs(phase - it) }
+            count++
         }
-        return notes.sortedWith(compareBy<Note>({ it.t }, { it.lane }))
+        return if (count >= 24 && swungError < 0.7 * straightError) 3 else 4
+    }
+
+    private fun buildPoints(): List<Point> {
+        val out = ArrayList<Point>(grid.beats.size * steps)
+        for (beat in 0 until grid.beats.size - 1) {
+            val inBar = Math.floorMod(beat - grid.downbeat, beatsPerBar)
+            for (step in 0 until steps) {
+                val position = beat + step.toDouble() / steps
+                val time = grid.timeOf(position)
+                if (time < START_MARGIN || time > duration - END_MARGIN) continue
+                val level = when {
+                    step == 0 -> if (grid.isDownbeat(beat)) 0 else 1
+                    step == 2 -> 2
+                    else -> 3
+                }
+                out.add(Point(position, time, beat, step, level, barOf(beat), inBar * steps + step))
+            }
+        }
+        return out
+    }
+
+    /** 0 (quiet) to 1 (as loud as the song gets), from the bar's average level; -1 for near-silence. */
+    private fun barLoudness(bar: Int): Double {
+        val inBar = points.filter { it.bar == bar }
+        if (inBar.isEmpty()) return -1.0
+        val from = features.frameAt(inBar.first().time)
+        val to = max(from + 1, features.frameAt(inBar.last().time + grid.beatSeconds / steps))
+        var sum = 0.0
+        for (frame in from until min(to, frameDb.size)) sum += frameDb[frame]
+        val db = sum / max(1, min(to, frameDb.size) - from)
+        if (db < loudDb - SILENCE_BELOW_DB) return -1.0
+        return (1 + (db - loudDb) / LOUDNESS_RANGE_DB).coerceIn(0.0, 1.0)
+    }
+
+    private fun scorePoints() {
+        if (points.isEmpty()) return
+        val index = HashMap<Long, Point>(points.size * 2)
+        for (point in points) index[key(point.position)] = point
+        // Each attack counts for the grid position nearest to it, if it is close enough.
+        for (onset in onsets) {
+            val position = grid.positionAt(onset.time)
+            val point = index[key(Math.round(position * steps).toDouble() / steps)] ?: continue
+            val tolerance = min(MAX_SNAP_SECONDS, SNAP_SHARE * grid.beatLength(point.beat) / steps)
+            if (abs(onset.time - point.time) > tolerance) continue
+            point.onset = max(point.onset, onset.strength.toDouble())
+            point.low = max(point.low, onset.low.toDouble())
+            point.high = max(point.high, onset.high.toDouble())
+        }
+        val melodyReference = max(percentile(features.newPitchStrength.filter { it > 0f }.map { it.toDouble() }.toDoubleArray(), 0.95), 1e-6)
+        for (point in points) {
+            point.melody = (features.newNoteStrength(point.time) / melodyReference).coerceIn(0.0, 1.2)
+            point.pitch = features.newNoteAt(point.time)
+            val melody = 0.8 * point.melody
+            point.score = (max(point.onset, melody) + 0.25 * min(point.onset, melody)) * LEVEL_WEIGHT[point.level]
+        }
+        smoothAcrossBars()
+        // Strength is relative to the typical beat nearby: quiet passages get their tiles too.
+        val beatScores = TreeMap<Double, Double>()
+        for (point in points) if (point.level <= 1) beatScores[point.time] = point.score
+        for (point in points) {
+            val around = beatScores.subMap(point.time - REFERENCE_SECONDS, true, point.time + REFERENCE_SECONDS, true).values
+            val reference = if (around.isEmpty()) FLOOR else max(FLOOR, percentile(around.toDoubleArray(), 0.8))
+            point.strength = point.score / reference
+        }
+    }
+
+    /** Blends each position's score with the same position in neighbouring bars of similar loudness. */
+    private fun smoothAcrossBars() {
+        val byBar = HashMap<Long, Double>()
+        for (point in points) byBar[point.bar.toLong() * 1000 + point.barStep] = point.score
+        val loud = loudness
+        val smoothed = DoubleArray(points.size)
+        for ((i, point) in points.withIndex()) {
+            var sum = 0.0
+            var count = 0
+            for (offset in NEIGHBOUR_BARS) {
+                val bar = point.bar + offset
+                if (bar < 0 || bar >= barCount || abs(loud[bar] - loud[point.bar]) > 0.25) continue
+                val score = byBar[bar.toLong() * 1000 + point.barStep] ?: continue
+                sum += score
+                count++
+            }
+            smoothed[i] = if (count > 0) 0.65 * point.score + 0.35 * sum / count else point.score
+        }
+        for ((i, point) in points.withIndex()) point.score = smoothed[i]
+    }
+
+
+    /** The row length in beats: the grid step closest to the level's target row length. */
+    private fun rowBeats(rules: Rules): Double {
+        val candidates = if (steps == 3) doubleArrayOf(2.0, 1.0, 0.5, 1.0 / 3) else doubleArrayOf(2.0, 1.0, 0.5, 0.25)
+        val beatMs = grid.beatSeconds * 1000
+        return candidates.minByOrNull { abs(ln(it * beatMs / rules.targetRowMs)) } ?: 0.5
+    }
+
+    /** Whether a tile may sit on [point] with rows of [unit] beats. */
+    private fun allowed(point: Point, unit: Double): Boolean = when {
+        unit >= 2 - EPSILON -> point.step == 0 && Math.floorMod(point.beat - grid.downbeat, 2) == 0
+        unit >= 1 - EPSILON -> point.step == 0
+        unit >= 0.5 - EPSILON -> point.step == 0 || point.step == 2
+        else -> true
+    }
+
+    private fun select(rules: Rules, unit: Double): List<Point> {
+        val chosen = TreeMap<Double, Point>()
+        val rows = beatsPerBar / unit
+        for ((bar, inBar) in points.groupBy { it.bar }.toSortedMap()) {
+            val loud = loudness[bar]
+            if (loud < 0) continue
+            var budget = (rows * (rules.quietFill + (rules.loudFill - rules.quietFill) * loud.pow(0.8))).roundToInt()
+            val candidates = inBar.filter { point ->
+                allowed(point, unit) &&
+                    (point.strength >= rules.minStrength[point.level] || (rules.pulse && point.level <= 1 && loud > PULSE_LOUDNESS))
+            }
+            // Real attacks first, strongest first; a bare pulse on the beat only fills what's left.
+            val ordered = candidates.sortedByDescending { point ->
+                if (point.strength >= rules.minStrength[point.level]) point.strength else -1.0 + 0.1 * (2 - point.level)
+            }
+            for (point in ordered) {
+                if (budget <= 0) break
+                val before = chosen.floorEntry(point.position)?.value
+                val after = chosen.ceilingEntry(point.position)?.value
+                if (before != null && point.position - before.position < unit - EPSILON) continue
+                if (after != null && after.position - point.position < unit - EPSILON) continue
+                chosen[point.position] = point
+                budget--
+            }
+        }
+        return chosen.values.toList()
     }
 
     /**
-     * [wanted], unless that lane was used too recently (or is still held): then the nearest lane
-     * that is free, toward the melody's [direction] first; failing that, the lane free the longest.
+     * Beats each chosen tile is held for (0 for a tap): where the sound rings on without a new
+     * attack for at least two rows, leaving a free row before the next tile.
      */
-    private fun playableLane(wanted: Int, t: Int, direction: Int, freeFrom: IntArray, rules: Rules): Int {
-        fun free(lane: Int) = t - freeFrom[lane] >= rules.sameLaneGapMs
-        if (free(wanted)) return wanted
-        val toward = if (direction == 0) 1 else direction
-        for (distance in 1 until LANES) {
-            for (lane in intArrayOf(wanted + toward * distance, wanted - toward * distance)) {
-                if (lane in 0 until LANES && free(lane)) return lane
+    private fun holds(chosen: List<Point>, rules: Rules, unit: Double): DoubleArray {
+        val holds = DoubleArray(chosen.size)
+        val lastPosition = grid.positionAt(duration - END_MARGIN)
+        for (i in chosen.indices) {
+            val point = chosen[i]
+            if (point.melody < HOLD_MIN_MELODY && point.onset < HOLD_MIN_ONSET) continue
+            val next = if (i + 1 < chosen.size) chosen[i + 1].position else lastPosition
+            val room = min(next - point.position - unit, MAX_HOLD_BEATS)
+            if (room < 2 * unit - EPSILON) continue
+            val rings = ringsFor(point, room)
+            val beats = floor(rings / unit + EPSILON) * unit
+            if (beats >= 2 * unit - EPSILON) holds[i] = beats
+        }
+        // Long tiles stay special: only the longest survive when there would be too many.
+        val count = holds.count { it > 0 }
+        val allowed = (chosen.size * rules.holdShare).roundToInt()
+        if (count > allowed) {
+            val keep = holds.indices.filter { holds[it] > 0 }.sortedByDescending { holds[it] }.take(allowed).toSet()
+            for (i in holds.indices) if (i !in keep) holds[i] = 0.0
+        }
+        return holds
+    }
+
+    /** How many beats (up to [limit]) the sound at [point] rings on: no new attack, and the level holds up. */
+    private fun ringsFor(point: Point, limit: Double): Double {
+        val attackDb = averageDb(point.time + 0.03, point.time + 0.12)
+        val stepBeats = 1.0 / steps
+        var beats = 0.0
+        while (beats + stepBeats <= limit + EPSILON) {
+            val position = point.position + beats + stepBeats
+            val time = grid.timeOf(position)
+            if (averageDb(time - 0.02, time + 0.02) < attackDb - HOLD_DROP_DB) break
+            if (strongOnsetBetween(point.time + 0.08, time)) break
+            beats += stepBeats
+        }
+        return beats
+    }
+
+    private fun strongOnsetBetween(from: Double, to: Double): Boolean {
+        var index = lowerBound(onsetTimes, from)
+        while (index < onsets.size && onsetTimes[index] < to) {
+            if (onsets[index].strength >= HOLD_BREAKING_ONSET) return true
+            index++
+        }
+        return false
+    }
+
+    private fun averageDb(from: Double, to: Double): Double {
+        val first = features.frameAt(from)
+        val last = max(first, features.frameAt(to))
+        var sum = 0.0
+        for (frame in first..last) sum += frameDb[frame]
+        return sum / (last - first + 1)
+    }
+
+    /** Which chosen tiles become doubles: the strongest accents on beats, spread out. */
+    private fun doubles(chosen: List<Point>, holds: DoubleArray, rules: Rules): BooleanArray {
+        val doubles = BooleanArray(chosen.size)
+        val target = (chosen.size * rules.doubleShare).roundToInt()
+        if (target <= 0) return doubles
+        val accents = chosen.indices.filter { holds[it] == 0.0 && chosen[it].level <= 1 && chosen[it].onset > 0 }.map { i ->
+            val point = chosen[i]
+            var accent = point.onset * (1 + 0.5 * point.low) * (1 + 0.5 * point.high)
+            val bar = point.bar
+            if (point.step == 0 && point.level == 0 && bar > 0 && loudness[bar] - loudness[bar - 1] >= 0.2) accent *= 1.5
+            if (point.level == 0) accent *= 1.15
+            Pair(i, accent)
+        }.sortedByDescending { it.second }
+        val taken = java.util.TreeSet<Double>()
+        var made = 0
+        for ((i, _) in accents) {
+            if (made >= target) break
+            val position = chosen[i].position
+            val before = taken.floor(position)
+            val after = taken.ceiling(position)
+            if (before != null && position - before < rules.doubleGapBeats) continue
+            if (after != null && after - position < rules.doubleGapBeats) continue
+            doubles[i] = true
+            taken.add(position)
+            made++
+        }
+        return doubles
+    }
+
+    private fun lanes(chosen: List<Point>, holds: DoubleArray, doubles: BooleanArray, unit: Double, random: Random): List<Tile> {
+        val tiles = ArrayList<Tile>(chosen.size + chosen.size / 10)
+        var previous = intArrayOf(random.nextInt(LANES))
+        var previousEnd = Double.NEGATIVE_INFINITY
+        var direction = if (random.nextBoolean()) 1 else -1
+        var previousPitch = Float.NaN
+        var previousPitchTime = Double.NEGATIVE_INFINITY
+        val recent = ArrayDeque<Int>()
+        val melody = ArrayDeque<Pair<Double, Float>>()
+        for (i in chosen.indices) {
+            val point = chosen[i]
+            val adjacent = point.position - previousEnd < 0.5 * unit
+            val pitch = point.pitch
+            if (!pitch.isNaN()) melody.addLast(Pair(point.time, pitch))
+            while (melody.isNotEmpty() && melody.first().first < point.time - MELODY_WINDOW_SECONDS) melody.removeFirst()
+            val lanes: IntArray = if (doubles[i]) {
+                val pairs = listOf(intArrayOf(0, 2), intArrayOf(1, 3)).filter { pair -> pair.none { it in previous } }
+                if (pairs.isEmpty()) intArrayOf(if (previous[0] % 2 == 0) 1 else 0, if (previous[0] % 2 == 0) 3 else 2) else pairs[random.nextInt(pairs.size)]
+            } else {
+                val last = previous[0]
+                var step = 1
+                var wanted: Int
+                if (!pitch.isNaN() && !previousPitch.isNaN() && point.time - previousPitchTime < PITCH_MEMORY_SECONDS) {
+                    val change = foldOctave(pitch, previousPitch) - previousPitch
+                    wanted = if (change > 0.5f) 1 else if (change < -0.5f) -1 else 0
+                    if (abs(change) >= 5f) step = 2
+                } else if (adjacent) {
+                    wanted = if (random.nextDouble() < 0.75) direction else -direction
+                } else {
+                    wanted = random.nextInt(3) - 1
+                    if (random.nextDouble() < 0.3) step = 2
+                }
+                if (wanted > 0 && last == LANES - 1) wanted = -1
+                if (wanted < 0 && last == 0) wanted = 1
+                val target = melodyTarget(melody, pitch)
+                var options = (0 until LANES).filter { lane -> lane !in previous && (!adjacent || previous.all { (it + lane) % 2 == 1 }) }
+                if (options.isEmpty()) options = (0 until LANES).filter { it !in previous }
+                val lane = options.maxByOrNull { lane ->
+                    val delta = lane - last
+                    var score = when {
+                        wanted > 0 -> if (delta > 0) 2.0 else -2.0
+                        wanted < 0 -> if (delta < 0) 2.0 else -2.0
+                        else -> if (abs(delta) == 1) 1.0 else 0.0
+                    }
+                    score -= 0.5 * abs(abs(delta) - step)
+                    if (target >= 0) score -= 0.6 * abs(lane - target)
+                    score -= 0.35 * recent.count { it == lane }
+                    score + random.nextDouble() * 0.3
+                } ?: ((last + 1) % LANES)
+                if (lane != last) direction = if (lane > last) 1 else -1
+                intArrayOf(lane)
+            }
+            for (lane in lanes) {
+                tiles.add(Tile(beat = round6(point.position), lane = lane, hold = if (lanes.size == 1) round6(holds[i]) else 0.0))
+                recent.addLast(lane)
+            }
+            while (recent.size > 3) recent.removeFirst()
+            previous = lanes
+            previousEnd = point.position + max(unit, holds[i])
+            if (!pitch.isNaN()) {
+                previousPitch = pitch
+                previousPitchTime = point.time
             }
         }
-        return (0 until LANES).minByOrNull { freeFrom[it] } ?: wanted
+        tiles.sortWith(compareBy<Tile> { it.beat }.thenBy { it.lane })
+        return tiles
     }
 
-    /** The second tile of a double: on the other hand's side, in the lane free the longest. */
-    private fun secondLane(lane: Int, t: Int, freeFrom: IntArray, rules: Rules): Int {
-        val side = if (lane < LANES / 2) LANES / 2 until LANES else 0 until LANES / 2
-        return side
-            .filter { t - freeFrom[it] >= rules.sameLaneGapMs }
-            .minByOrNull { freeFrom[it] } ?: -1
-    }
-
-    private fun isActive(time: Double): Boolean =
-        smoothEnergy.isNotEmpty() && smoothEnergy[features.frameAt(time)] >= quietLevel
-
-    /** Whether the sound carries on between two tiles, without strong new onsets. */
-    private fun isSustained(startMs: Int, endMs: Int): Boolean {
-        val from = features.frameAt(startMs / 1000.0 + 0.1)
-        val to = features.frameAt(endMs / 1000.0 - 0.1)
-        if (to <= from) return false
-        val startLevel = smoothEnergy[features.frameAt(startMs / 1000.0 + 0.05)]
-        var sum = 0.0
-        for (frame in from..to) sum += smoothEnergy[frame]
-        val mean = sum / (to - from + 1)
-        if (mean < SUSTAIN_FRACTION * startLevel || mean < quietLevel) return false
-        return grid.indices.none { i ->
-            val point = grid[i]
-            point.ms > startMs + 60 && point.ms < endMs - 60 && relative[i] >= STRONG_ONSET
+    /** The lane the melody's pitch points to, within the range it spans over the last seconds; -1 without one. */
+    private fun melodyTarget(melody: ArrayDeque<Pair<Double, Float>>, pitch: Float): Int {
+        if (pitch.isNaN() || melody.size < 3) return -1
+        var low = melody.minOf { it.second }
+        var high = melody.maxOf { it.second }
+        if (high - low < 5f) {
+            val middle = (high + low) / 2
+            low = middle - 2.5f
+            high = middle + 2.5f
         }
+        return (((pitch - low) / (high - low)) * (LANES - 1)).roundToInt().coerceIn(0, LANES - 1)
     }
+
+    private fun key(position: Double): Long = (position * steps).roundToLong()
 
     private companion object {
-        const val BEATS_PER_BAR = 4
-        const val SALIENCE_SECONDS = 0.035
-        const val REFINE_SECONDS = 0.03
-        const val REFINE_MIN_RELATIVE = 0.3
-        const val REFERENCE_SECONDS = 4.0
-        const val TRIPLET_RATIO = 1.3
-        const val TRIPLET_MIN = 0.8
-        const val ENERGY_SMOOTHING_SECONDS = 0.15
-        const val SECTION_SECONDS = 2.0
-        const val QUIET_FRACTION = 0.08
-        const val DENSITY_WINDOW_MS = 1000
-        val LEVEL_BONUS = doubleArrayOf(0.35, 0.1, 0.0)
-        const val DOWNBEAT_BONUS = 0.1
-        const val FILL_BEATS = 2.5
-        const val HOLD_RELEASE_MS = 200
-        const val MIN_HOLD_MS = 350
-        const val SUSTAIN_FRACTION = 0.5
-        const val STRONG_ONSET = 0.6
-        const val DOUBLE_MIN_RELATIVE = 1.2
-        const val DOUBLE_CLEARANCE_MS = 250
-        const val DOUBLE_SPACING_MS = 1500
-        const val BASS_SHARE = 0.55f
-        const val BASS_PITCH = 52f
-        const val LANE_WINDOW_MS = 6000
-        const val CONTOUR_MS = 1000
-        const val INNER_CHANCE = 0.65f
-        const val MELODIC = 0
-        const val BASS = 1
-        const val UNPITCHED = 2
+        val STRAIGHT = doubleArrayOf(0.0, 0.25, 0.5, 0.75, 1.0)
+        val SWUNG = doubleArrayOf(0.0, 1.0 / 3, 2.0 / 3, 1.0)
+        val LEVEL_WEIGHT = doubleArrayOf(1.25, 1.0, 0.75, 0.55)
+        val NEIGHBOUR_BARS = intArrayOf(-4, -2, -1, 1, 2, 4)
+        const val START_MARGIN = 0.15
+        const val END_MARGIN = 0.3
+        const val MAX_SNAP_SECONDS = 0.05
+        const val SNAP_SHARE = 0.42
+        const val REFERENCE_SECONDS = 6.0
+        const val FLOOR = 0.05
+        const val SILENCE_BELOW_DB = 40.0
+        const val LOUDNESS_RANGE_DB = 24.0
+        const val PULSE_LOUDNESS = 0.3
+        const val EPSILON = 1e-6
+        const val MAX_HOLD_BEATS = 4.0
+        const val HOLD_MIN_MELODY = 0.25
+        const val HOLD_MIN_ONSET = 0.3
+        const val HOLD_DROP_DB = 9.0
+        const val HOLD_BREAKING_ONSET = 0.35f
+        const val MELODY_WINDOW_SECONDS = 6.0
+        const val PITCH_MEMORY_SECONDS = 2.5
     }
 }
 
-/** Beats over the whole song: the tracked ones, extended at the median period to its edges. */
-private fun beatAnchors(beats: List<Double>, duration: Double, period: Double): List<Double> {
-    val anchors = ArrayList<Double>()
-    if (beats.size < 2) {
-        var t = period
-        while (t < duration - EDGE_SECONDS) {
-            anchors.add(t)
-            t += period
-        }
-        return anchors
+private fun round6(value: Double): Double = Math.round(value * 1_000_000.0) / 1_000_000.0
+
+/** Index of the first value in the sorted [values] that is at least [key]. */
+private fun lowerBound(values: DoubleArray, key: Double): Int {
+    var low = 0
+    var high = values.size
+    while (low < high) {
+        val middle = (low + high) ushr 1
+        if (values[middle] < key) low = middle + 1 else high = middle
     }
-    val before = ArrayList<Double>()
-    var t = beats.first() - period
-    while (t >= EDGE_SECONDS) {
-        before.add(t)
-        t -= period
-    }
-    anchors.addAll(before.asReversed())
-    anchors.addAll(beats.filter { it >= EDGE_SECONDS && it < duration - EDGE_SECONDS })
-    t = beats.last() + period
-    while (t < duration - EDGE_SECONDS) {
-        anchors.add(t)
-        t += period
-    }
-    return anchors
-}
-
-private const val EDGE_SECONDS = 0.2
-
-/** The largest value of [values] within [radius] frames of [time]. */
-private fun peakNear(values: FloatArray, features: Features, time: Double, radius: Int): Double {
-    if (values.isEmpty()) return 0.0
-    val center = features.frameAt(time)
-    var best = 0f
-    for (frame in max(0, center - radius)..min(values.size - 1, center + radius)) best = max(best, values[frame])
-    return best.toDouble()
-}
-
-/** Mean of [values] over a window of ±[radius] frames. */
-private fun movingAverage(values: FloatArray, radius: Int): FloatArray {
-    val prefix = DoubleArray(values.size + 1)
-    for (i in values.indices) prefix[i + 1] = prefix[i] + values[i]
-    return FloatArray(values.size) { i ->
-        val from = max(0, i - radius)
-        val to = min(values.size, i + radius + 1)
-        ((prefix[to] - prefix[from]) / (to - from)).toFloat()
-    }
-}
-
-/** Moves [pitch] by octaves to within half an octave of [reference], so octave errors don't jump lanes. */
-internal fun foldOctave(pitch: Float, reference: Float): Float {
-    if (pitch.isNaN() || reference.isNaN()) return pitch
-    var folded = pitch
-    while (folded - reference > 6f) folded -= 12f
-    while (reference - folded > 6f) folded += 12f
-    return folded
-}
-
-internal fun percentile(values: DoubleArray, fraction: Double): Double {
-    if (values.isEmpty()) return 0.0
-    val sorted = values.sortedArray()
-    return sorted[((sorted.size - 1) * fraction).roundToInt()]
+    return low
 }

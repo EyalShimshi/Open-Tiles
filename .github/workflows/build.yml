@@ -60,6 +60,63 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
           echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
 
+      # Beat This! (MIT) exported to ONNX, with reference data for the unit tests
+      # (tools/beat_model/export.py). Cached by the export files' contents, so it runs again only
+      # when they change.
+      - name: Restore the beat model
+        id: beat-model
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            app/src/main/assets/beat_this_small0.onnx
+            app/src/test/resources/beat_reference
+          key: beat-model-${{ hashFiles('tools/beat_model/**') }}
+
+      - name: Set up Python for the model export
+        if: steps.beat-model.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Export the beat model
+        id: export
+        if: steps.beat-model.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          python -m pip install --quiet --disable-pip-version-check -r tools/beat_model/requirements.txt 2>&1 | tail -n 30
+          python tools/beat_model/export.py 2>&1 | tee beat-model.log
+
+      # Saved right away, so a later failing step doesn't cost the next run a new export.
+      - name: Save the beat model
+        if: steps.beat-model.outputs.cache-hit != 'true' && steps.export.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            app/src/main/assets/beat_this_small0.onnx
+            app/src/test/resources/beat_reference
+          key: ${{ steps.beat-model.outputs.cache-primary-key }}
+
+      - name: Show model export errors in the summary
+        if: failure() && steps.export.outcome == 'failure'
+        run: |
+          {
+            echo "## Beat model export failed (copy everything in the box below)"
+            echo '```'
+            tail -n 60 beat-model.log 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the beat model is there
+        run: |
+          if [ ! -s app/src/main/assets/beat_this_small0.onnx ]; then
+            echo "::error::The beat model wasn't exported, so the app would fall back to the simple beat tracker."
+            exit 1
+          fi
+          ls -l app/src/main/assets/ app/src/test/resources/beat_reference/
+          if [ -f beat-model.log ]; then
+            { echo "## Beat model export"; echo '```'; cat beat-model.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Build the release APK
         id: build
         env:
@@ -170,6 +227,16 @@ jobs:
         run: |
           set -o pipefail
           gradle testDebugUnitTest 2>&1 | tee test.log
+
+      - name: Show what the analysis tests measured
+        if: always() && steps.tests.outcome != 'skipped'
+        run: |
+          {
+            echo "## What the analysis tests measured"
+            echo '```'
+            grep -E '^ +(Log-mel|Beat This!|Beats:|Grid against|Demo |Onsets at|Pitch-to-lane)' test.log | sed -E 's/^ +//' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Show test failures in the summary
         if: always() && steps.tests.outcome == 'failure'

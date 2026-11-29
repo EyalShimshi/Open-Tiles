@@ -2,19 +2,22 @@
 <resources>
     <string name="app_name" translatable="false">Open Tiles</string>
     <string name="untitled_song">Untitled song</string>
+    <string name="share_label">Play in Open Tiles</string>
 
     <!-- Home -->
     <string name="home_songs">Songs</string>
     <string name="action_add_song">Add a song</string>
     <string name="invite_title">Play your own music</string>
-    <string name="invite_body">Pick a song file on your phone, such as an MP3. Open Tiles makes tiles from its beat and melody in a few seconds. Nothing leaves your phone.</string>
+    <string name="invite_body">Pick a song file on your phone, such as an MP3, or share one to Open Tiles from another app. Open Tiles listens to the whole song to find its beat and melody, which takes up to a few minutes. Nothing leaves your phone.</string>
     <string name="song_making_tiles">Making tiles… %1$d%%</string>
     <string name="song_problem_missing">Can\'t find this file. It may have been moved or deleted.</string>
     <string name="song_problem_unsupported">Can\'t read this file. Try another song.</string>
     <string name="song_problem_too_short">Too short for tiles: songs need at least 10 seconds.</string>
     <string name="message_still_making">Tiles for this song are still being made</string>
+    <string name="message_adding_shared">Adding the song and making its tiles</string>
     <string name="stars_description">%1$d of 3 stars</string>
     <string name="action_play">Play</string>
+    <string name="action_demo">Watch demo</string>
     <string name="action_song_details">Song details</string>
     <string name="song_facts">%1$d BPM · tiles made in %2$s s</string>
     <string name="best_score">Best %1$d</string>
@@ -27,7 +30,9 @@
     <!-- Game -->
     <string name="game_board_description">Game board. Tap each tile as it reaches the line.</string>
     <string name="game_start">Start</string>
-    <string name="game_hint">Tap each tile as it reaches the line, in time with the music.</string>
+    <string name="game_hint">Tap each tile as it reaches the line, in time with the music. Never tap the empty board.</string>
+    <string name="game_demo">Demo</string>
+    <string name="game_demo_hint">The game plays itself, with a tick on every tile: if the ticks land on the beat, so do the tiles.</string>
     <string name="game_combo">%1$d in a row</string>
     <string name="game_paused">Paused</string>
     <string name="game_failed_missed">A tile got away</string>
@@ -47,49 +52,47 @@
 
     <!-- Results -->
     <string name="results_new_best">New best</string>
-    <string name="results_score">Tiles</string>
+    <string name="results_score">Score</string>
     <string name="results_details">Details</string>
     <string name="results_accuracy">Accuracy</string>
     <string name="results_missed">Missed</string>
     <string name="results_best_combo">Longest streak</string>
+    <string name="results_timing_late">You tapped %1$d ms late on average. Calibrating the timing can fix that.</string>
+    <string name="results_timing_early">You tapped %1$d ms early on average. Calibrating the timing can fix that.</string>
     <string name="percent">%1$d%%</string>
     <string name="action_play_again">Play again</string>
     <string name="action_choose_song">Choose another song</string>
+    <string name="action_calibrate">Calibrate timing</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="action_back">Back</string>
     <string name="settings_game">Game</string>
-    <string name="board_classic">Classic</string>
-    <string name="board_classic_summary">Dark tiles on a light board, tinted by the song.</string>
-    <string name="board_song">Song colors</string>
-    <string name="board_song_summary">Tiles in the colors of the song\'s artwork.</string>
-    <string name="board_neon">Neon</string>
-    <string name="board_neon_summary">Glowing tiles on a dark board.</string>
+    <string name="settings_classic">Classic mode</string>
+    <string name="settings_classic_summary">Plays like Piano Tiles: tap the lowest tile first; a tile that gets away, or a tap on the empty board, ends the game.</string>
     <string name="settings_speed">Tile speed</string>
+    <string name="settings_speed_summary">Slower shows more rows at once; faster makes tiles bigger and quicker.</string>
     <string name="speed_slower">Slower</string>
     <string name="speed_normal">Normal</string>
     <string name="speed_faster">Faster</string>
-    <string name="settings_classic">Classic mode</string>
-    <string name="settings_classic_summary">A missed tile, or a tap where no tile is, ends the game, like the original.</string>
-    <string name="settings_offset">Timing</string>
+    <string name="settings_clicks">Tile ticks</string>
+    <string name="settings_clicks_summary">A tick on every tile, mixed into the song: hear that the tiles sit on the beat.</string>
+    <string name="settings_timing">Timing</string>
+    <string name="settings_offset">Timing offset</string>
     <string name="offset_value">%1$s ms</string>
-    <string name="settings_offset_summary">If tiles reach the line before you hear the beat, raise this; if after, lower it. Bluetooth headphones often need it raised.</string>
-    <string name="settings_colors">Colors</string>
-    <string name="settings_theme">Theme</string>
-    <string name="theme_system">System</string>
-    <string name="theme_light">Light</string>
-    <string name="theme_dark">Dark</string>
-    <string name="settings_dynamic_color">Wallpaper colors</string>
-    <string name="settings_dynamic_color_summary">Colors the app from your wallpaper.</string>
-    <string name="settings_accent">Accent color</string>
-    <string name="settings_accent_summary">Picking a color turns wallpaper colors off.</string>
-    <string name="accent_option">Color %1$d</string>
-    <string name="settings_pure_black">Pure black</string>
-    <string name="settings_pure_black_summary">Black backgrounds in dark mode. Saves battery on OLED screens.</string>
-    <string name="settings_interface">Interface</string>
-    <string name="settings_animations">Animations</string>
-    <string name="settings_animations_summary">Fades, springs and moving labels. When off, everything changes at once.</string>
+    <string name="settings_offset_summary">If tiles reach the line before you hear the beat, raise this; if after, lower it. Bluetooth headphones often need it raised. Calibrating sets it for you.</string>
+    <string name="settings_look">Look</string>
+    <string name="settings_board">Board</string>
+    <string name="board_neon">Neon</string>
+    <string name="board_neon_summary">Glowing tiles on a dark board.</string>
+    <string name="board_classic">Classic</string>
+    <string name="board_classic_summary">Black tiles on a white board, like the original.</string>
+    <string name="board_song">Song</string>
+    <string name="board_song_summary">Neon in the colors of the song\'s artwork.</string>
+    <string name="settings_neon_color">Neon color</string>
+    <string name="color_option">Color %1$d</string>
+    <string name="settings_effects">Effects</string>
+    <string name="settings_effects_summary">Bursts, sparks, flashes and the pulsing line. Turn off for a calmer screen.</string>
     <string name="settings_about">About</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_privacy">No permissions and no internet: your songs never leave your phone.</string>
@@ -97,7 +100,25 @@
     <string name="about_license">Free software under the GNU GPL 3.0 or later</string>
     <string name="about_report">Report a problem</string>
     <string name="about_report_summary">Opens a pre-filled issue on GitHub</string>
+    <string name="about_credits">Made with</string>
+    <string name="about_credits_summary">Beat This! beat tracker (MIT), ONNX Runtime (MIT), Audiowide font (SIL OFL)</string>
     <string name="about_disclaimer">Open Tiles is an independent open-source project, not affiliated with the makers of Piano Tiles or Magic Tiles.</string>
+
+    <!-- Calibration -->
+    <string name="calibrate_title">Calibrate timing</string>
+    <string name="calibrate_body">Use the headphones or speaker you play with. A metronome plays; tap the square on every click, following the sound. The first four clicks are a count-in.</string>
+    <string name="calibrate_tap">Tap</string>
+    <string name="calibrate_done">Done</string>
+    <string name="calibrate_scale">early ← → late</string>
+    <string name="calibrate_late">You tap %1$d ms late on average</string>
+    <string name="calibrate_early">You tap %1$d ms early on average</string>
+    <string name="calibrate_exact">Your timing is spot on</string>
+    <string name="calibrate_use">Use %1$s ms</string>
+    <string name="calibrate_again">Again</string>
+    <string name="calibrate_start">Start</string>
+    <string name="calibrate_restart">Start over</string>
+    <string name="calibrate_too_few">Not enough taps on the clicks. Try again, tapping on every click.</string>
+    <string name="calibrate_current">Timing offset now: %1$s ms</string>
 
     <!-- Crash reports -->
     <string name="crash_title">Open Tiles closed unexpectedly</string>

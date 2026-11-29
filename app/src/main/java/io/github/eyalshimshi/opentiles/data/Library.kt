@@ -33,6 +33,8 @@ data class Song(
     val durationMs: Long = 0,
     val addedAt: Long = 0,
     val builtIn: Boolean = false,
+    /** The file is Open Tiles' own copy (of a song shared from another app), removed with the song. */
+    val ownCopy: Boolean = false,
     /** Seed of the game board's colors, from the artwork. */
     val seedColor: Int? = null,
     val hasArtwork: Boolean = false,

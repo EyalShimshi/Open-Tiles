@@ -5,31 +5,27 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -39,92 +35,79 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.eyalshimshi.opentiles.BuildConfig
 import io.github.eyalshimshi.opentiles.R
+import io.github.eyalshimshi.opentiles.ui.theme.LocalNeon
+import io.github.eyalshimshi.opentiles.ui.theme.Neon
 import java.net.URLEncoder
 
 const val REPOSITORY_URL = "https://github.com/EyalShimshi/Open-Tiles"
 
-/** Grouped lists: items share one card with large outer corners and small corners between them. */
-object GroupShapes {
-    val Outer = 24.dp
-    val Inner = 4.dp
-    val Gap = 2.dp
-}
-
-/** A titled group of rows. */
+/** A titled group of settings in one panel, with lines between the rows. */
 @Composable
 fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
-    )
-    Column(
-        modifier = Modifier
+    SectionTitle(title)
+    NeonPanel(Modifier.fillMaxWidth(), padding = 0.dp, content = content)
+}
+
+/** The line between two rows of a [SettingsGroup]. */
+@Composable
+fun RowDivider() {
+    Box(
+        Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(GroupShapes.Outer)),
-        verticalArrangement = Arrangement.spacedBy(GroupShapes.Gap),
-        content = content,
+            .height(1.dp)
+            .background(LocalNeon.current.accent.copy(alpha = 0.15f)),
     )
 }
 
 @Composable
-fun GroupCard(content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(GroupShapes.Inner),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        content = content,
-    )
+private fun RowText(title: String, summary: String?, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = Neon.Text)
+        if (summary != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(summary, style = MaterialTheme.typography.bodyMedium, color = Neon.TextMuted)
+        }
+    }
 }
 
 @Composable
 fun SwitchRow(title: String, summary: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    GroupCard {
-        ListItem(
-            headlineContent = { Text(title) },
-            supportingContent = if (summary != null) {
-                { Text(summary) }
-            } else {
-                null
-            },
-            trailingContent = { Switch(checked = checked, onCheckedChange = null) },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.toggleable(value = checked, onValueChange = onChange, role = Role.Switch),
-        )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .toggleable(value = checked, interactionSource = null, indication = null, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        RowText(title, summary, Modifier.weight(1f))
+        Spacer(Modifier.width(16.dp))
+        NeonSwitch(checked)
     }
 }
 
 @Composable
 fun ClickRow(title: String, summary: String?, onClick: () -> Unit) {
-    GroupCard {
-        ListItem(
-            headlineContent = { Text(title) },
-            supportingContent = if (summary != null) {
-                { Text(summary) }
-            } else {
-                null
-            },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.selectable(selected = false, onClick = onClick, role = Role.Button),
-        )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        RowText(title, summary, Modifier.weight(1f))
     }
 }
 
-/** A radio option with a one-line summary; place inside a [GroupCard] with the other options. */
+/** A setting chosen from a few options, shown as a [NeonChoice] under its title. */
 @Composable
-fun RadioRow(title: String, summary: String?, selected: Boolean, onSelect: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = if (summary != null) {
-            { Text(summary) }
-        } else {
-            null
-        },
-        leadingContent = { RadioButton(selected = selected, onClick = null) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.selectable(selected = selected, onClick = onSelect, role = Role.RadioButton),
-    )
+fun ChoiceRow(title: String, summary: String?, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        RowText(title, summary)
+        Spacer(Modifier.height(12.dp))
+        NeonChoice(options, selected, onSelect)
+    }
 }
 
 /** Offers the details of the last crash, so they can be sent to the developer. */
@@ -133,48 +116,43 @@ fun CrashDialog(report: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val error = report.substringAfter("\n\n").lineSequence().take(PREVIEW_LINES).joinToString("\n")
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(AppIcons.BugReport, contentDescription = null) },
-        title = { Text(stringResource(R.string.crash_title)) },
-        text = {
-            Column {
-                Text(stringResource(R.string.crash_body))
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = error,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = PREVIEW_LINES,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
+    NeonDialog(stringResource(R.string.crash_title), onDismiss) {
+        Row(verticalAlignment = Alignment.Top) {
+            Icon(AppIcons.Warning, contentDescription = null, tint = Neon.Danger, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(R.string.crash_body), style = MaterialTheme.typography.bodyMedium, color = Neon.Text)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = error,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            color = Neon.TextMuted,
+            maxLines = PREVIEW_LINES,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(20.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            NeonButton(
+                text = stringResource(R.string.crash_report),
+                onClick = {
+                    uriHandler.openUri(crashReportUrl(report))
+                    onDismiss()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            NeonButton(
+                text = stringResource(R.string.crash_copy),
                 onClick = {
                     copyToClipboard(context, report)
                     onDismiss()
                 },
-            ) {
-                Text(stringResource(R.string.crash_copy))
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
-                TextButton(
-                    onClick = {
-                        uriHandler.openUri(crashReportUrl(report))
-                        onDismiss()
-                    },
-                ) {
-                    Text(stringResource(R.string.crash_report))
-                }
-            }
-        },
-    )
+                filled = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            NeonButton(stringResource(R.string.action_close), onDismiss, filled = false, color = Neon.TextMuted, modifier = Modifier.fillMaxWidth())
+        }
+    }
 }
 
 private const val PREVIEW_LINES = 4

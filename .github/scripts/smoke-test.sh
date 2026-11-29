@@ -3,7 +3,8 @@
 # and code reached only by reflection breaks only when the app runs. Opens Open Tiles, waits for the
 # built-in demo song's tiles, starts it, lets it play, goes to the home screen (which pauses the
 # game) and comes back. Fails if the app crashes; crashes are shown with the original names,
-# decoded with the build's mapping file. Taps elements by their English labels.
+# decoded with the build's mapping file. Taps elements by their English labels (the Start tile's is
+# shown in capitals).
 # Usage: smoke-test.sh <apk> <mapping.txt>
 set -u
 
@@ -103,16 +104,22 @@ while true; do
   sleep 4
 done
 screenshot home
-made=$(adb logcat -d -s OpenTiles:I | grep -oE 'Tiles for .* made in [0-9]+ ms at [0-9.]+ BPM' | tail -n 1)
+made=$(adb logcat -d -s OpenTiles:I | grep -oE 'Tiles for .* made in [0-9]+ ms at [0-9.]+ BPM.*' | tail -n 1)
 if [ -n "$made" ]; then
   echo "$made"
   echo "- $made (emulator)" >> "$summary"
+  case "$made" in
+    *"Beat This!"*) ;;
+    *) warn "The demo song's beats came from the simple tracker, not the Beat This! model: $made" ;;
+  esac
 fi
+model=$(adb logcat -d -s OpenTiles:I | grep -E 'Beat model loaded|No beat model' | tail -n 1)
+if [ -n "$model" ]; then echo "- $model" >> "$summary"; fi
 
 echo "Playing the demo song"
 tap_text "Ode to Joy" || { collect_diagnostics; fail "There is no \"Ode to Joy\" row to tap" decoded.txt; }
 deadline=$((SECONDS + 30))
-until tap_text "Start"; do
+until tap_text "START"; do
   check_no_crash "while opening the game"
   if [ "$SECONDS" -ge "$deadline" ]; then
     collect_diagnostics

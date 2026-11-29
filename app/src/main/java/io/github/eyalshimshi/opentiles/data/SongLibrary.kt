@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Log
 import io.github.eyalshimshi.opentiles.R
+import io.github.eyalshimshi.opentiles.analysis.BeatTracking
 import io.github.eyalshimshi.opentiles.analysis.ChartGenerator
 import io.github.eyalshimshi.opentiles.audio.DemoSong
 import io.github.eyalshimshi.opentiles.audio.SongAnalyzer
@@ -27,6 +28,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
@@ -42,10 +45,13 @@ class SongLibrary(
     context: Context,
     private val repository: LibraryRepository,
     private val scope: CoroutineScope,
+    /** The beat model, loaded on first use (null when it can't run on this phone). */
+    private val beatTracker: () -> BeatTracking?,
 ) {
     private val context = context.applicationContext
     private val progressState = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val jobs = HashMap<String, Job>()
+    private val analysisLock = Mutex()
 
     /** Songs whose tiles are being made, with their progress (0 to 100). */
     val progress: StateFlow<Map<String, Int>> = progressState.asStateFlow()
@@ -99,33 +105,87 @@ class SongLibrary(
         }
     }
 
-    /** Makes (or remakes) the song's tiles. */
+    /**
+     * Adds a song shared to Open Tiles (or opened with it) from another app. Access to a shared
+     * file ends when the app closes, so Open Tiles keeps its own copy.
+     */
+    fun addShared(uri: Uri) {
+        scope.launch {
+            val id = UUID.randomUUID().toString()
+            val name = withContext(Dispatchers.IO) { displayName(uri) }
+            val copy = withContext(Dispatchers.IO) { copyToLibrary(uri, id, name) }
+            if (copy == null) {
+                Log.w(TAG, "Can't copy the shared song $uri")
+                return@launch
+            }
+            val fileUri = Uri.fromFile(copy)
+            val metadata = withContext(Dispatchers.IO) { readMetadata(fileUri, id, name) }
+            val song = Song(
+                id = id,
+                uri = fileUri.toString(),
+                title = metadata.title,
+                artist = metadata.artist,
+                durationMs = metadata.durationMs,
+                addedAt = System.currentTimeMillis(),
+                seedColor = metadata.seedColor,
+                hasArtwork = metadata.hasArtwork,
+                ownCopy = true,
+            )
+            repository.updateNow { listOf(song) + it }
+            analyze(song)
+        }
+    }
+
+    private fun copyToLibrary(uri: Uri, id: String, name: String?): File? = try {
+        val directory = File(context.filesDir, SONGS_DIRECTORY).apply { mkdirs() }
+        val extension = name?.substringAfterLast('.', "")?.takeIf { it.length in 1..5 && it.all(Char::isLetterOrDigit) } ?: "audio"
+        val target = File(directory, "$id.$extension")
+        val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+            FileOutputStream(target).use { output -> input.copyTo(output) }
+        }
+        if (copied == null || copied <= 0L) {
+            target.delete()
+            null
+        } else {
+            target
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "Copying $uri failed", e)
+        null
+    }
+
+    /** Makes (or remakes) the song's tiles. Songs are analyzed one at a time: the beat model needs a lot of memory. */
     fun analyze(song: Song) {
         if (jobs[song.id]?.isActive == true) return
         progressState.update { it + (song.id to 0) }
         jobs[song.id] = scope.launch {
-            val started = SystemClock.elapsedRealtime()
             try {
                 val uri = Uri.parse(song.uri)
                 if (!withContext(Dispatchers.IO) { isReadable(uri) }) {
                     repository.updateSong(song.id) { it.copy(problem = SongProblem.MISSING) }
                     return@launch
                 }
-                val chart = SongAnalyzer.analyze(context, uri, song.id.hashCode().toLong()) { percent ->
-                    progressState.update { if (it.containsKey(song.id)) it + (song.id to percent) else it }
+                analysisLock.withLock {
+                    val started = SystemClock.elapsedRealtime()
+                    // Loading the model takes a moment: never on the main thread.
+                    val tracker = withContext(Dispatchers.Default) { beatTracker() }
+                    val result = SongAnalyzer.analyze(context, uri, song.id.hashCode().toLong(), tracker) { percent ->
+                        progressState.update { if (it.containsKey(song.id)) it + (song.id to percent) else it }
+                    }
+                    val chart = result.chart
+                    repository.saveChart(song.id, chart)
+                    val millis = SystemClock.elapsedRealtime() - started
+                    repository.updateSong(song.id) {
+                        it.copy(
+                            chartVersion = chart.version,
+                            bpm = chart.bpm,
+                            analysisMs = millis,
+                            problem = null,
+                            durationMs = if (it.durationMs > 0) it.durationMs else chart.durationMs.toLong(),
+                        )
+                    }
+                    Log.i(TAG, "Tiles for ${song.title} made in $millis ms at ${chart.bpm} BPM, beats by ${result.beatSource}")
                 }
-                repository.saveChart(song.id, chart)
-                val millis = SystemClock.elapsedRealtime() - started
-                repository.updateSong(song.id) {
-                    it.copy(
-                        chartVersion = chart.version,
-                        bpm = chart.bpm,
-                        analysisMs = millis,
-                        problem = null,
-                        durationMs = if (it.durationMs > 0) it.durationMs else chart.durationMs.toLong(),
-                    )
-                }
-                Log.i(TAG, "Tiles for ${song.title} made in $millis ms at ${chart.bpm} BPM")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: TooShortException) {
@@ -140,11 +200,13 @@ class SongLibrary(
         }
     }
 
-    /** Removes the song from Open Tiles; the song file itself stays on the phone. */
+    /** Removes the song from Open Tiles; the song file itself stays on the phone (a shared song's copy goes). */
     fun remove(song: Song) {
         jobs.remove(song.id)?.cancel()
         scope.launch {
-            if (!song.builtIn) {
+            if (song.ownCopy) {
+                withContext(Dispatchers.IO) { Uri.parse(song.uri).path?.let { File(it).delete() } }
+            } else if (!song.builtIn) {
                 try {
                     context.contentResolver.releasePersistableUriPermission(Uri.parse(song.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 } catch (e: SecurityException) {
@@ -217,7 +279,7 @@ class SongLibrary(
         val hasArtwork: Boolean,
     )
 
-    private fun readMetadata(uri: Uri, id: String): Metadata {
+    private fun readMetadata(uri: Uri, id: String, fallbackName: String? = null): Metadata {
         var title: String? = null
         var artist: String? = null
         var duration = 0L
@@ -248,7 +310,7 @@ class SongLibrary(
             }
         }
         val name = title?.trim()?.takeIf { it.isNotEmpty() }
-            ?: displayName(uri)
+            ?: (fallbackName ?: displayName(uri))?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
             ?: context.getString(R.string.untitled_song)
         return Metadata(name, artist?.trim()?.takeIf { it.isNotEmpty() }, duration, seed, hasArtwork)
     }
@@ -278,9 +340,10 @@ class SongLibrary(
         null
     }
 
+    /** The file name the providing app gives [uri], such as "song.mp3", or null. */
     private fun displayName(uri: Uri): String? = try {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0)?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } else null
+            if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
         }
     } catch (e: Exception) {
         null
@@ -288,8 +351,9 @@ class SongLibrary(
 
     companion object {
         const val DEMO_ID = "demo"
-        private const val DEMO_SEED = 0xFF6750A4.toInt()
+        private const val DEMO_SEED = 0xFFFF2BD6.toInt()
         private const val TAG = "OpenTiles"
+        private const val SONGS_DIRECTORY = "songs"
         private const val ARTWORK_SIZE = 256
         private const val MIN_ARTWORK_SIZE = 32
         private const val COLOR_SAMPLE_SIZE = 24

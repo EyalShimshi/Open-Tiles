@@ -2,3 +2,5 @@
 *.sh text eol=lf
 *.png binary
 *.jks binary
+*.ttf binary
+*.onnx binary

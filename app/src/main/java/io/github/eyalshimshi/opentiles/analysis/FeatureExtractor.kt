@@ -22,6 +22,13 @@ class Features(
     val timeOffset: Double,
     val flux: FloatArray,
     val lowFlux: FloatArray,
+    /** Flux from 150 Hz to 2 kHz, and above 2 kHz. */
+    val midFlux: FloatArray,
+    val highFlux: FloatArray,
+    /** Sum of the log band levels below 150 Hz, from 150 Hz to 2 kHz, and above 2 kHz. */
+    val lowLevel: FloatArray,
+    val midLevel: FloatArray,
+    val highLevel: FloatArray,
     val energy: FloatArray,
     val pitchStride: Int,
     /** MIDI note of the strongest new note in each pitch frame, or NaN where none stands out. */
@@ -41,8 +48,13 @@ class Features(
      * The pitch of a note that starts at [seconds]: the clearest new pitch in the pitch windows that
      * end 30 to 160 ms later (by then the note fills a good part of the window). NaN if none.
      */
-    fun newNoteAt(seconds: Double): Float {
-        if (newPitch.isEmpty()) return Float.NaN
+    fun newNoteAt(seconds: Double): Float = newNote(seconds).first
+
+    /** How clearly a new pitched note starts at [seconds] (0 when none): see [newNoteAt]. */
+    fun newNoteStrength(seconds: Double): Float = newNote(seconds).second
+
+    private fun newNote(seconds: Double): Pair<Float, Float> {
+        if (newPitch.isEmpty()) return Pair(Float.NaN, 0f)
         // Pitch frame k is computed on the window that ends with frame k * pitchStride.
         val windowEnd = 1.0 / frameRate
         val first = max(0, ceil((seconds + 0.03 - windowEnd) * frameRate / pitchStride).toInt())
@@ -56,7 +68,7 @@ class Features(
                 bestStrength = newPitchStrength[k]
             }
         }
-        return best
+        return Pair(best, bestStrength)
     }
 }
 
@@ -88,23 +100,27 @@ class FeatureExtractor(val sampleRate: Int) {
     private val bandOfBin = IntArray(topBin + 1) { -1 }
     private val bandCount: Int
     private val lowBands: Int
+    private val highFrom: Int
 
     init {
         val binHz = sampleRate.toDouble() / ONSET_FFT_SIZE
         var band = -1
         var lastSemitone = Int.MIN_VALUE
         var low = 0
+        var midEnd = 0
         for (k in 1..topBin) {
             val semitone = (12 * log2(max(k * binHz, MIN_BAND_HZ) / MIN_BAND_HZ)).roundToInt()
             if (semitone != lastSemitone) {
                 band++
                 lastSemitone = semitone
                 if (k * binHz < LOW_BAND_HZ) low = band + 1
+                if (k * binHz < HIGH_BAND_HZ) midEnd = band + 1
             }
             bandOfBin[k] = band
         }
         bandCount = band + 1
         lowBands = low
+        highFrom = midEnd
     }
 
     private val bandMagnitudes = FloatArray(bandCount)
@@ -123,6 +139,11 @@ class FeatureExtractor(val sampleRate: Int) {
 
     private val flux = FloatList()
     private val lowFlux = FloatList()
+    private val midFlux = FloatList()
+    private val highFlux = FloatList()
+    private val lowLevel = FloatList()
+    private val midLevel = FloatList()
+    private val highLevel = FloatList()
     private val energy = FloatList()
     private val newPitch = FloatList()
     private val newPitchStrength = FloatList()
@@ -153,6 +174,11 @@ class FeatureExtractor(val sampleRate: Int) {
         timeOffset = (hop - REFERENCE_LAG_HOPS * hop) / sampleRate.toDouble(),
         flux = flux.toArray(),
         lowFlux = lowFlux.toArray(),
+        midFlux = midFlux.toArray(),
+        highFlux = highFlux.toArray(),
+        lowLevel = lowLevel.toArray(),
+        midLevel = midLevel.toArray(),
+        highLevel = highLevel.toArray(),
         energy = energy.toArray(),
         pitchStride = PITCH_STRIDE,
         newPitch = newPitch.toArray(),
@@ -166,21 +192,31 @@ class FeatureExtractor(val sampleRate: Int) {
         for (k in 1..topBin) bandMagnitudes[bandOfBin[k]] += onsetMagnitudes[k]
         var total = 0.0
         var low = 0.0
+        var high = 0.0
+        val groupLevels = DoubleArray(3)
         for (b in 0 until bandCount) {
             val level = ln(1f + LOG_GAIN * bandMagnitudes[b])
             levels[b] = level
+            val group = if (b < lowBands) 0 else if (b < highFrom) 1 else 2
+            groupLevels[group] += level
             var reference = previousLevels[b]
             if (b > 0) reference = max(reference, previousLevels[b - 1])
             if (b + 1 < bandCount) reference = max(reference, previousLevels[b + 1])
             val rise = level - reference
             if (rise > 0f) {
                 total += rise
-                if (b < lowBands) low += rise
+                if (group == 0) low += rise
+                if (group == 2) high += rise
             }
         }
         levels.copyInto(previousLevels)
         flux.add(total.toFloat())
         lowFlux.add(low.toFloat())
+        midFlux.add((total - low - high).toFloat())
+        highFlux.add(high.toFloat())
+        lowLevel.add(groupLevels[0].toFloat())
+        midLevel.add(groupLevels[1].toFloat())
+        highLevel.add(groupLevels[2].toFloat())
         energy.add(sqrt(hopSquares / hop).toFloat())
         hopSquares = 0.0
         if (frames % PITCH_STRIDE == 0) estimateNewPitch()
@@ -233,6 +269,7 @@ class FeatureExtractor(val sampleRate: Int) {
         const val PITCH_STRIDE = 4
         const val MIN_BAND_HZ = 40.0
         const val LOW_BAND_HZ = 150.0
+        const val HIGH_BAND_HZ = 2000.0
         const val MAX_FLUX_HZ = 10_000.0
         const val LOG_GAIN = 10f
         const val REFERENCE_LAG_HOPS = 0.5

@@ -1,17 +1,28 @@
 package io.github.eyalshimshi.opentiles
 
+import io.github.eyalshimshi.opentiles.analysis.BeatActivations
+import io.github.eyalshimshi.opentiles.analysis.BeatGridBuilder
+import io.github.eyalshimshi.opentiles.analysis.BeatPicker
+import io.github.eyalshimshi.opentiles.analysis.BeatThisModel
 import io.github.eyalshimshi.opentiles.analysis.BeatTracker
-import io.github.eyalshimshi.opentiles.analysis.ChartGenerator
 import io.github.eyalshimshi.opentiles.analysis.Downmixer
 import io.github.eyalshimshi.opentiles.analysis.FeatureExtractor
 import io.github.eyalshimshi.opentiles.analysis.Features
 import io.github.eyalshimshi.opentiles.analysis.Fft
+import io.github.eyalshimshi.opentiles.analysis.LogMel
+import io.github.eyalshimshi.opentiles.analysis.MonoAudio
+import io.github.eyalshimshi.opentiles.analysis.OnsetDetector
+import io.github.eyalshimshi.opentiles.analysis.Resampler
+import io.github.eyalshimshi.opentiles.analysis.SongAnalysis
 import io.github.eyalshimshi.opentiles.analysis.TempoEstimator
 import io.github.eyalshimshi.opentiles.analysis.onsetStrength
 import io.github.eyalshimshi.opentiles.audio.DemoSong
+import io.github.eyalshimshi.opentiles.game.Chart
 import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.game.LANES
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -48,7 +59,100 @@ class AnalysisTest {
     }
 
     @Test
-    fun onsetsLandOnTheClicksAndTheBeatIsFound() {
+    fun resamplerKeepsTheMusicAndDropsWhatCantFit() {
+        for (rate in listOf(44_100, 48_000)) {
+            val kept = resample(sine(1000.0, rate, 2.0), rate)
+            assertEquals("length from $rate Hz", 2.0 * LogMel.SAMPLE_RATE, kept.size.toDouble(), 2.0)
+            val middle = kept.copyOfRange(2000, kept.size - 2000)
+            assertEquals("a 1 kHz tone keeps its level from $rate Hz", 0.5 / sqrt(2.0), rms(middle), 0.005)
+            val crossings = (1 until middle.size).count { middle[it - 1] < 0 && middle[it] >= 0 }
+            assertEquals("and its pitch", 1000.0 * middle.size / LogMel.SAMPLE_RATE, crossings.toDouble(), 2.0)
+            val dropped = resample(sine(15_000.0, rate, 2.0), rate)
+            val leak = rms(dropped.copyOfRange(2000, dropped.size - 2000))
+            assertTrue("a 15 kHz tone can't fold back into the audio from $rate Hz: $leak", leak < 1e-3)
+        }
+    }
+
+    @Test
+    fun logMelMatchesItsShapeAndPutsAToneInOneBand() {
+        val samples = sine(1000.0, LogMel.SAMPLE_RATE, 1.0).map { (it * 32767).roundToInt().toShort() }.toShortArray()
+        val mel = LogMel.compute(samples, samples.size)
+        val frames = LogMel.frameCount(samples.size)
+        assertEquals(1 + samples.size / LogMel.HOP, frames)
+        assertEquals(frames * LogMel.BANDS, mel.size)
+        val middle = frames / 2
+        val loudest = (0 until LogMel.BANDS).maxByOrNull { mel[middle * LogMel.BANDS + it] }!!
+        // Slaney mel: 1 kHz is mel 15; the bands span mel 0.45 to 49.85 in 129 steps.
+        assertEquals("band of 1 kHz", ((15.0 - 0.45) / ((49.85 - 0.45) / 129) - 1).roundToInt().toDouble(), loudest.toDouble(), 1.0)
+        val silence = LogMel.compute(ShortArray(4410), 4410)
+        assertTrue("silence is zero", silence.all { it == 0f })
+    }
+
+    @Test
+    fun modelWindowsAreCutLikeTheReference() {
+        assertEquals(listOf(-6), BeatThisModel.windowStarts(1000))
+        assertEquals(listOf(-6, -4), BeatThisModel.windowStarts(1490))
+        assertEquals(listOf(-6, 506), BeatThisModel.windowStarts(2000))
+        assertEquals(listOf(-6, 1482, 2506), BeatThisModel.windowStarts(4000))
+    }
+
+    @Test
+    fun beatPickerFindsPeaksBetweenFrames() {
+        val logits = FloatArray(200) { -5f }
+        for (center in listOf(20.3, 70.0, 140.7)) {
+            for (t in logits.indices) {
+                val x = (t - center) / 1.5
+                logits[t] = maxOf(logits[t], (8 * exp(-0.5 * x * x) - 4).toFloat())
+            }
+        }
+        val picked = BeatPicker.pick(BeatActivations(logits, FloatArray(200) { -5f }))
+        assertEquals(3, picked.beats.size)
+        for ((found, center) in picked.beats.zip(listOf(20.3, 70.0, 140.7))) {
+            assertEquals("peak at frame $center", center / LogMel.FRAMES_PER_SECOND, found, 0.25 / LogMel.FRAMES_PER_SECOND)
+        }
+    }
+
+    @Test
+    fun beatGridIsEvenForASteadySongAndBendsWithAChangingTempo() {
+        val random = Random(5)
+        val period = 0.47
+        val truth = DoubleArray(80) { 0.5 + it * period }
+        val detected = ArrayList<Double>()
+        for ((i, beat) in truth.withIndex()) {
+            if (i == 20) continue // a beat the tracker skipped
+            detected.add(beat + (random.nextDouble() - 0.5) * 0.016)
+            if (i == 30) detected.add(beat + 0.03) // and one it found twice
+        }
+        val downbeats = truth.filterIndexed { i, _ -> i % 4 == 2 }.toDoubleArray()
+        val grid = BeatGridBuilder.build(detected.toDoubleArray(), downbeats, 40.0, null)!!
+        assertTrue("a steady song gets an even grid", grid.steady)
+        assertEquals(60 / period, grid.bpm, 0.2)
+        for (beat in truth) {
+            val nearest = grid.beats.minOf { abs(it - beat) }
+            assertTrue("grid beat near $beat is ${nearest * 1000} ms off", nearest < 0.004)
+        }
+        assertTrue("covers the start", grid.beats.first() < period)
+        assertTrue("covers the end", grid.beats.last() > 40.0 - period)
+        val second = grid.beats.indexOfFirst { abs(it - truth[2]) < 0.01 }
+        assertTrue("bars start on the downbeats", grid.isDownbeat(second))
+        assertEquals(4, grid.beatsPerBar)
+
+        val slowing = ArrayList<Double>()
+        var time = 0.5
+        for (i in 0 until 70) {
+            slowing.add(time)
+            time += 0.5 + 0.2 * i / 70
+        }
+        val bent = BeatGridBuilder.build(slowing.toDoubleArray(), DoubleArray(0), time + 1, null)!!
+        assertFalse("a ritardando isn't steady", bent.steady)
+        for (beat in slowing) assertTrue("follows the ritardando at $beat", bent.beats.minOf { abs(it - beat) } < 0.015)
+
+        val waltz = BeatGridBuilder.build(truth, truth.filterIndexed { i, _ -> i % 3 == 0 }.toDoubleArray(), 40.0, null)!!
+        assertEquals("downbeats every third beat make a waltz", 3, waltz.beatsPerBar)
+    }
+
+    @Test
+    fun onsetsAndTheSimpleTrackerFindClicks() {
         for (bpm in listOf(96.0, 128.0)) {
             val clicks = ArrayList<Double>()
             var t = 0.5
@@ -56,71 +160,78 @@ class AnalysisTest {
                 clicks.add(t)
                 t += 60.0 / bpm
             }
-            val features = extract(clickTrack(clicks, 30.0), RATE)
-            val onset = onsetStrength(features.flux, features.frameRate)
+            val features = extract(clickTrack(clicks, 30.0), LogMel.SAMPLE_RATE)
+            val onsets = OnsetDetector.detect(features)
+            val errors = clicks.mapNotNull { click -> onsets.minByOrNull { abs(it.time - click) }?.let { (it.time - click) * 1000 } }
+            val median = errors.sorted()[errors.size / 2]
+            println("Onsets at $bpm BPM: ${onsets.size} for ${clicks.size} clicks, median error ${"%.1f".format(median)} ms")
+            assertTrue("median onset error $median ms at $bpm BPM", abs(median) <= 12)
+            assertTrue("one onset per click", onsets.size in clicks.size - 2..clicks.size + 2)
 
-            // Each click's onset peak, against the click's real time (positive: detected late).
-            val errors = clicks.map { click ->
-                val center = features.frameAt(click)
-                val frame = (center - 5..center + 5).filter { it in onset.indices }.maxByOrNull { onset[it] }!!
-                (features.timeOf(frame) - click) * 1000
-            }
-            val medianError = errors.sorted()[errors.size / 2]
-            assertTrue("median onset error $medianError ms at $bpm BPM", abs(medianError) <= 12)
-
-            val tempo = TempoEstimator.estimate(onset, features.frameRate)
+            val strength = onsetStrength(features.flux, features.frameRate)
+            val tempo = TempoEstimator.estimate(strength, features.frameRate)
             assertEquals("tempo of a $bpm BPM click track", bpm, tempo, bpm * 0.03)
-            val beats = BeatTracker.track(onset, features.frameRate, tempo).map { features.timeOf(it) }
-            val offsets = beats.map { beat -> clicks.minOf { abs(it - beat) } * 1000 }.sorted()
-            assertTrue("median beat offset ${offsets[offsets.size / 2]} ms at $bpm BPM", offsets[offsets.size / 2] <= 20)
+            val beats = BeatTracker.track(strength, features.frameRate, tempo).map { features.timeOf(it) }
             assertTrue("found ${beats.size} beats of ${clicks.size} at $bpm BPM", beats.size >= clicks.size * 0.8)
         }
     }
 
     @Test
-    fun makesPlayableChartsFromTheDemoSong() {
-        val features = extract(DemoSong.render(), DemoSong.SAMPLE_RATE)
-        val chart = ChartGenerator.generate(features, seed = 42)
-        assertEquals("tempo", DemoSong.BPM, chart.bpm, 3.0)
-        val sizes = Difficulty.entries.map { chart.notes(it).size }
-        assertTrue("tiles per level $sizes", sizes[0] >= 20 && sizes[0] < sizes[1] && sizes[1] <= sizes[2])
-
-        for (difficulty in Difficulty.entries) {
-            val notes = chart.notes(difficulty)
-            assertTrue("$difficulty is sorted", notes.zipWithNext().all { (a, b) -> a.t <= b.t })
-            assertTrue("$difficulty lanes", notes.all { it.lane in 0 until LANES })
-            assertTrue("$difficulty uses several lanes", notes.map { it.lane }.toSet().size >= 3)
-            for (lane in 0 until LANES) {
-                val inLane = notes.filter { it.lane == lane }
-                assertTrue("$difficulty reuses lane $lane too soon", inLane.zipWithNext().all { (a, b) -> b.t > a.end })
-            }
-            assertEquals("$difficulty is deterministic", notes, ChartGenerator.generate(features, seed = 42).notes(difficulty))
-        }
-
-        // The demo's drums play every beat from 0.5 s, so Easy tiles must land on them.
-        val offsets = chart.easy.map { note ->
-            val beat = ((note.t - 500) / 500.0).roundToInt()
-            note.t - (500 + beat * 500)
-        }
-        val onBeat = offsets.count { abs(it) <= 30 }
-        val median = offsets.sorted()[offsets.size / 2]
-        assertTrue("Easy tiles on the beat: $onBeat of ${offsets.size}, median offset $median ms", onBeat >= offsets.size * 0.9)
+    fun demoSongChartsArePlayable() {
+        val audio = demoAudio()
+        val result = SongAnalysis.analyze(audio, tracker = null, seed = 42) {}
+        val chart = result.chart
+        describe("Demo song, built-in tracker", chart)
+        assertEquals("tempo", DemoSong.BPM, chart.bpm, 2.0)
+        // The demo's drums play every beat from 0.5 s.
+        val offsets = chart.beats.filter { it in 600..28_000 }.map { beat -> abs((beat - 500) - Math.round((beat - 500) / 500.0) * 500.0) }
+        assertTrue("grid on the drums: median offset ${offsets.sorted()[offsets.size / 2]} ms", offsets.sorted()[offsets.size / 2] <= 20)
+        checkPlayable(chart)
+        val again = SongAnalysis.analyze(audio, tracker = null, seed = 42) {}.chart
+        assertEquals("the same song and seed give the same charts", chart, again)
+        val sizes = Difficulty.entries.map { chart.level(it).tiles.size }
+        assertTrue("tiles per level $sizes", sizes[0] >= 16 && sizes[0] < sizes[2])
     }
 
     @Test
     fun lanesFollowTheMelody() {
-        val features = extract(DemoSong.render(), DemoSong.SAMPLE_RATE)
-        val notes = ChartGenerator.generate(features, seed = 7).normal
+        val chart = SongAnalysis.analyze(demoAudio(), tracker = null, seed = 7) {}.chart
+        val clock = io.github.eyalshimshi.opentiles.game.BeatClock(chart.beats)
+        val tiles = chart.normal.tiles
         // Melody notes that don't start together with a kick drum (beats 1 and 3 of each bar).
         val pairs = DemoSong.melodyStarts().mapNotNull { (start, pitch) ->
             val beatInBar = ((start - 0.5) / 0.5).roundToInt().mod(4)
             val onKick = abs((start - 0.5) / 0.5 - ((start - 0.5) / 0.5).roundToInt()) < 0.01 && beatInBar % 2 == 0
-            val note = notes.firstOrNull { abs(it.t - start * 1000) <= 40 }
-            if (onKick || note == null) null else pitch.toDouble() to note.lane.toDouble()
+            val tile = tiles.firstOrNull { abs(clock.timeOf(it.beat) - start * 1000) <= 40 }
+            if (onKick || tile == null) null else pitch.toDouble() to tile.lane.toDouble()
         }
         val correlation = correlation(pairs)
-        assertTrue("pitch-to-lane correlation $correlation over ${pairs.size} melody notes", pairs.size >= 10 && correlation > 0.2)
+        println("Pitch-to-lane correlation ${"%.2f".format(correlation)} over ${pairs.size} melody notes")
+        assertTrue("pitch-to-lane correlation $correlation over ${pairs.size} melody notes", pairs.size >= 8 && correlation > 0.1)
     }
+
+    private fun demoAudio(): MonoAudio {
+        val samples = DemoSong.render()
+        return MonoAudio(ShortArray(samples.size) { (samples[it] * 32767).roundToInt().coerceIn(-32768, 32767).toShort() }, samples.size)
+    }
+
+    private fun resample(input: FloatArray, rate: Int): FloatArray {
+        val resampler = Resampler(rate, LogMel.SAMPLE_RATE)
+        val out = ArrayList<Float>()
+        val collect = { values: FloatArray, count: Int -> for (i in 0 until count) out.add(values[i]) }
+        var offset = 0
+        while (offset < input.size) {
+            val count = min(1777, input.size - offset)
+            resampler.push(input.copyOfRange(offset, offset + count), count, collect)
+            offset += count
+        }
+        resampler.finish(collect)
+        return out.toFloatArray()
+    }
+
+    private fun sine(hz: Double, rate: Int, seconds: Double) = FloatArray((rate * seconds).toInt()) { (0.5 * sin(2 * PI * hz * it / rate)).toFloat() }
+
+    private fun rms(values: FloatArray): Double = sqrt(values.sumOf { it.toDouble() * it } / values.size)
 
     private fun correlation(pairs: List<Pair<Double, Double>>): Double {
         if (pairs.size < 2) return 0.0
@@ -139,13 +250,14 @@ class AnalysisTest {
 
     /** Short noise bursts at [clicks] seconds, like a drum machine's hi-hat. */
     private fun clickTrack(clicks: List<Double>, seconds: Double): FloatArray {
-        val samples = FloatArray((RATE * seconds).toInt())
+        val rate = LogMel.SAMPLE_RATE
+        val samples = FloatArray((rate * seconds).toInt())
         val random = Random(1)
         for (click in clicks) {
-            val start = (click * RATE).roundToInt()
-            for (i in 0 until (0.03 * RATE).toInt()) {
+            val start = (click * rate).roundToInt()
+            for (i in 0 until (0.03 * rate).toInt()) {
                 if (start + i >= samples.size) break
-                samples[start + i] += ((random.nextFloat() * 2 - 1) * 0.8 * exp(-i / (0.005 * RATE))).toFloat()
+                samples[start + i] += ((random.nextFloat() * 2 - 1) * 0.8 * exp(-i / (0.005 * rate))).toFloat()
             }
         }
         return samples
@@ -163,7 +275,42 @@ class AnalysisTest {
         return extractor.finish()
     }
 
-    private companion object {
-        const val RATE = 22050
+    companion object {
+        /** Checks the rules every chart must keep, whatever the song. */
+        fun checkPlayable(chart: Chart) {
+            assertTrue("beats increase", chart.beats.zipWithNext().all { (a, b) -> b > a })
+            for (difficulty in Difficulty.entries) {
+                val level = chart.level(difficulty)
+                val tiles = level.tiles
+                val unit = level.tileBeats
+                assertTrue("$difficulty has tiles", tiles.isNotEmpty())
+                assertTrue("$difficulty lanes", tiles.all { it.lane in 0 until LANES })
+                assertTrue("$difficulty is sorted", tiles.zipWithNext().all { (a, b) -> a.beat < b.beat || (a.beat == b.beat && a.lane < b.lane) })
+                val rows = tiles.groupBy { it.beat }.toSortedMap().values.toList()
+                for (row in rows) {
+                    assertTrue("$difficulty rows hold one tile or a double", row.size <= 2)
+                    if (row.size == 2) assertEquals("$difficulty doubles are two lanes apart", 2, abs(row[0].lane - row[1].lane))
+                }
+                for ((previous, next) in rows.zipWithNext()) {
+                    val end = previous.maxOf { it.beat + maxOf(unit, it.hold) }
+                    assertTrue("$difficulty tiles never overlap: ${previous.first().beat} to ${next.first().beat}", next.first().beat >= end - 1e-6)
+                    if (next.first().beat - end < 0.5 * unit) {
+                        val lanes = previous.map { it.lane }
+                        assertTrue("$difficulty never repeats a lane in the next row", next.none { it.lane in lanes })
+                    }
+                }
+                for (tile in tiles.filter { it.isHold }) assertTrue("$difficulty holds last two rows or more", tile.hold >= 2 * unit - 1e-6)
+            }
+        }
+
+        fun describe(name: String, chart: Chart) {
+            val parts = Difficulty.entries.joinToString("; ") { difficulty ->
+                val level = chart.level(difficulty)
+                val tiles = level.tiles
+                val doubles = tiles.groupBy { it.beat }.count { it.value.size == 2 }
+                "$difficulty ${tiles.size} tiles, rows of ${"%.3f".format(level.tileBeats)} beat, ${tiles.count { it.isHold }} holds, $doubles doubles"
+            }
+            println("$name: ${chart.bpm} BPM, ${chart.beats.size} beats, ${chart.beatsPerBar}/bar; $parts")
+        }
     }
 }

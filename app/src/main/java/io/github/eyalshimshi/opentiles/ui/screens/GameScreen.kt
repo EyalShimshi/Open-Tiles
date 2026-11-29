@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,34 +27,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUp
@@ -64,128 +57,142 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.data.AppSettings
-import io.github.eyalshimshi.opentiles.data.BoardStyle
 import io.github.eyalshimshi.opentiles.game.Failure
 import io.github.eyalshimshi.opentiles.game.Judgement
 import io.github.eyalshimshi.opentiles.game.LANES
 import io.github.eyalshimshi.opentiles.play.GameController
 import io.github.eyalshimshi.opentiles.play.GameController.Phase
 import io.github.eyalshimshi.opentiles.ui.components.AppIcons
+import io.github.eyalshimshi.opentiles.ui.components.GlowText
+import io.github.eyalshimshi.opentiles.ui.components.NeonButton
+import io.github.eyalshimshi.opentiles.ui.components.NeonIconButton
+import io.github.eyalshimshi.opentiles.ui.components.NeonPanel
+import io.github.eyalshimshi.opentiles.ui.components.NeonProgress
 import io.github.eyalshimshi.opentiles.ui.theme.BoardColors
+import io.github.eyalshimshi.opentiles.ui.theme.DisplayFont
+import io.github.eyalshimshi.opentiles.ui.theme.LocalNeon
+import io.github.eyalshimshi.opentiles.ui.theme.Neon
+import io.github.eyalshimshi.opentiles.ui.theme.artworkPalette
 import io.github.eyalshimshi.opentiles.ui.theme.boardColors
-import io.github.eyalshimshi.opentiles.ui.theme.songColorScheme
-import io.github.eyalshimshi.opentiles.ui.theme.songSeed
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.min as minOf2
+import kotlin.math.min
+import kotlin.math.sin
 
-/** Where the line is, as a share of the board's height from the top. */
-private const val HIT_LINE = 0.8f
-private const val HIT_FADE_MS = 160.0
-private const val JUDGEMENT_SHOW_MS = 600f
+private const val JUDGEMENT_SHOW_MS = 550.0
 private const val MIN_COMBO_SHOWN = 5
+/** A finger this close to the edge of its lane (share of the lane's width) may also hit the next lane's tile. */
+private const val LANE_EDGE = 0.22f
+private const val FAIL_PANEL_DELAY_MS = 1100L
 
 @Composable
-fun GameScreen(
-    controller: GameController,
-    settings: AppSettings,
-    dark: Boolean,
-    onRestart: () -> Unit,
-    onExit: () -> Unit,
-) {
+fun GameScreen(controller: GameController, settings: AppSettings, onRestart: () -> Unit, onExit: () -> Unit) {
     val phase by controller.phase.collectAsStateWithLifecycle()
     val hud by controller.hud.collectAsStateWithLifecycle()
-    val neon = settings.boardStyle == BoardStyle.NEON
+    val app = LocalNeon.current
     val song = controller.song
-    val scheme = remember(song.seedColor, song.title, dark, settings.pureBlack, neon) {
-        songColorScheme(songSeed(song.seedColor, song.title), dark || neon, settings.pureBlack && !neon)
+    val colors = remember(settings.boardStyle, app, song.seedColor) {
+        boardColors(settings.boardStyle, app, artworkPalette(song.seedColor, app))
     }
-    val colors = remember(scheme, settings.boardStyle) { boardColors(settings.boardStyle, scheme) }
-    var time by remember(controller) { mutableDoubleStateOf(-GameController.LEAD_IN_MS.toDouble()) }
+    var frameNanos by remember(controller) { mutableLongStateOf(0L) }
     LaunchedEffect(controller) {
         while (true) {
-            withFrameNanos { time = controller.onFrame(it) }
+            withFrameNanos { nanos ->
+                controller.onFrame(nanos)
+                frameNanos = nanos
+            }
+        }
+    }
+    var showFailure by remember(controller) { mutableStateOf(false) }
+    LaunchedEffect(phase) {
+        if (phase == Phase.FAILED) {
+            // First the board shows what went wrong, as in Piano Tiles.
+            delay(FAIL_PANEL_DELAY_MS)
+            showFailure = true
         }
     }
     ImmersiveWhilePlaying()
     BackHandler {
-        if (phase == Phase.PLAYING) controller.pause() else onExit()
+        if (phase == Phase.PLAYING && !controller.demo) controller.pause() else onExit()
     }
 
-    MaterialTheme(colorScheme = scheme) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.board),
-            contentAlignment = Alignment.TopCenter,
+    BoxWithConstraints(
+        contentAlignment = Alignment.TopCenter,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.board),
+    ) {
+        val boardWidth = if (maxWidth < maxHeight * 0.62f) maxWidth else maxHeight * 0.62f
+        Box(
+            Modifier
+                .width(boardWidth)
+                .fillMaxHeight(),
         ) {
-            val boardWidth = min(maxWidth, maxHeight * 0.62f)
-            Box(
-                modifier = Modifier
-                    .width(boardWidth)
-                    .fillMaxHeight(),
-            ) {
-                Board(controller, { time }, colors, Modifier.fillMaxSize())
-                JudgementText(hud, { time }, colors, settings.animations)
-                if (phase == Phase.LOADING || phase == Phase.READY) {
-                    StartTile(controller.startLane, phase == Phase.READY, colors, controller::start)
-                }
+            Board(controller, { frameNanos }, colors, settings.effects, Modifier.fillMaxSize())
+            JudgementText(hud, { controller.drawnMs }, colors, settings.effects)
+            if (!controller.demo && (phase == Phase.LOADING || phase == Phase.READY)) {
+                StartTile(controller, phase == Phase.READY, colors)
             }
-            Hud(controller, hud, { time }, colors, phase == Phase.PLAYING, controller::pause)
-            when (phase) {
-                Phase.READY -> ReadyHint(song.title, stringResource(difficultyName(controller.difficulty)), colors)
-                Phase.PAUSED -> Overlay(stringResource(R.string.game_paused), null) {
-                    Button(onClick = controller::resume, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.action_resume))
-                    }
-                    FilledTonalButton(onClick = onRestart, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.action_restart))
-                    }
-                    TextButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.action_back_to_songs))
-                    }
-                }
-                Phase.FAILED -> Overlay(
+        }
+        Hud(controller, hud, colors, phase == Phase.PLAYING && !controller.demo)
+        when (phase) {
+            Phase.LOADING, Phase.READY -> ReadyHint(song.title, stringResource(difficultyName(controller.difficulty)), controller.demo, colors)
+            Phase.PAUSED -> Overlay(stringResource(R.string.game_paused), null) {
+                NeonButton(stringResource(R.string.action_resume), controller::resume, Modifier.fillMaxWidth(), icon = AppIcons.PlayArrow)
+                NeonButton(stringResource(R.string.action_restart), onRestart, Modifier.fillMaxWidth(), icon = AppIcons.Refresh, filled = false)
+                NeonButton(stringResource(R.string.action_back_to_songs), onExit, Modifier.fillMaxWidth(), filled = false, color = Neon.TextMuted)
+            }
+            Phase.FAILED -> if (showFailure) {
+                Overlay(
                     title = stringResource(
                         if (controller.failure is Failure.WrongTap) R.string.game_failed_wrong_tile else R.string.game_failed_missed,
                     ),
                     body = stringResource(R.string.game_failed_score, hud.score),
+                    color = Neon.Danger,
                 ) {
-                    Button(onClick = onRestart, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.action_try_again))
-                    }
-                    TextButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.action_back_to_songs))
-                    }
+                    NeonButton(stringResource(R.string.action_try_again), onRestart, Modifier.fillMaxWidth(), icon = AppIcons.Refresh)
+                    NeonButton(stringResource(R.string.action_back_to_songs), onExit, Modifier.fillMaxWidth(), filled = false, color = Neon.TextMuted)
                 }
-                Phase.ERROR -> Overlay(stringResource(R.string.game_error_title), stringResource(R.string.game_error_body)) {
-                    Button(onClick = onExit, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.action_back_to_songs))
-                    }
-                }
-                else -> Unit
             }
+            Phase.ERROR -> Overlay(stringResource(R.string.game_error_title), stringResource(R.string.game_error_body), color = Neon.Danger) {
+                NeonButton(stringResource(R.string.action_back_to_songs), onExit, Modifier.fillMaxWidth())
+            }
+            else -> Unit
         }
     }
 }
 
-/** The lanes, the line and the falling tiles, redrawn every frame; touches go to the lanes. */
+/** Sizes in pixels, worked out once per density. */
+private class Ink(density: Float) {
+    val gap = 2f * density
+    val thin = 1f * density
+    val line = 2.5f * density
+    val edge = 2f * density
+    val particle = 5f * density
+    val glowWide = Stroke(12f * density)
+    val glowNarrow = Stroke(5f * density)
+    val outline = Stroke(1.5f * density)
+    val burst = Stroke(2.5f * density)
+    val holdLine = 3f * density
+}
+
+/** The lanes, the line and the tiles, redrawn every frame; touches go to the lanes. */
 @Composable
-private fun Board(controller: GameController, time: () -> Double, colors: BoardColors, modifier: Modifier) {
-    val density = LocalDensity.current
-    val inset = with(density) { 2.dp.toPx() }
-    val corner = with(density) { 10.dp.toPx() }
-    val thin = with(density) { 1.dp.toPx() }
+private fun Board(controller: GameController, frameNanos: () -> Long, colors: BoardColors, effects: Boolean, modifier: Modifier) {
+    val density = LocalDensity.current.density
+    val ink = remember(density) { Ink(density) }
     val description = stringResource(R.string.game_board_description)
     Canvas(
         modifier = modifier
@@ -196,8 +203,17 @@ private fun Board(controller: GameController, time: () -> Double, colors: BoardC
                         val event = awaitPointerEvent()
                         for (change in event.changes) {
                             if (change.changedToDown()) {
-                                val lane = (change.position.x / (size.width.toFloat() / LANES)).toInt().coerceIn(0, LANES - 1)
-                                controller.press(lane, change.id.value, change.uptimeMillis)
+                                val position = change.position.x / (size.width.toFloat() / LANES)
+                                val lane = position.toInt().coerceIn(0, LANES - 1)
+                                val within = position - lane
+                                val neighbor = when {
+                                    within < LANE_EDGE && lane > 0 -> lane - 1
+                                    within > 1 - LANE_EDGE && lane < LANES - 1 -> lane + 1
+                                    else -> -1
+                                }
+                                val pxPerBeat = size.height / controller.beatsOnBoard
+                                val touchBeat = controller.drawnBeat + (size.height * GameController.LINE_POSITION - change.position.y) / pxPerBeat
+                                controller.press(lane, neighbor, change.id.value, change.uptimeMillis, touchBeat)
                                 change.consume()
                             } else if (change.changedToUp()) {
                                 controller.release(change.id.value, change.uptimeMillis)
@@ -208,181 +224,259 @@ private fun Board(controller: GameController, time: () -> Double, colors: BoardC
                 }
             },
     ) {
-        drawBoard(controller, time(), colors, inset, corner, thin)
+        drawBoard(controller, frameNanos(), colors, effects, ink)
     }
 }
 
-private fun DrawScope.drawBoard(
-    controller: GameController,
-    now: Double,
-    colors: BoardColors,
-    inset: Float,
-    corner: Float,
-    thin: Float,
-) {
+private fun DrawScope.drawBoard(controller: GameController, frameNanos: Long, colors: BoardColors, effects: Boolean, ink: Ink) {
     val width = size.width
     val height = size.height
     val laneWidth = width / LANES
-    val lineY = height * HIT_LINE
-    val pxPerMs = lineY / controller.fallMs
-    if (colors.boardTop != colors.board) {
-        drawRect(Brush.verticalGradient(listOf(colors.boardTop, colors.board), startY = 0f, endY = height * 0.7f))
-    }
+    val lineY = height * GameController.LINE_POSITION
+    val pxPerBeat = (height / controller.beatsOnBoard).toFloat()
+    val nowBeat = controller.drawnBeat
+    val nowMs = controller.drawnMs
+    val tileBeats = controller.tileBeats
+    val beatsAbove = lineY / pxPerBeat
+    val beatsBelow = (height - lineY) / pxPerBeat
+    fun yOf(beat: Double): Float = lineY - ((beat - nowBeat) * pxPerBeat).toFloat()
+
+    if (colors.haze.alpha > 0f) drawRect(Brush.verticalGradient(listOf(colors.haze, Color.Transparent), startY = 0f, endY = lineY))
     for (lane in 0 until LANES) {
         if (controller.lanePressed[lane]) {
             drawRect(colors.pressed, topLeft = Offset(lane * laneWidth, 0f), size = Size(laneWidth, height))
         }
     }
+    // The beat grid scrolls with the tiles; bar lines are brighter.
+    var beat = ceil(nowBeat - beatsBelow).toInt()
+    while (beat <= floor(nowBeat + beatsAbove)) {
+        val y = yOf(beat.toDouble())
+        val bar = Math.floorMod(beat - controller.downbeat, controller.beatsPerBar) == 0
+        drawLine(if (bar) colors.barLine else colors.beatLine, Offset(0f, y), Offset(width, y), strokeWidth = ink.thin)
+        beat++
+    }
     for (lane in 1 until LANES) {
-        drawLine(colors.divider, Offset(lane * laneWidth, 0f), Offset(lane * laneWidth, height), strokeWidth = thin)
+        drawLine(colors.laneLine, Offset(lane * laneWidth, 0f), Offset(lane * laneWidth, height), strokeWidth = ink.thin)
     }
 
-    val notes = controller.notes
+    val failure = controller.session.failure
+    val failedMs = controller.msSinceFailure(frameNanos)
+    val blinkOn = failure == null || failedMs > FAIL_BLINK_MS || ((failedMs / BLINK_STEP_MS).toInt() % 2 == 0)
+    val tiles = controller.tiles
     val session = controller.session
-    val tileWidth = laneWidth - 2 * inset
-    var index = controller.firstVisible(now, ((height - lineY) / pxPerMs).toDouble())
-    while (index < notes.size) {
-        val note = notes[index]
-        if (note.t > now + controller.fallMs + 100) break
-        val bottom = lineY - ((note.t - now) * pxPerMs).toFloat()
-        val top = bottom - controller.lengths[index] * pxPerMs + inset
-        val left = note.lane * laneWidth + inset
-        val judgement = session.judgementOf(index)
-        when {
-            judgement == Judgement.MISS -> drawRoundRect(
-                colors.miss,
-                topLeft = Offset(left, top),
-                size = Size(tileWidth, bottom - top),
-                cornerRadius = CornerRadius(corner),
-            )
-            note.isHold -> drawHold(note.lane, left, top, bottom, tileWidth, lineY, judgement != null, session.isHolding(index), colors, corner, laneWidth)
-            judgement == null -> drawTile(left, top, tileWidth, bottom - top, colors, corner)
-            else -> {
-                val alpha = (1.0 - (now - session.judgedAt(index)) / HIT_FADE_MS).toFloat().coerceIn(0f, 1f)
-                if (alpha > 0f) {
-                    drawRoundRect(colors.tileHit, Offset(left, top), Size(tileWidth, bottom - top), CornerRadius(corner), alpha = alpha)
+    var index = controller.firstVisible(nowBeat - beatsBelow)
+    while (index < tiles.size) {
+        val tile = tiles[index]
+        if (tile.beat > nowBeat + beatsAbove + 0.01) break
+        val left = tile.lane * laneWidth + ink.gap
+        val tileWidth = laneWidth - 2 * ink.gap
+        val bottom = yOf(tile.beat) - ink.gap
+        val top = yOf(tile.beat + max(tileBeats, tile.hold)) + ink.gap
+        if (bottom > top) {
+            val judgement = session.judgementOf(index)
+            when {
+                judgement == Judgement.MISS -> {
+                    if (blinkOn) drawRect(colors.miss, Offset(left, top), Size(tileWidth, bottom - top))
                 }
+                tile.isHold -> drawHold(controller, index, left, top, bottom, tileWidth, lineY, yOf(tile.beat + tileBeats), colors, ink, nowMs)
+                judgement == null -> drawTile(left, top, tileWidth, bottom - top, colors, ink)
+                else -> drawHitTile(left, top, tileWidth, bottom - top, nowMs - session.judgedAt(index), index, colors, effects, ink)
             }
         }
         index++
     }
-    drawLine(colors.line, Offset(0f, lineY), Offset(width, lineY), strokeWidth = thin * 2)
+
+    // The line glows, and pulses on every beat (harder on the first beat of a bar).
+    val sinceBeat = nowBeat - floor(nowBeat)
+    val bar = Math.floorMod(floor(nowBeat).toInt() - controller.downbeat, controller.beatsPerBar) == 0
+    val pulse = if (effects && failure == null && nowMs > 0) (1.0 - sinceBeat / PULSE_BEATS).coerceAtLeast(0.0).toFloat() * (if (bar) 1f else 0.6f) else 0f
+    if (colors.glow.alpha > 0f) {
+        drawLine(colors.line.copy(alpha = 0.12f + 0.25f * pulse), Offset(0f, lineY), Offset(width, lineY), strokeWidth = ink.line * 6)
+        drawLine(colors.line.copy(alpha = 0.25f + 0.35f * pulse), Offset(0f, lineY), Offset(width, lineY), strokeWidth = ink.line * 2.5f)
+    }
+    drawLine(colors.line, Offset(0f, lineY), Offset(width, lineY), strokeWidth = ink.line * (1f + 0.5f * pulse))
+
+    // A tap on the empty board in Classic mode: that cell blinks red.
+    if (failure is Failure.WrongTap && blinkOn) {
+        val cellBottom = yOf(failure.beat - tileBeats / 2)
+        val cellTop = yOf(failure.beat + tileBeats / 2)
+        drawRect(colors.miss.copy(alpha = 0.85f), Offset(failure.lane * laneWidth + ink.gap, cellTop), Size(laneWidth - 2 * ink.gap, cellBottom - cellTop))
+    }
+    // Streak milestones flash the board.
+    val sinceMilestone = (nowMs - controller.hud.value.milestoneAt).toFloat()
+    if (effects && sinceMilestone in 0f..MILESTONE_FLASH_MS) {
+        drawRect(colors.flash.copy(alpha = 0.18f * (1f - sinceMilestone / MILESTONE_FLASH_MS)))
+    }
 }
 
-private fun DrawScope.drawTile(left: Float, top: Float, width: Float, height: Float, colors: BoardColors, corner: Float) {
-    if (height <= 0f) return
+/** A waiting tile: solid neon with a lighter top and a bright lower edge, glowing. */
+private fun DrawScope.drawTile(left: Float, top: Float, width: Float, height: Float, colors: BoardColors, ink: Ink) {
+    val topLeft = Offset(left, top)
+    val size = Size(width, height)
     if (colors.glow.alpha > 0f) {
-        val spread = corner * 0.4f
-        drawRoundRect(
-            colors.glow,
-            topLeft = Offset(left - spread, top - spread),
-            size = Size(width + 2 * spread, height + 2 * spread),
-            cornerRadius = CornerRadius(corner + spread),
+        drawRect(colors.glow, topLeft, size, alpha = 0.10f, style = ink.glowWide)
+        drawRect(colors.glow, topLeft, size, alpha = 0.25f, style = ink.glowNarrow)
+    }
+    drawRect(colors.tile, topLeft, size)
+    drawRect(colors.tileTop, topLeft, Size(width, height * 0.45f), alpha = 0.75f)
+    drawRect(Color.White, Offset(left, top + height - ink.edge), Size(width, ink.edge), alpha = 0.45f)
+}
+
+/**
+ * A tile that was hit: a white flash, then a faint ghost that scrolls away, with a burst of
+ * light and sparks when effects are on.
+ */
+private fun DrawScope.drawHitTile(
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    ageMs: Double,
+    index: Int,
+    colors: BoardColors,
+    effects: Boolean,
+    ink: Ink,
+) {
+    val age = ageMs.toFloat().coerceAtLeast(0f)
+    drawRect(colors.tileHit, Offset(left, top), Size(width, height))
+    if (age < FLASH_MS) drawRect(Color.White, Offset(left, top), Size(width, height), alpha = 0.85f * (1f - age / FLASH_MS))
+    if (!effects) return
+    val centerX = left + width / 2
+    val centerY = top + height / 2
+    if (age < BURST_MS) {
+        val progress = age / BURST_MS
+        val grow = 1f + 0.35f * progress
+        drawRect(
+            colors.flash,
+            topLeft = Offset(centerX - width * grow / 2, centerY - height * grow / 2),
+            size = Size(width * grow, height * grow),
+            alpha = 1f - progress,
+            style = ink.burst,
         )
     }
-    if (colors.tileTop == colors.tile) {
-        drawRoundRect(colors.tile, Offset(left, top), Size(width, height), CornerRadius(corner))
-    } else {
-        drawRoundRect(
-            Brush.verticalGradient(listOf(colors.tileTop, colors.tile), startY = top, endY = top + height),
-            Offset(left, top),
-            Size(width, height),
-            CornerRadius(corner),
-        )
+    if (age < SPARK_MS) {
+        val progress = age / SPARK_MS
+        for (spark in 0 until SPARKS) {
+            val angle = ((index * 47 + spark * (360 / SPARKS) + 11) % 360) * PI / 180.0
+            val reach = (0.35f + 0.65f * ((index * 31 + spark * 17) % 10) / 10f) * width * 0.9f * progress
+            val x = centerX + (cos(angle) * reach).toFloat()
+            val y = centerY + (sin(angle) * reach).toFloat()
+            val side = ink.particle * (1f - progress * 0.5f)
+            drawRect(if (spark % 2 == 0) colors.flash else Color.White, Offset(x - side / 2, y - side / 2), Size(side, side), alpha = 1f - progress)
+        }
     }
 }
 
 /**
- * A hold tile: a body with a stripe and a dot at its head. While held, the part that has passed
- * the line is used up and the rest lights up; once let go, what's left dims.
+ * A long tile: a translucent body with a bright center line and a solid head one row tall. While
+ * held, the part past the line is used up and the rest lights up.
  */
 private fun DrawScope.drawHold(
-    lane: Int,
+    controller: GameController,
+    index: Int,
     left: Float,
     top: Float,
     bottom: Float,
     width: Float,
     lineY: Float,
-    hit: Boolean,
-    holding: Boolean,
+    headTop: Float,
     colors: BoardColors,
-    corner: Float,
-    laneWidth: Float,
+    ink: Ink,
+    nowMs: Double,
 ) {
-    val visibleBottom = if (hit) minOf2(bottom, lineY) else bottom
+    val session = controller.session
+    val judged = session.judgementOf(index) != null
+    val holding = session.isHolding(index)
+    val visibleBottom = if (judged) min(bottom, lineY) else bottom
     if (visibleBottom - top <= 0f) return
-    val body = when {
-        holding -> colors.holdFill
-        hit -> colors.tileHit
-        else -> colors.hold
+    val body = Size(width, visibleBottom - top)
+    val bodyAlpha = when {
+        holding -> 1f
+        judged -> 0.35f
+        else -> 0.75f
     }
-    drawRoundRect(body, Offset(left, top), Size(width, visibleBottom - top), CornerRadius(corner))
-    val center = lane * laneWidth + laneWidth / 2
-    val stripe = max(2f, width * 0.06f)
-    if (visibleBottom - top > corner * 2) {
-        drawLine(colors.holdStripe, Offset(center, top + corner), Offset(center, visibleBottom - corner), strokeWidth = stripe)
+    if (colors.glow.alpha > 0f && (!judged || holding)) {
+        drawRect(colors.glow, Offset(left, top), body, alpha = 0.12f, style = ink.glowWide)
+        drawRect(colors.glow, Offset(left, top), body, alpha = if (holding) 0.45f else 0.25f, style = ink.glowNarrow)
     }
-    if (!hit) {
-        drawCircle(colors.holdStripe, radius = width * 0.14f, center = Offset(center, bottom - width * 0.3f))
+    drawRect(if (judged && !holding) colors.tileHit else colors.holdBody, Offset(left, top), body, alpha = bodyAlpha)
+    drawRect(colors.tile, Offset(left, top), body, alpha = if (holding) 0.9f else 0.6f, style = ink.outline)
+    val center = left + width / 2
+    drawLine(colors.holdLine, Offset(center, top + ink.gap * 3), Offset(center, visibleBottom - ink.gap * 3), strokeWidth = ink.holdLine, alpha = if (judged && !holding) 0.3f else 0.85f)
+    if (!judged) {
+        // The head: hit it like a tap tile, then keep the finger down.
+        drawRect(colors.tile, Offset(left, headTop), Size(width, bottom - headTop))
+        drawRect(colors.tileTop, Offset(left, headTop), Size(width, (bottom - headTop) * 0.45f), alpha = 0.75f)
+        drawRect(Color.White, Offset(left, bottom - ink.edge), Size(width, ink.edge), alpha = 0.45f)
+    } else if (holding) {
+        val shimmer = (0.6f + 0.4f * sin(nowMs / 70.0).toFloat())
+        drawRect(Color.White, Offset(left, lineY - ink.edge * 2), Size(width, ink.edge * 2), alpha = shimmer)
     }
 }
 
-/** The tile that starts the song, at the line in the first tile's lane. */
+private const val FLASH_MS = 120f
+private const val BURST_MS = 320f
+private const val SPARK_MS = 420f
+private const val SPARKS = 6
+private const val PULSE_BEATS = 0.3
+private const val FAIL_BLINK_MS = 1000.0
+private const val BLINK_STEP_MS = 125.0
+private const val MILESTONE_FLASH_MS = 450f
+
+/** The tile that starts the song, on the line in the first tile's lane. */
 @Composable
-private fun StartTile(lane: Int, ready: Boolean, colors: BoardColors, onStart: () -> Unit) {
+private fun StartTile(controller: GameController, ready: Boolean, colors: BoardColors) {
     val label = stringResource(R.string.game_start)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val laneWidth = maxWidth / LANES
-        val tileHeight = min(120.dp, maxHeight * 0.18f)
+        val tileHeight = maxHeight * (controller.tileBeats / controller.beatsOnBoard).toFloat()
+        val lineY = maxHeight * GameController.LINE_POSITION
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .offset(x = laneWidth * lane, y = maxHeight * HIT_LINE - tileHeight)
+                .offset(x = laneWidth * controller.startLane, y = lineY - tileHeight)
                 .width(laneWidth)
                 .height(tileHeight)
                 .padding(2.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.holdFill)
-                .clickable(enabled = ready, onClickLabel = label, role = Role.Button, onClick = onStart),
+                .background(colors.tile)
+                .border(2.dp, Color.White.copy(alpha = 0.6f))
+                .clickable(enabled = ready, onClickLabel = label, role = Role.Button, onClick = controller::start),
         ) {
+            val content = if (colors.board == Neon.Background) Neon.Background else Color.White
             if (ready) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(AppIcons.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
-                    Text(label, color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge)
+                    Icon(AppIcons.PlayArrow, contentDescription = null, tint = content, modifier = Modifier.size(28.dp))
+                    Text(label.uppercase(), color = content, style = MaterialTheme.typography.labelLarge)
                 }
             } else {
-                CircularProgressIndicator(
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(28.dp),
-                )
+                Text("…", color = content, style = MaterialTheme.typography.titleLarge)
             }
         }
     }
 }
 
 @Composable
-private fun ReadyHint(title: String, difficulty: String, colors: BoardColors) {
+private fun ReadyHint(title: String, difficulty: String, demo: Boolean, colors: BoardColors) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(top = 160.dp, start = 32.dp, end = 32.dp),
+            .padding(top = 150.dp, start = 32.dp, end = 32.dp),
     ) {
-        Text(
+        GlowText(
             text = title,
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
             color = colors.text,
+            glow = colors.flash,
             textAlign = TextAlign.Center,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
         )
-        Text(difficulty, style = MaterialTheme.typography.titleMedium, color = colors.textMuted)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(difficulty.uppercase(), style = MaterialTheme.typography.labelLarge, color = colors.flash)
+        Spacer(Modifier.height(14.dp))
         Text(
-            text = stringResource(R.string.game_hint),
+            text = stringResource(if (demo) R.string.game_demo_hint else R.string.game_hint),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textMuted,
             textAlign = TextAlign.Center,
@@ -392,52 +486,55 @@ private fun ReadyHint(title: String, difficulty: String, colors: BoardColors) {
 
 /** Pause button, the song's progress, the score and the combo. */
 @Composable
-private fun Hud(
-    controller: GameController,
-    hud: GameController.Hud,
-    time: () -> Double,
-    colors: BoardColors,
-    playing: Boolean,
-    onPause: () -> Unit,
-) {
+private fun Hud(controller: GameController, hud: GameController.Hud, colors: BoardColors, canPause: Boolean) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .padding(top = 6.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-            IconButton(onClick = onPause, enabled = playing) {
-                Icon(AppIcons.Pause, contentDescription = stringResource(R.string.action_pause), tint = colors.text)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
+            if (controller.demo) {
+                Text(
+                    text = stringResource(R.string.game_demo).uppercase(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.flash,
+                    modifier = Modifier
+                        .border(1.dp, colors.flash)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            } else {
+                NeonIconButton(AppIcons.Pause, stringResource(R.string.action_pause), controller::pause, color = colors.text, enabled = canPause)
             }
-            LinearProgressIndicator(
-                progress = { (time() / controller.songLengthMs).toFloat().coerceIn(0f, 1f) },
-                color = colors.score,
-                trackColor = colors.divider,
+            Spacer(Modifier.width(12.dp))
+            NeonProgress(
+                progress = { (controller.drawnMs / controller.songLengthMs).toFloat() },
+                color = colors.flash,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(end = 16.dp),
+                    .padding(end = 12.dp),
             )
         }
-        Text(
+        GlowText(
             text = hud.score.toString(),
             style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.Bold,
-            color = colors.score,
+            color = colors.text,
+            glow = colors.flash,
         )
         if (hud.combo >= MIN_COMBO_SHOWN) {
             Text(
                 text = stringResource(R.string.game_combo, hud.combo),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = DisplayFont),
                 color = colors.textMuted,
             )
         }
     }
 }
 
-/** "Perfect", "Great"… just above the line, fading out (and rising, with animations on). */
+/** "Perfect", "Great"… just above the line, popping in and fading out. */
 @Composable
-private fun JudgementText(hud: GameController.Hud, time: () -> Double, colors: BoardColors, animations: Boolean) {
+private fun JudgementText(hud: GameController.Hud, time: () -> Double, colors: BoardColors, effects: Boolean) {
     val judgement = hud.judgement ?: return
     val text = stringResource(
         when (judgement) {
@@ -446,58 +543,56 @@ private fun JudgementText(hud: GameController.Hud, time: () -> Double, colors: B
             Judgement.GOOD -> R.string.judgement_good
             Judgement.MISS -> R.string.judgement_miss
         },
-    )
+    ).uppercase()
     val color = when (judgement) {
-        Judgement.PERFECT -> colors.score
-        Judgement.GREAT -> colors.text
-        Judgement.GOOD -> colors.textMuted
+        Judgement.PERFECT -> colors.perfect
+        Judgement.GREAT -> colors.great
+        Judgement.GOOD -> colors.good
         Judgement.MISS -> colors.miss
     }
     val judgedAt = hud.judgedAt
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        Text(
+        GlowText(
             text = text,
             color = color,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .offset(y = maxHeight * HIT_LINE - 72.dp)
+                .offset(y = maxHeight * GameController.LINE_POSITION - 96.dp)
                 .graphicsLayer {
                     val age = (time() - judgedAt).toFloat()
-                    alpha = (1f - age / JUDGEMENT_SHOW_MS).coerceIn(0f, 1f)
-                    translationY = if (animations) -age.coerceIn(0f, JUDGEMENT_SHOW_MS) * 0.05f * density else 0f
+                    alpha = (1f - age / JUDGEMENT_SHOW_MS.toFloat()).coerceIn(0f, 1f)
+                    val pop = if (effects) 1.25f - 0.25f * (age / 110f).coerceIn(0f, 1f) else 1f
+                    scaleX = pop
+                    scaleY = pop
                 },
         )
     }
 }
 
 @Composable
-private fun Overlay(title: String, body: String?, actions: @Composable ColumnScope.() -> Unit) {
+private fun Overlay(title: String, body: String?, color: Color = LocalNeon.current.accent, actions: @Composable ColumnScope.() -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f)),
+            .background(Color.Black.copy(alpha = 0.6f)),
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        NeonPanel(
+            color = color,
+            glow = true,
+            padding = 24.dp,
             modifier = Modifier
-                .widthIn(max = 360.dp)
+                .widthIn(max = 380.dp)
                 .padding(24.dp),
         ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(24.dp),
-            ) {
-                Text(title, style = MaterialTheme.typography.headlineSmall)
-                if (body != null) {
-                    Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.height(8.dp))
-                actions()
+            GlowText(title.uppercase(), style = MaterialTheme.typography.headlineSmall, color = color)
+            if (body != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(body, style = MaterialTheme.typography.bodyMedium, color = Neon.TextMuted)
             }
+            Spacer(Modifier.height(20.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = actions)
         }
     }
 }
@@ -518,3 +613,4 @@ private fun ImmersiveWhilePlaying() {
         }
     }
 }
+

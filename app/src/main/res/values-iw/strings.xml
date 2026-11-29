@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="untitled_song">שיר ללא שם</string>
+    <string name="share_label">נגינה ב-Open Tiles</string>
 
     <!-- Home -->
     <string name="home_songs">שירים</string>
     <string name="action_add_song">הוספת שיר</string>
     <string name="invite_title">לנגן את המוזיקה שלכם</string>
-    <string name="invite_body">אפשר לבחור קובץ שיר בטלפון, למשל MP3, ותוך כמה שניות נוצרים ממנו אריחים לפי הקצב והמנגינה. שום דבר לא יוצא מהטלפון.</string>
+    <string name="invite_body">אפשר לבחור קובץ שיר בטלפון, למשל MP3, או לשתף שיר ל-Open Tiles מאפליקציה אחרת. Open Tiles מאזינה לשיר כולו כדי למצוא את הקצב והמנגינה, וזה לוקח עד כמה דקות. שום דבר לא יוצא מהטלפון.</string>
     <string name="song_making_tiles">מכינים אריחים… %1$d%%</string>
     <string name="song_problem_missing">הקובץ לא נמצא. ייתכן שהוא הועבר או נמחק.</string>
     <string name="song_problem_unsupported">אי אפשר לקרוא את הקובץ הזה. כדאי לנסות שיר אחר.</string>
     <string name="song_problem_too_short">קצר מדי לאריחים: צריך שיר של 10 שניות לפחות.</string>
     <string name="message_still_making">האריחים לשיר הזה עדיין בהכנה</string>
+    <string name="message_adding_shared">מוסיפים את השיר ומכינים לו אריחים</string>
     <string name="stars_description">%1$d מתוך 3 כוכבים</string>
     <string name="action_play">נגינה</string>
+    <string name="action_demo">צפייה בהדגמה</string>
     <string name="action_song_details">פרטי השיר</string>
     <string name="song_facts">\u2068%1$d BPM\u2069 · האריחים הוכנו ב-%2$s שניות</string>
     <string name="best_score">שיא: %1$d</string>
@@ -26,7 +29,9 @@
     <!-- Game -->
     <string name="game_board_description">לוח המשחק. יש להקיש על כל אריח כשהוא מגיע לקו.</string>
     <string name="game_start">התחלה</string>
-    <string name="game_hint">יש להקיש על כל אריח כשהוא מגיע לקו, בקצב של המוזיקה.</string>
+    <string name="game_hint">יש להקיש על כל אריח כשהוא מגיע לקו, בקצב של המוזיקה. לא להקיש על לוח ריק.</string>
+    <string name="game_demo">הדגמה</string>
+    <string name="game_demo_hint">המשחק משחק את עצמו, עם תקתוק על כל אריח: אם התקתוקים נופלים על הקצב, גם האריחים.</string>
     <string name="game_combo">%1$d ברצף</string>
     <string name="game_paused">מושהה</string>
     <string name="game_failed_missed">אריח אחד חמק</string>
@@ -46,49 +51,47 @@
 
     <!-- Results -->
     <string name="results_new_best">שיא חדש</string>
-    <string name="results_score">אריחים</string>
+    <string name="results_score">ניקוד</string>
     <string name="results_details">פרטים</string>
     <string name="results_accuracy">דיוק</string>
     <string name="results_missed">הוחמצו</string>
     <string name="results_best_combo">הרצף הארוך ביותר</string>
+    <string name="results_timing_late">ההקשות איחרו ב-\u2068%1$d ms\u2069 בממוצע. כיול התזמון יכול לתקן את זה.</string>
+    <string name="results_timing_early">ההקשות הקדימו ב-\u2068%1$d ms\u2069 בממוצע. כיול התזמון יכול לתקן את זה.</string>
     <string name="percent">%1$d%%</string>
     <string name="action_play_again">לשחק שוב</string>
     <string name="action_choose_song">בחירת שיר אחר</string>
+    <string name="action_calibrate">כיול התזמון</string>
 
     <!-- Settings -->
     <string name="settings_title">הגדרות</string>
     <string name="action_back">חזרה</string>
     <string name="settings_game">משחק</string>
-    <string name="board_classic">קלאסי</string>
-    <string name="board_classic_summary">אריחים כהים על לוח בהיר, בגוון של השיר.</string>
-    <string name="board_song">צבעי השיר</string>
-    <string name="board_song_summary">אריחים בצבעי העטיפה של השיר.</string>
-    <string name="board_neon">ניאון</string>
-    <string name="board_neon_summary">אריחים זוהרים על לוח כהה.</string>
+    <string name="settings_classic">מצב קלאסי</string>
+    <string name="settings_classic_summary">משחק כמו Piano Tiles: קודם האריח הנמוך ביותר; אריח שחמק, או הקשה על לוח ריק, מסיימים את המשחק.</string>
     <string name="settings_speed">מהירות האריחים</string>
+    <string name="settings_speed_summary">איטית מציגה יותר שורות בבת אחת; מהירה מגדילה ומאיצה את האריחים.</string>
     <string name="speed_slower">איטית</string>
     <string name="speed_normal">רגילה</string>
     <string name="speed_faster">מהירה</string>
-    <string name="settings_classic">מצב קלאסי</string>
-    <string name="settings_classic_summary">אריח שחמק, או הקשה במקום שאין בו אריח, מסיימים את המשחק, כמו במקור.</string>
-    <string name="settings_offset">תזמון</string>
+    <string name="settings_clicks">תקתוק אריחים</string>
+    <string name="settings_clicks_summary">תקתוק על כל אריח, משולב בשיר: אפשר לשמוע שהאריחים יושבים על הקצב.</string>
+    <string name="settings_timing">תזמון</string>
+    <string name="settings_offset">היסט תזמון</string>
     <string name="offset_value">\u2068%1$s ms\u2069</string>
-    <string name="settings_offset_summary">אם האריחים מגיעים לקו לפני שהקצב נשמע, כדאי להגדיל את הערך; אם אחרי, להקטין אותו. אוזניות בלוטות׳ צריכות לרוב ערך גבוה יותר.</string>
-    <string name="settings_colors">צבעים</string>
-    <string name="settings_theme">ערכת נושא</string>
-    <string name="theme_system">מערכת</string>
-    <string name="theme_light">בהירה</string>
-    <string name="theme_dark">כהה</string>
-    <string name="settings_dynamic_color">צבעי הטפט</string>
-    <string name="settings_dynamic_color_summary">צביעת האפליקציה לפי הטפט.</string>
-    <string name="settings_accent">צבע הדגשה</string>
-    <string name="settings_accent_summary">בחירת צבע מכבה את צבעי הטפט.</string>
-    <string name="accent_option">צבע %1$d</string>
-    <string name="settings_pure_black">שחור מלא</string>
-    <string name="settings_pure_black_summary">רקע שחור במצב כהה. חוסך סוללה במסכי OLED.</string>
-    <string name="settings_interface">ממשק</string>
-    <string name="settings_animations">אנימציות</string>
-    <string name="settings_animations_summary">מעברים, קפיצות ותוויות נעות. כשהן כבויות, הכול מתחלף מיד.</string>
+    <string name="settings_offset_summary">אם האריחים מגיעים לקו לפני שהקצב נשמע, כדאי להגדיל את הערך; אם אחרי, להקטין אותו. אוזניות בלוטות׳ צריכות לרוב ערך גבוה יותר. כיול התזמון קובע אותו אוטומטית.</string>
+    <string name="settings_look">מראה</string>
+    <string name="settings_board">לוח</string>
+    <string name="board_neon">ניאון</string>
+    <string name="board_neon_summary">אריחים זוהרים על לוח כהה.</string>
+    <string name="board_classic">קלאסי</string>
+    <string name="board_classic_summary">אריחים שחורים על לוח לבן, כמו במקור.</string>
+    <string name="board_song">שיר</string>
+    <string name="board_song_summary">ניאון בצבעי העטיפה של השיר.</string>
+    <string name="settings_neon_color">צבע הניאון</string>
+    <string name="color_option">צבע %1$d</string>
+    <string name="settings_effects">אפקטים</string>
+    <string name="settings_effects_summary">פיצוצי אור, ניצוצות, הבזקים והקו הפועם. אפשר לכבות למסך רגוע יותר.</string>
     <string name="settings_about">אודות</string>
     <string name="about_version">גרסה %1$s</string>
     <string name="about_privacy">בלי הרשאות ובלי אינטרנט: השירים לא יוצאים מהטלפון.</string>
@@ -96,7 +99,25 @@
     <string name="about_license">תוכנה חופשית ברישיון GNU GPL 3.0 ואילך</string>
     <string name="about_report">דיווח על בעיה</string>
     <string name="about_report_summary">פתיחת דיווח ממולא מראש ב-GitHub</string>
+    <string name="about_credits">נבנה בעזרת</string>
+    <string name="about_credits_summary">גלאי הקצב \u2068Beat This! (MIT)\u2069, \u2068ONNX Runtime (MIT)\u2069, הגופן \u2068Audiowide (SIL OFL)\u2069</string>
     <string name="about_disclaimer">\u200FOpen Tiles הוא פרויקט קוד פתוח עצמאי, שאינו קשור ליוצרי Piano Tiles או Magic Tiles.</string>
+
+    <!-- Calibration -->
+    <string name="calibrate_title">כיול התזמון</string>
+    <string name="calibrate_body">כדאי להשתמש באוזניות או ברמקול שמשחקים איתם. מטרונום מתנגן; יש להקיש על הריבוע בכל תקתוק, לפי הצליל. ארבעת התקתוקים הראשונים הם ספירה לפני ההתחלה.</string>
+    <string name="calibrate_tap">הקשה</string>
+    <string name="calibrate_done">מוכן</string>
+    <string name="calibrate_scale">\u2066מוקדם ← → מאוחר\u2069</string>
+    <string name="calibrate_late">ההקשות מאחרות ב-\u2068%1$d ms\u2069 בממוצע</string>
+    <string name="calibrate_early">ההקשות מקדימות ב-\u2068%1$d ms\u2069 בממוצע</string>
+    <string name="calibrate_exact">התזמון מדויק</string>
+    <string name="calibrate_use">שימוש ב-\u2068%1$s ms\u2069</string>
+    <string name="calibrate_again">שוב</string>
+    <string name="calibrate_start">התחלה</string>
+    <string name="calibrate_restart">מההתחלה</string>
+    <string name="calibrate_too_few">לא היו מספיק הקשות על התקתוקים. כדאי לנסות שוב ולהקיש על כל תקתוק.</string>
+    <string name="calibrate_current">היסט התזמון כרגע: \u2068%1$s ms\u2069</string>
 
     <!-- Crash reports -->
     <string name="crash_title">\u200FOpen Tiles נסגרה באופן לא צפוי</string>

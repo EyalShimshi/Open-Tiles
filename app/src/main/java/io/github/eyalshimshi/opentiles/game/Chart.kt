@@ -1,43 +1,100 @@
 package io.github.eyalshimshi.opentiles.game
 
 import kotlinx.serialization.Serializable
+import kotlin.math.floor
 
-/** Number of lanes on the board. */
+/** Lanes on the board. */
 const val LANES = 4
 
-/** How hard a chart is: which notes it keeps (see ChartGenerator) and how fast tiles fall. */
-enum class Difficulty(
-    /** Time a tile takes from the top of the board to the line, at normal speed. */
-    val fallMillis: Int,
-) {
-    EASY(1900),
-    NORMAL(1550),
-    HARD(1250),
+/** How hard a level is: how many of the song's notes become tiles, and how fine its rows are. */
+enum class Difficulty { EASY, NORMAL, HARD }
+
+/**
+ * One tile. [beat] is where it sits on the song's beat grid, counted from the first beat (12.5 is
+ * halfway between beats 12 and 13), so it lands on the music however the tempo moves. [hold] is
+ * how many beats a long tile lasts; 0 for a tap tile.
+ */
+@Serializable
+data class Tile(val beat: Double, val lane: Int, val hold: Double = 0.0) {
+    val isHold: Boolean get() = hold > 0.0
+    val endBeat: Double get() = beat + hold
 }
 
 /**
- * One tile: the song time (ms) when its bottom edge reaches the line, its lane (0 to 3, from the
- * low notes on the start side to the high notes on the end side), and how long it's held (0 for a tap).
+ * The tiles of one difficulty, in beat order. Every tap tile is [tileBeats] tall and no two tiles
+ * are closer than that, so they stack like the rows of a piano-tiles board.
  */
 @Serializable
-data class Note(val t: Int, val lane: Int, val d: Int = 0) {
-    val isHold: Boolean get() = d > 0
-    val end: Int get() = t + d
-}
+data class Level(val tileBeats: Double, val tiles: List<Tile>)
 
-/** The tiles made from one song. Charts are regenerated when [version] is older than the generator's. */
+/** A song's beat grid and its tiles for each difficulty. */
 @Serializable
 data class Chart(
     val version: Int,
     val durationMs: Int,
     val bpm: Double,
-    val easy: List<Note>,
-    val normal: List<Note>,
-    val hard: List<Note>,
+    /** Beat times in ms from the start of the song, increasing, covering all of it. */
+    val beats: List<Int>,
+    /** Index of a beat that starts a bar. */
+    val downbeat: Int,
+    val easy: Level,
+    val normal: Level,
+    val hard: Level,
+    val beatsPerBar: Int = 4,
 ) {
-    fun notes(difficulty: Difficulty): List<Note> = when (difficulty) {
+    fun level(difficulty: Difficulty): Level = when (difficulty) {
         Difficulty.EASY -> easy
         Difficulty.NORMAL -> normal
         Difficulty.HARD -> hard
+    }
+}
+
+/**
+ * Converts between song time (ms) and position on the beat grid. Between two beats, time and beat
+ * position move together evenly; before the first and after the last beat, the nearest beat's
+ * length continues. With fewer than two beats, it is a steady 120 BPM grid from 0.
+ */
+class BeatClock(beatsMs: List<Int>) {
+
+    private val times: DoubleArray = run {
+        val increasing = ArrayList<Double>(beatsMs.size)
+        for (beat in beatsMs) {
+            if (increasing.isEmpty() || beat > increasing.last()) increasing.add(beat.toDouble())
+        }
+        if (increasing.size >= 2) increasing.toDoubleArray() else doubleArrayOf(0.0, DEFAULT_BEAT_MS)
+    }
+
+    /** The typical beat length in ms. */
+    val medianBeatMs: Double = run {
+        val lengths = DoubleArray(times.size - 1) { times[it + 1] - times[it] }
+        lengths.sort()
+        lengths[lengths.size / 2]
+    }
+
+    /** Beat position at [timeMs]. */
+    fun beatAt(timeMs: Double): Double {
+        val last = times.size - 1
+        if (timeMs <= times[0]) return (timeMs - times[0]) / (times[1] - times[0])
+        if (timeMs >= times[last]) return last + (timeMs - times[last]) / (times[last] - times[last - 1])
+        var low = 0
+        var high = last
+        while (high - low > 1) {
+            val middle = (low + high) ushr 1
+            if (times[middle] <= timeMs) low = middle else high = middle
+        }
+        return low + (timeMs - times[low]) / (times[low + 1] - times[low])
+    }
+
+    /** Song time in ms at beat position [beat]. */
+    fun timeOf(beat: Double): Double {
+        val last = times.size - 1
+        if (beat <= 0.0) return times[0] + beat * (times[1] - times[0])
+        if (beat >= last) return times[last] + (beat - last) * (times[last] - times[last - 1])
+        val index = floor(beat).toInt()
+        return times[index] + (beat - index) * (times[index + 1] - times[index])
+    }
+
+    private companion object {
+        const val DEFAULT_BEAT_MS = 500.0
     }
 }

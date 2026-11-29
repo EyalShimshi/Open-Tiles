@@ -9,27 +9,45 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-enum class ThemeMode { SYSTEM, LIGHT, DARK }
-
 /** How the game board looks. */
-enum class BoardStyle { CLASSIC, SONG, NEON }
+enum class BoardStyle {
+    /** Glowing tiles on a dark board, in the app's neon color. */
+    NEON,
+
+    /** Black tiles on a white board, like the original piano-tiles games. */
+    CLASSIC,
+
+    /** Neon, in the color of the song's artwork. */
+    SONG,
+}
+
+/** The app's neon color, and the [partner] color it is paired with in gradients. */
+enum class NeonColor(val argb: Int, val partner: Int) {
+    CYAN(0xFF00F0FF.toInt(), 0xFFFF2BD6.toInt()),
+    MAGENTA(0xFFFF2BD6.toInt(), 0xFF00F0FF.toInt()),
+    LIME(0xFFB6FF1A.toInt(), 0xFF00C8FF.toInt()),
+    ORANGE(0xFFFF8A1F.toInt(), 0xFFFF2BD6.toInt()),
+    VIOLET(0xFFA36BFF.toInt(), 0xFF00F0FF.toInt()),
+    RED(0xFFFF2E63.toInt(), 0xFFFFE14D.toInt()),
+    YELLOW(0xFFFFE14D.toInt(), 0xFFFF2BD6.toInt()),
+    BLUE(0xFF3D8BFF.toInt(), 0xFFB6FF1A.toInt()),
+}
 
 /** How fast tiles fall: a factor on each difficulty's fall time. */
 enum class TileSpeed(val factor: Float) { SLOWER(1.25f), NORMAL(1f), FASTER(0.8f) }
 
 data class AppSettings(
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val pureBlack: Boolean = false,
-    val dynamicColor: Boolean = true,
-    /** Seed of the app's colors when [dynamicColor] is off; null is the Material baseline purple. */
-    val accentColor: Int? = null,
-    val boardStyle: BoardStyle = BoardStyle.CLASSIC,
-    /** One missed tile, or a tap where no tile is, ends the game. */
+    val neonColor: NeonColor = NeonColor.CYAN,
+    val boardStyle: BoardStyle = BoardStyle.NEON,
+    /** One missed tile, or a tap on the empty board, ends the game. */
     val classic: Boolean = false,
     val speed: TileSpeed = TileSpeed.NORMAL,
-    /** Moves tiles later (positive) or earlier, to match audio delay such as Bluetooth headphones'. */
+    /** Moves the game later (positive) or earlier, to match audio delay such as Bluetooth headphones'. */
     val offsetMs: Int = 0,
-    val animations: Boolean = true,
+    /** Flashes, bursts and pulses. */
+    val effects: Boolean = true,
+    /** A tick on every tile's beat, mixed into the song. */
+    val clicks: Boolean = false,
     val difficulty: Difficulty = Difficulty.NORMAL,
 )
 
@@ -40,47 +58,32 @@ fun Context.openTilesPreferences(): SharedPreferences =
 class SettingsRepository(private val prefs: SharedPreferences) {
 
     private object Keys {
-        const val THEME = "theme_mode"
-        const val PURE_BLACK = "pure_black"
-        const val DYNAMIC_COLOR = "dynamic_color"
-        const val ACCENT_COLOR = "accent_color"
+        const val NEON_COLOR = "neon_color"
         const val BOARD_STYLE = "board_style"
         const val CLASSIC = "classic"
         const val SPEED = "speed"
         const val OFFSET = "offset_ms"
-        const val ANIMATIONS = "animations"
+        const val EFFECTS = "animations"
+        const val CLICKS = "clicks"
         const val DIFFICULTY = "difficulty"
     }
 
     val settings: Flow<AppSettings> = prefs
         .observe { p ->
             AppSettings(
-                themeMode = p.getString(Keys.THEME, null).toEnum(ThemeMode.SYSTEM),
-                pureBlack = p.getBoolean(Keys.PURE_BLACK, false),
-                dynamicColor = p.getBoolean(Keys.DYNAMIC_COLOR, true),
-                accentColor = if (p.contains(Keys.ACCENT_COLOR)) p.getInt(Keys.ACCENT_COLOR, 0) else null,
-                boardStyle = p.getString(Keys.BOARD_STYLE, null).toEnum(BoardStyle.CLASSIC),
+                neonColor = p.getString(Keys.NEON_COLOR, null).toEnum(NeonColor.CYAN),
+                boardStyle = p.getString(Keys.BOARD_STYLE, null).toEnum(BoardStyle.NEON),
                 classic = p.getBoolean(Keys.CLASSIC, false),
                 speed = p.getString(Keys.SPEED, null).toEnum(TileSpeed.NORMAL),
                 offsetMs = p.getInt(Keys.OFFSET, 0),
-                animations = p.getBoolean(Keys.ANIMATIONS, true),
+                effects = p.getBoolean(Keys.EFFECTS, true),
+                clicks = p.getBoolean(Keys.CLICKS, false),
                 difficulty = p.getString(Keys.DIFFICULTY, null).toEnum(Difficulty.NORMAL),
             )
         }
         .distinctUntilChanged()
 
-    fun setThemeMode(value: ThemeMode) = putString(Keys.THEME, value.name)
-
-    fun setPureBlack(value: Boolean) = putBoolean(Keys.PURE_BLACK, value)
-
-    fun setDynamicColor(value: Boolean) = putBoolean(Keys.DYNAMIC_COLOR, value)
-
-    /** Picks the app's accent color (null for the default one); this turns wallpaper colors off. */
-    fun setAccentColor(value: Int?) {
-        val editor = prefs.edit()
-        if (value == null) editor.remove(Keys.ACCENT_COLOR) else editor.putInt(Keys.ACCENT_COLOR, value)
-        editor.putBoolean(Keys.DYNAMIC_COLOR, false).apply()
-    }
+    fun setNeonColor(value: NeonColor) = putString(Keys.NEON_COLOR, value.name)
 
     fun setBoardStyle(value: BoardStyle) = putString(Keys.BOARD_STYLE, value.name)
 
@@ -89,10 +92,12 @@ class SettingsRepository(private val prefs: SharedPreferences) {
     fun setSpeed(value: TileSpeed) = putString(Keys.SPEED, value.name)
 
     fun setOffset(value: Int) {
-        prefs.edit().putInt(Keys.OFFSET, value).apply()
+        prefs.edit().putInt(Keys.OFFSET, value.coerceIn(MIN_OFFSET_MS, MAX_OFFSET_MS)).apply()
     }
 
-    fun setAnimations(value: Boolean) = putBoolean(Keys.ANIMATIONS, value)
+    fun setEffects(value: Boolean) = putBoolean(Keys.EFFECTS, value)
+
+    fun setClicks(value: Boolean) = putBoolean(Keys.CLICKS, value)
 
     fun setDifficulty(value: Difficulty) = putString(Keys.DIFFICULTY, value.name)
 
@@ -102,6 +107,11 @@ class SettingsRepository(private val prefs: SharedPreferences) {
 
     private fun putBoolean(key: String, value: Boolean) {
         prefs.edit().putBoolean(key, value).apply()
+    }
+
+    companion object {
+        const val MIN_OFFSET_MS = -300
+        const val MAX_OFFSET_MS = 300
     }
 }
 

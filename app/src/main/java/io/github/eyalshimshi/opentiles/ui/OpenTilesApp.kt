@@ -8,11 +8,11 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.ui.components.CrashDialog
+import io.github.eyalshimshi.opentiles.ui.screens.CalibrationScreen
 import io.github.eyalshimshi.opentiles.ui.screens.GameScreen
 import io.github.eyalshimshi.opentiles.ui.screens.HomeScreen
 import io.github.eyalshimshi.opentiles.ui.screens.ResultsScreen
 import io.github.eyalshimshi.opentiles.ui.screens.SettingsScreen
-import io.github.eyalshimshi.opentiles.ui.theme.isDarkTheme
 
 /** File types offered in the system file picker: any audio, and Ogg files some phones label differently. */
 private val AUDIO_TYPES = arrayOf("audio/*", "application/ogg")
@@ -26,7 +26,7 @@ fun OpenTilesApp(viewModel: MainViewModel, settings: AppSettings) {
         if (uri != null) viewModel.addSong(uri)
     }
     val pick = { picker.launch(AUDIO_TYPES) }
-    if (settings.animations) {
+    if (settings.effects) {
         Crossfade(targetState = screen, label = "screen") { current ->
             ScreenContent(current, viewModel, settings, pick)
         }
@@ -38,7 +38,6 @@ fun OpenTilesApp(viewModel: MainViewModel, settings: AppSettings) {
 
 @Composable
 private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: AppSettings, pick: () -> Unit) {
-    val dark = isDarkTheme(settings)
     when (screen) {
         Screen.Home -> {
             val songs by viewModel.songs.collectAsStateWithLifecycle()
@@ -52,28 +51,32 @@ private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: Ap
                 onMessageShown = viewModel::messageShown,
                 artworkOf = viewModel::artworkFile,
                 onPick = pick,
-                onPlay = viewModel::play,
+                onPlay = { viewModel.play(it) },
+                onDemo = { viewModel.play(it, demo = true) },
                 onRemake = viewModel::remakeTiles,
                 onRemove = viewModel::removeSong,
                 onDifficulty = viewModel::setDifficulty,
                 onSettings = viewModel::openSettings,
             )
         }
-        Screen.Settings -> SettingsScreen(settings, viewModel, onBack = viewModel::goHome)
+        Screen.Settings -> SettingsScreen(settings, viewModel, onBack = viewModel::goHome, onCalibrate = viewModel::openCalibration)
+        is Screen.Calibration -> CalibrationScreen(
+            currentOffset = settings.offsetMs,
+            onUse = viewModel::setOffset,
+            onBack = viewModel::closeCalibration,
+        )
         is Screen.Game -> GameScreen(
             controller = screen.controller,
             settings = settings,
-            dark = dark,
             onRestart = viewModel::playAgain,
             onExit = viewModel::goHome,
         )
         is Screen.Results -> ResultsScreen(
             results = screen,
             artwork = viewModel.artworkFile(screen.song),
-            settings = settings,
-            dark = dark,
             onPlayAgain = viewModel::playAgain,
             onHome = viewModel::goHome,
+            onCalibrate = viewModel::openCalibration,
         )
     }
 }

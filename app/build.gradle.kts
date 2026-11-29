@@ -7,7 +7,7 @@ plugins {
 }
 
 /** Raised every round (BUILD-PLAYBOOK.md §3): development builds are 0.<minor>.<CI run number>. */
-val minorVersion = 1
+val minorVersion = 2
 
 android {
     namespace = "io.github.eyalshimshi.opentiles"
@@ -23,6 +23,11 @@ android {
         // Release tags (v1.0.0) name the version; other builds are development builds.
         versionName = System.getenv("APP_VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() }
             ?: "0.$minorVersion.$buildNumber"
+        ndk {
+            // ONNX Runtime's native code: 64- and 32-bit ARM phones, and x86-64 for the CI emulator
+            // and Chromebooks.
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
 
     signingConfigs {
@@ -77,6 +82,20 @@ android {
         excludes += "/META-INF/AL2.0"
         excludes += "/META-INF/LGPL2.1"
     }
+
+    // ONNX Runtime's libraries compressed in the APK (about 50 MB smaller); Android unpacks them on install.
+    packaging.jniLibs {
+        useLegacyPackaging = true
+    }
+}
+
+tasks.withType<Test>().configureEach {
+    // The analysis tests print what they measured (tempo, beat errors, timings) into the CI log.
+    testLogging {
+        showStandardStreams = true
+        events("passed", "skipped", "failed")
+    }
+    maxHeapSize = "2g"
 }
 
 dependencies {
@@ -95,6 +114,9 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    // Runs the Beat This! beat model (tools/beat_model) on the phone; the JVM build runs it in tests.
+    implementation(libs.onnxruntime.android)
 
     testImplementation(libs.junit)
+    testImplementation(libs.onnxruntime.jvm)
 }

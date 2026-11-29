@@ -1,8 +1,11 @@
 package io.github.eyalshimshi.opentiles.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,33 +15,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,7 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,12 +38,23 @@ import io.github.eyalshimshi.opentiles.data.Song
 import io.github.eyalshimshi.opentiles.data.SongProblem
 import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.ui.components.AppIcons
+import io.github.eyalshimshi.opentiles.ui.components.GlowText
+import io.github.eyalshimshi.opentiles.ui.components.NeonButton
+import io.github.eyalshimshi.opentiles.ui.components.NeonChoice
+import io.github.eyalshimshi.opentiles.ui.components.NeonDialog
+import io.github.eyalshimshi.opentiles.ui.components.NeonIconButton
+import io.github.eyalshimshi.opentiles.ui.components.NeonPanel
+import io.github.eyalshimshi.opentiles.ui.components.NeonProgress
+import io.github.eyalshimshi.opentiles.ui.components.SectionTitle
 import io.github.eyalshimshi.opentiles.ui.components.SongArtwork
 import io.github.eyalshimshi.opentiles.ui.components.Stars
+import io.github.eyalshimshi.opentiles.ui.theme.LocalNeon
+import io.github.eyalshimshi.opentiles.ui.theme.Neon
+import io.github.eyalshimshi.opentiles.ui.theme.NeonShapes
+import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     songs: List<Song>?,
@@ -72,57 +65,44 @@ fun HomeScreen(
     artworkOf: (Song) -> File?,
     onPick: () -> Unit,
     onPlay: (Song) -> Unit,
+    onDemo: (Song) -> Unit,
     onRemake: (Song) -> Unit,
     onRemove: (Song) -> Unit,
     onDifficulty: (Difficulty) -> Unit,
     onSettings: () -> Unit,
 ) {
-    val snackbar = remember { SnackbarHostState() }
-    val messageText = if (message != null) stringResource(message) else null
-    LaunchedEffect(messageText) {
-        if (messageText != null) {
-            snackbar.showSnackbar(messageText)
-            onMessageShown()
-        }
-    }
     var details by remember { mutableStateOf<Song?>(null) }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
-                actions = {
-                    IconButton(onClick = onSettings) {
-                        Icon(AppIcons.Settings, contentDescription = stringResource(R.string.settings_title))
-                    }
-                },
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onPick,
-                icon = { Icon(AppIcons.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.action_add_song)) },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        val list = songs.orEmpty()
+    val list = songs.orEmpty()
+    Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 96.dp),
-            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
         ) {
-            item(key = "difficulty") { DifficultyPicker(difficulty, onDifficulty) }
-            if (songs != null && list.none { !it.builtIn }) {
-                item(key = "invite") { InviteCard(onPick) }
-            }
-            item(key = "title") {
-                Text(
-                    text = stringResource(R.string.home_songs),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+            item(key = "logo") { Logo(onSettings) }
+            item(key = "difficulty") {
+                NeonChoice(
+                    options = Difficulty.entries.map { stringResource(difficultyName(it)) },
+                    selected = difficulty.ordinal,
+                    onSelect = { onDifficulty(Difficulty.entries[it]) },
                 )
             }
+            item(key = "add") {
+                NeonButton(
+                    text = stringResource(R.string.action_add_song),
+                    onClick = onPick,
+                    icon = AppIcons.Add,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                )
+            }
+            if (songs != null && list.none { !it.builtIn }) {
+                item(key = "invite") { InviteCard() }
+            }
+            item(key = "title") { SectionTitle(stringResource(R.string.home_songs)) }
             items(list, key = { it.id }) { song ->
                 SongRow(
                     song = song,
@@ -134,18 +114,25 @@ fun HomeScreen(
                 )
             }
         }
+        if (message != null) {
+            Toast(stringResource(message), onMessageShown, Modifier.align(Alignment.BottomCenter))
+        }
     }
 
     details?.let { song ->
-        // Show the library's latest copy (progress and best scores change while the sheet is open).
+        // Show the library's latest copy (progress and best scores change while the dialog is open).
         val current = songs?.firstOrNull { it.id == song.id } ?: song
-        SongSheet(
+        SongDialog(
             song = current,
             artwork = artworkOf(current),
             busy = progress.containsKey(current.id),
             onPlay = {
                 details = null
                 onPlay(current)
+            },
+            onDemo = {
+                details = null
+                onDemo(current)
             },
             onRemake = {
                 details = null
@@ -160,46 +147,40 @@ fun HomeScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** "OPEN TILES" in two neon colors, with the settings button. */
 @Composable
-private fun DifficultyPicker(selected: Difficulty, onSelect: (Difficulty) -> Unit) {
-    SingleChoiceSegmentedButtonRow(
+private fun Logo(onSettings: () -> Unit) {
+    val neon = LocalNeon.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .statusBarsPadding()
+            .padding(top = 18.dp, bottom = 8.dp),
     ) {
-        Difficulty.entries.forEachIndexed { index, difficulty ->
-            SegmentedButton(
-                selected = selected == difficulty,
-                onClick = { onSelect(difficulty) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = Difficulty.entries.size),
-            ) {
-                Text(stringResource(difficultyName(difficulty)))
+        Column(Modifier.weight(1f)) {
+            Row {
+                GlowText("OPEN ", style = MaterialTheme.typography.headlineLarge, color = neon.accent, maxLines = 1)
+                GlowText("TILES", style = MaterialTheme.typography.headlineLarge, color = neon.partner, maxLines = 1)
             }
+            Box(
+                Modifier
+                    .padding(top = 6.dp)
+                    .width(120.dp)
+                    .height(3.dp)
+                    .background(Brush.horizontalGradient(listOf(neon.accent, neon.partner))),
+            )
         }
+        NeonIconButton(AppIcons.Settings, stringResource(R.string.settings_title), onSettings)
     }
 }
 
 @Composable
-private fun InviteCard(onPick: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        Column(Modifier.padding(20.dp)) {
-            Text(stringResource(R.string.invite_title), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.invite_body), style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = onPick) {
-                Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.action_add_song))
-            }
-        }
+private fun InviteCard() {
+    NeonPanel(Modifier.fillMaxWidth(), color = LocalNeon.current.partner) {
+        Text(stringResource(R.string.invite_title).uppercase(), style = MaterialTheme.typography.labelLarge, color = LocalNeon.current.partner)
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.invite_body), style = MaterialTheme.typography.bodyMedium, color = Neon.Text)
     }
 }
 
@@ -218,108 +199,114 @@ private fun SongRow(
     val status = when {
         progress != null -> stringResource(R.string.song_making_tiles, progress)
         problem != null -> stringResource(problemText(problem))
-        else -> listOfNotNull(song.artist, formatDuration(song.durationMs)).joinToString(" · ")
+        else -> listOfNotNull(song.artist, formatDuration(song.durationMs), bpmText(song)).joinToString(" · ")
     }
-    ListItem(
-        headlineContent = { Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-            Column {
-                Text(
-                    text = status,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = if (progress == null && problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (progress != null) {
-                    LinearProgressIndicator(
-                        progress = { progress / 100f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                    )
-                }
+    val accent = LocalNeon.current.accent
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Neon.Surface, NeonShapes.Panel)
+            .border(1.dp, accent.copy(alpha = if (progress != null) 0.7f else 0.25f), NeonShapes.Panel)
+            .combinedClickable(
+                onClickLabel = stringResource(R.string.action_play),
+                onLongClickLabel = stringResource(R.string.action_song_details),
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
+            .padding(12.dp),
+    ) {
+        SongArtwork(song, artwork, 56.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(song.title, style = MaterialTheme.typography.titleMedium, color = Neon.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (progress == null && problem != null) Neon.Danger else Neon.TextMuted,
+            )
+            if (progress != null) {
+                Spacer(Modifier.height(8.dp))
+                NeonProgress({ progress / 100f })
             }
-        },
-        leadingContent = { SongArtwork(song, artwork, 48.dp) },
-        trailingContent = if (best != null) {
-            { Stars(best.stars, 16.dp, stringResource(R.string.stars_description, best.stars)) }
-        } else {
-            null
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.combinedClickable(
-            onClickLabel = stringResource(R.string.action_play),
-            onLongClickLabel = stringResource(R.string.action_song_details),
-            onLongClick = onLongClick,
-            onClick = onClick,
-        ),
-    )
+        }
+        if (best != null) {
+            Spacer(Modifier.width(8.dp))
+            Stars(best.stars, 16.dp, stringResource(R.string.stars_description, best.stars))
+        }
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SongSheet(
+private fun SongDialog(
     song: Song,
     artwork: File?,
     busy: Boolean,
     onPlay: () -> Unit,
+    onDemo: () -> Unit,
     onRemake: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SongArtwork(song, artwork, 56.dp)
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(song.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    song.artist?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    }
+    NeonDialog(song.title, onDismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SongArtwork(song, artwork, 72.dp)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                song.artist?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = Neon.Text, maxLines = 2) }
+                if (song.chartVersion > 0) {
+                    Text(
+                        text = stringResource(R.string.song_facts, Math.round(song.bpm).toInt(), formatSeconds(song.analysisMs)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Neon.TextMuted,
+                    )
                 }
             }
-            if (song.chartVersion > 0) {
-                Text(
-                    text = stringResource(R.string.song_facts, song.bpm.toInt(), formatSeconds(song.analysisMs)),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        }
+        for (difficulty in Difficulty.entries) {
+            val best = song.best[difficulty.name] ?: continue
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+                Text(stringResource(difficultyName(difficulty)).uppercase(), style = MaterialTheme.typography.labelLarge, color = Neon.Text, modifier = Modifier.weight(1f))
+                Stars(best.stars, 16.dp, stringResource(R.string.stars_description, best.stars))
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.best_score, best.score), style = MaterialTheme.typography.labelLarge, color = LocalNeon.current.accent)
             }
-            for (difficulty in Difficulty.entries) {
-                val best = song.best[difficulty.name] ?: continue
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(difficultyName(difficulty)), modifier = Modifier.weight(1f))
-                    Stars(best.stars, 18.dp, stringResource(R.string.stars_description, best.stars))
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.best_score, best.score), style = MaterialTheme.typography.labelLarge)
-                }
-            }
-            Button(onClick = onPlay, enabled = !busy && song.problem == null, modifier = Modifier.fillMaxWidth()) {
-                Icon(AppIcons.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.action_play))
-            }
-            FilledTonalButton(onClick = onRemake, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Icon(AppIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.action_remake_tiles))
-            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val ready = !busy && song.problem == null && song.chartVersion > 0
+            NeonButton(stringResource(R.string.action_play), onPlay, Modifier.fillMaxWidth(), icon = AppIcons.PlayArrow, enabled = ready)
+            NeonButton(stringResource(R.string.action_demo), onDemo, Modifier.fillMaxWidth(), icon = AppIcons.Watch, filled = false, enabled = ready)
+            NeonButton(stringResource(R.string.action_remake_tiles), onRemake, Modifier.fillMaxWidth(), icon = AppIcons.Refresh, filled = false, enabled = !busy)
             if (!song.builtIn) {
-                TextButton(onClick = onRemove, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.action_remove_song), color = MaterialTheme.colorScheme.error)
-                }
+                NeonButton(stringResource(R.string.action_remove_song), onRemove, Modifier.fillMaxWidth(), icon = AppIcons.Close, filled = false, color = Neon.Danger)
             }
         }
     }
 }
+
+/** A short message at the bottom of the screen that goes away by itself. */
+@Composable
+private fun Toast(text: String, onGone: () -> Unit, modifier: Modifier) {
+    LaunchedEffect(text) {
+        delay(TOAST_MS)
+        onGone()
+    }
+    NeonPanel(
+        glow = true,
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(16.dp)
+            .fillMaxWidth(),
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Neon.Text)
+    }
+}
+
+private const val TOAST_MS = 2800L
 
 fun difficultyName(difficulty: Difficulty): Int = when (difficulty) {
     Difficulty.EASY -> R.string.difficulty_easy
@@ -339,5 +326,7 @@ fun formatDuration(ms: Long): String? {
     val seconds = ms / 1000
     return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
 }
+
+private fun bpmText(song: Song): String? = if (song.chartVersion > 0 && song.bpm > 0) "${Math.round(song.bpm)} BPM" else null
 
 private fun formatSeconds(ms: Long): String = String.format(Locale.ROOT, "%.1f", ms / 1000.0)

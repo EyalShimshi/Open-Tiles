@@ -1,22 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Four tiles rising from left to right above the line, like a melody going up. Content stays
-     inside the 66dp adaptive-icon safe zone. -->
+<!-- Neon tiles stepping up from left to right above a glowing line, all sharp corners. Content
+     stays inside the 66dp adaptive-icon safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
-    android:viewportHeight="108">    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M30,54 H36 A2.5,2.5 0 0 1 38.5,56.5 V71.5 A2.5,2.5 0 0 1 36,74 H30 A2.5,2.5 0 0 1 27.5,71.5 V56.5 A2.5,2.5 0 0 1 30,54 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M44,46 H50 A2.5,2.5 0 0 1 52.5,48.5 V63.5 A2.5,2.5 0 0 1 50,66 H44 A2.5,2.5 0 0 1 41.5,63.5 V48.5 A2.5,2.5 0 0 1 44,46 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M58,38 H64 A2.5,2.5 0 0 1 66.5,40.5 V55.5 A2.5,2.5 0 0 1 64,58 H58 A2.5,2.5 0 0 1 55.5,55.5 V40.5 A2.5,2.5 0 0 1 58,38 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M72,30 H78 A2.5,2.5 0 0 1 80.5,32.5 V47.5 A2.5,2.5 0 0 1 78,50 H72 A2.5,2.5 0 0 1 69.5,47.5 V32.5 A2.5,2.5 0 0 1 72,30 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M29,78 H79 A1.5,1.5 0 0 1 80.5,79.5 A1.5,1.5 0 0 1 79,81 H29 A1.5,1.5 0 0 1 27.5,79.5 A1.5,1.5 0 0 1 29,78 Z" /></vector>
+    android:viewportHeight="108">
+    <path android:fillColor="#3300F0FF" android:pathData="M24,49 H42 V75 H24 Z" />
+    <path android:fillColor="#3300F0FF" android:pathData="M25.5,50.5 H40.5 V73.5 H25.5 Z" />
+    <path android:fillColor="#00F0FF" android:pathData="M27,52 H39 V72 H27 Z" />
+    <path android:fillColor="#B3FFFFFF" android:pathData="M27,70.8 H39 V72 H27 Z" />
+    <path android:fillColor="#33FF2BD6" android:pathData="M39,37 H57 V63 H39 Z" />
+    <path android:fillColor="#33FF2BD6" android:pathData="M40.5,38.5 H55.5 V61.5 H40.5 Z" />
+    <path android:fillColor="#FF2BD6" android:pathData="M42,40 H54 V60 H42 Z" />
+    <path android:fillColor="#B3FFFFFF" android:pathData="M42,58.8 H54 V60 H42 Z" />
+    <path android:fillColor="#3300F0FF" android:pathData="M54,25 H72 V51 H54 Z" />
+    <path android:fillColor="#3300F0FF" android:pathData="M55.5,26.5 H70.5 V49.5 H55.5 Z" />
+    <path android:fillColor="#00F0FF" android:pathData="M57,28 H69 V48 H57 Z" />
+    <path android:fillColor="#B3FFFFFF" android:pathData="M57,46.8 H69 V48 H57 Z" />
+    <path android:fillColor="#33FF2BD6" android:pathData="M69,37 H84 V63 H69 Z" />
+    <path android:fillColor="#33FF2BD6" android:pathData="M70.5,38.5 H82.5 V61.5 H70.5 Z" />
+    <path android:fillColor="#FF2BD6" android:pathData="M72,40 H81 V60 H72 Z" />
+    <path android:fillColor="#B3FFFFFF" android:pathData="M72,58.8 H81 V60 H72 Z" />
+    <path android:fillColor="#4000F0FF" android:pathData="M24,75 H84 V80 H24 Z" />
+    <path android:fillColor="#00F0FF" android:pathData="M24,76.5 H84 V78.5 H24 Z" />
+</vector>
