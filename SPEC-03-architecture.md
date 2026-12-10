@@ -114,7 +114,8 @@ Picked song files are never copied: the library keeps their content URI with a p
 
 ## 8. Permissions and security
 
-- **No permissions** in the manifest, no `INTERNET`. Crash reports and the source link open in the browser through intents.
+- **One permission**, no `INTERNET`: `READ_MEDIA_AUDIO` (Android 13+) or `READ_EXTERNAL_STORAGE` (`maxSdkVersion` 32), requested at run time only when the music scanner opens (D-43). `MusicScanner` queries `MediaStore.Audio` (music, 10 s or more) and adds the content URIs it returns; those can't take a persistable grant, so they stay readable through the permission. Crash reports and the source link open in the browser through intents.
+- **Deleted songs:** `SongLibrary.removeDeleted` (on start and on resume, at most every 30 s) opens each picked song's file; `FileNotFoundException` means gone unless the URI's volume (an external-storage document's or a media-store volume) isn't mounted; `SecurityException` doesn't count (D-44).
 - **Sharing taps:** an unexported `FileProvider` (`<package>.files`) serves only `cache/exports/`; the share intent grants read access to that one file, to the app the player picks. Tile Lab's settings file goes the same way.
 - The signing key is only in encrypted repository secrets ([SPEC-05 §4](SPEC-05-quality-release.md#4-signing)).
 - R8 shrinks and obfuscates release builds; serializers are called directly. One keep rule: `ai.onnxruntime.**` (its native code looks up Java names).

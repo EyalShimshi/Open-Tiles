@@ -57,7 +57,7 @@ Priorities: **P0** must be in v0.1, **P1** next rounds, **P2** later.
 
 ### F-01 Add a song (P0)
 Pick one or more audio files with the system file picker (or share one to the app, F-16); the songs appear at once and their tiles are made in the background, one song at a time.
-- No permission prompt; MP3, M4A/AAC, Ogg, Opus, FLAC and WAV work.
+- No permission prompt (the music scanner, F-29, is the only feature that asks); MP3, M4A/AAC, Ogg, Opus, FLAC and WAV work.
 - Title, artist and artwork come from the file's tags; without a title, the file name.
 - Adding the same file again doesn't duplicate it.
 
@@ -157,6 +157,12 @@ A fourth level: rows aimed at 165 ms (16th notes up to about 110 BPM), almost ev
 
 ### F-27 Even volume (P1, done in v0.3, #5)
 Songs play at about the same loudness (D-40); a game volume slider (0–100%). Settings → Sound.
+
+### F-29 Find songs on this phone (P1, done in v0.3)
+A button under Add a song opens the music scanner: every music file of 10 s or more that Android's media store knows, by title, with search, select all, and the songs already in the list dimmed ("In your songs": the same file, or the same title and length). **Add selected (n)** adds the ticked songs, analyzed one after another. The read-audio permission is asked the first time; without it, the scanner explains and offers to ask again (D-43).
+
+### F-30 Deleted songs leave the list (P1, done in v0.3, #6)
+Songs whose file was deleted from the phone are removed on the next start or return to the app; songs recorded in Tap Studio stay, marked missing (D-44).
 
 ### F-28 Lives (P1, done in v0.3, #2)
 Classic mode: 1 to 9 lives (default 1, Piano Tiles' rule); a mistake takes one and the song plays on; hearts show what's left (D-41).

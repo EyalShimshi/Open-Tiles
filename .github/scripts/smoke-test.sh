@@ -3,9 +3,10 @@
 # and code reached only by reflection breaks only when the app runs. Opens Open Tiles, waits for the
 # built-in demo song's tiles, watches its demo, starts it, lets it play, goes to the home screen
 # (which pauses the game), comes back, plays on to the results, opens the settings and the
-# calibration, records a sheet in Tap Studio, shares it and plays it, then opens Tile Lab, watches
-# its song with X-ray and remakes every song's tiles. Fails if the app crashes or a screen doesn't
-# appear; crashes are shown with the original names,
+# calibration, records a sheet in Tap Studio, shares it and plays it, opens Tile Lab, watches its
+# song with X-ray and remakes every song's tiles, then opens the music scanner (allowing its
+# permission). Fails if the app crashes or a screen doesn't appear; crashes are shown with the
+# original names,
 # decoded with the build's mapping file. Taps elements by their English labels (the Start tile's is
 # shown in capitals).
 # Usage: smoke-test.sh <apk> <mapping.txt>
@@ -304,5 +305,17 @@ adb shell input keyevent KEYCODE_BACK
 sleep 2
 check_no_crash "after Tile Lab"
 
-echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, and tried Tile Lab with X-ray."
-echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, and tried Tile Lab with X-ray." >> "$summary"
+echo "Opening the music scanner"
+tap_scrolling_to "FIND SONGS ON THIS PHONE" "The home screen showed no Find songs button"
+# Android asks for the permission to read music files.
+tap_when_shown "Allow" 15 "Android didn't ask for the music permission"
+wait_for_text "SONGS ON THIS PHONE" 15 "The music scanner didn't open"
+sleep 2
+check_no_crash "in the music scanner"
+screenshot scanner
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+check_no_crash "after the music scanner"
+
+echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, and opened the music scanner."
+echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, and opened the music scanner." >> "$summary"

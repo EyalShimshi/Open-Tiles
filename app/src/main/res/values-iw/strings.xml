@@ -6,6 +6,16 @@
     <!-- Home -->
     <string name="home_songs">שירים</string>
     <string name="action_add_song">הוספת שיר</string>
+    <string name="action_find_songs">חיפוש שירים בטלפון</string>
+    <string name="scan_title">שירים בטלפון</string>
+    <string name="scan_looking">מחפשים שירים…</string>
+    <string name="scan_none">לא נמצאו שירים. קובצי מוזיקה שנמצאים בטלפון מופיעים כאן; שירים ממקומות אחרים אפשר להוסיף דרך הוספת שיר.</string>
+    <string name="scan_denied">כדי להציג את השירים בטלפון, Open Tiles צריכה הרשאה לקרוא את המוזיקה שבו. היא קוראת רק שירים שמוסיפים, ושום דבר לא יוצא מהטלפון.</string>
+    <string name="action_allow">מתן גישה</string>
+    <string name="scan_search">חיפוש</string>
+    <string name="scan_select_all">בחירת הכול</string>
+    <string name="scan_added">כבר ברשימה</string>
+    <string name="action_add_selected">הוספת הנבחרים (%1$d)</string>
     <string name="invite_title">לנגן את המוזיקה שלכם</string>
     <string name="invite_body">אפשר לבחור קובץ שיר בטלפון, למשל MP3, או לשתף שיר ל-Open Tiles מאפליקציה אחרת. Open Tiles מאזינה לשיר כולו כדי למצוא את הקצב והמנגינה, וזה לוקח עד כמה דקות. שום דבר לא יוצא מהטלפון.</string>
     <string name="song_making_tiles">מכינים אריחים… %1$d%%</string>
@@ -189,7 +199,7 @@
     <string name="settings_share_sheets_summary">שירים שהוקלטו: %1$d. קובץ אחד עם ההקשות שלך ועם מה ש-Open Tiles יצרה מכל שיר, כדי לעזור לכוונן את יוצר האריחים. הבחירה לאן הוא נשלח בידיים שלך.</string>
     <string name="settings_share_sheets_none">קודם צריך להקליט שיר בסטודיו ההקשות: לחיצה ארוכה על שיר.</string>    <string name="settings_about">אודות</string>
     <string name="about_version">גרסה %1$s</string>
-    <string name="about_privacy">בלי הרשאות ובלי אינטרנט: השירים לא יוצאים מהטלפון.</string>
+    <string name="about_privacy">בלי אינטרנט, ובלי הרשאות אלא אם משתמשים בחיפוש שירים: השירים לא יוצאים מהטלפון.</string>
     <string name="about_source">קוד המקור</string>
     <string name="about_license">תוכנה חופשית ברישיון GNU GPL 3.0 ואילך</string>
     <string name="about_report">דיווח על בעיה</string>

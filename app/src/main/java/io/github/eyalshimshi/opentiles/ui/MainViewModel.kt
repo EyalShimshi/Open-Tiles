@@ -12,6 +12,8 @@ import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.analysis.ChartTuning
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.data.BoardStyle
+import io.github.eyalshimshi.opentiles.data.FoundSong
+import io.github.eyalshimshi.opentiles.data.MusicScanner
 import io.github.eyalshimshi.opentiles.data.NeonColor
 import io.github.eyalshimshi.opentiles.data.Song
 import io.github.eyalshimshi.opentiles.data.TileSpeed
@@ -50,6 +52,16 @@ sealed interface Screen {
     class Results(val song: Song, val sheet: Sheet, val result: GameResult, val newBest: Boolean) : Screen
     /** Tile Lab: the tile maker's tuning, tried out on one song. */
     data object Lab : Screen
+    /** The music scanner: songs on the phone, to add several at once. */
+    data object Scan : Screen
+}
+
+/** What the music scanner found. */
+sealed interface ScanState {
+    data object Looking : ScanState
+    /** Without the read-audio permission. */
+    data object Denied : ScanState
+    data class Found(val songs: List<FoundSong>) : ScanState
 }
 
 /** One level of Tile Lab's song: how busy it came out. */
@@ -90,6 +102,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** A file of Tap Studio recordings, ready to share. */
     val shareFile: StateFlow<File?> = shareState.asStateFlow()
 
+    private val scanState = MutableStateFlow<ScanState>(ScanState.Looking)
+    val scan: StateFlow<ScanState> = scanState.asStateFlow()
+
     private val labState = MutableStateFlow(LabState())
     val lab: StateFlow<LabState> = labState.asStateFlow()
     private var labJob: Job? = null
@@ -101,6 +116,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun addSongs(uris: List<Uri>) {
         uris.forEach(library::add)
         if (uris.size > 1) show(R.string.message_adding_songs)
+    }
+
+    /** Opens the music scanner (the read-audio permission was just granted, or was already). */
+    fun openScan() {
+        screenState.value = Screen.Scan
+        scanState.value = ScanState.Looking
+        viewModelScope.launch {
+            scanState.value = try {
+                ScanState.Found(MusicScanner.find(getApplication<Application>()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                ScanState.Denied
+            } catch (e: Exception) {
+                Log.w(TAG, "Can't list the music on this phone", e)
+                ScanState.Found(emptyList())
+            }
+        }
+    }
+
+    /** The player didn't allow reading the phone's music. */
+    fun scanDenied() {
+        screenState.value = Screen.Scan
+        scanState.value = ScanState.Denied
+    }
+
+    /** Adds the songs picked in the music scanner and goes back to the list. */
+    fun addFound(songs: List<FoundSong>) {
+        goHome()
+        addSongs(songs.map { Uri.parse(it.uri) })
     }
 
     /** A song file shared or opened from another app: kept as a private copy, as access to it is temporary. */
@@ -286,6 +331,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             tileBeats = level.tileBeats,
         )
     }
+
+    /** The app came back: songs may have been deleted from the phone meanwhile. */
+    fun onAppResumed() = library.removeDeleted()
 
     /** The app went to the background: never let a game or a recording run on unseen. */
     fun onAppPaused() {

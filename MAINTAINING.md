@@ -74,7 +74,7 @@ The owner's own sheets are the target for the tile maker (SPEC.md D-32 to D-34; 
 - **The export checks itself:** the checkpoint's SHA-256, ONNX Runtime against PyTorch at two lengths (fails above 1e-3), and it writes reference data from the original Python code (log-mel, logits, beats of a synthetic 40 s band) that `BeatModelTest` compares the Kotlin code with.
 - **To re-export,** change anything in `tools/beat_model/` (even a comment). To use the bigger `final0` (80 MB, slightly more accurate): set `CHECKPOINT` and `CHECKPOINT_SHA256` in `export.py` (`final0`: `8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331`), the asset name in `export.py`, `AppContainer` and `build.yml`, and raise `ChartGenerator.VERSION`.
 - **If the authors' download disappears,** the cached model keeps builds working; keep a copy of the checkpoint (its SHA-256 is in `export.py`).
-- **ONNX Runtime is pinned to 1.28.0** in `gradle/libs.versions.toml`: from 1.29.0 the Android library adds telemetry classes and the INTERNET permission. Before upgrading, check the new AAR's manifest (no permissions, no providers) and keep the app permission-free.
+- **ONNX Runtime is pinned to 1.28.0** in `gradle/libs.versions.toml`: from 1.29.0 the Android library adds telemetry classes and the INTERNET permission. Before upgrading, check the new AAR's manifest (no permissions, no providers). The app's only permission is reading music for the scanner (D-43); keep it that way, and never add INTERNET.
 - **Licenses:** Beat This! and ONNX Runtime are MIT, Audiowide is OFL (`licenses/`); all are credited in the README and in Settings → About.
 
 ## Spotify and other services

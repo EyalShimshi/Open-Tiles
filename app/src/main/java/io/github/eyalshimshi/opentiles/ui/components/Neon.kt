@@ -5,9 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.rememberScrollState
@@ -249,7 +248,11 @@ fun NeonChoice(
     }
 }
 
-/** A slider with a thin glowing track and a diamond knob; [step] rounds the value. */
+/**
+ * A slider with a thin glowing track and a diamond knob; [step] rounds the value. A tap sets the
+ * value, and so does a sideways drag; an up or down drag is left to the screen, so a page of
+ * sliders scrolls without changing them.
+ */
 @Composable
 fun NeonSlider(
     value: Float,
@@ -277,17 +280,21 @@ fun NeonSlider(
             }
             .pointerInput(valueRange, step) {
                 val inset = 12.dp.toPx()
+                detectTapGestures { offset ->
+                    latest(snap(valueRange.start + ((offset.x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f) * span))
+                }
+            }
+            .pointerInput(valueRange, step) {
+                val inset = 12.dp.toPx()
                 fun valueAt(x: Float): Float {
                     val fraction = ((x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f)
                     return snap(valueRange.start + fraction * span)
                 }
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    latest(valueAt(down.position.x))
-                    drag(down.id) { change ->
-                        latest(valueAt(change.position.x))
-                        change.consume()
-                    }
+                detectHorizontalDragGestures(
+                    onDragStart = { offset -> latest(valueAt(offset.x)) },
+                ) { change, _ ->
+                    change.consume()
+                    latest(valueAt(change.position.x))
                 }
             },
     ) {

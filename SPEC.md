@@ -38,7 +38,7 @@
 - **Look:** neon, flashy and sharp: always dark, glowing, no rounded corners, Audiowide font; boards Neon, Classic (black on white) and Song (artwork-colored neon). English and Hebrew.
 - **Tap Studio** (round 3): tap your own sheet on a blank board while the song plays, play it, and share the taps (with what the app made of the song, no audio) to tune the tile maker.
 - **Tile Lab and X-ray** (round 3): every rule of the tile maker on a slider, tried out on a song in an instant and applied to all; Watch demo shows the attacks and melody notes the analysis heard.
-- **Privacy:** no permissions, no internet access, no accounts, no ads, no tracking.
+- **Privacy:** no internet access, no accounts, no ads, no tracking; one permission (reading the phone's music), asked only when the music scanner is opened.
 ## Decision log
 
 | # | Topic | Decision | Source / rationale |
@@ -84,6 +84,8 @@
 | D-39 | Hard and Hardest | **Hardest** level (rows aimed at 165 ms, almost every row filled, more doubles) and **a least number of tiles per second** on Hard (2.5) and Hardest (4), filled on the grid where the song is sparse (places with some sound first, then beats before off-beats). `ChartGenerator.VERSION` 6 | glxguard (#4): "hard level only feels hard on about 5-9 songs… make hard always hard"; owner picked it |
 | D-40 | Even volume | Loudness (mean power of the 10 ms frames with EBU R 128's gating, no weighting filter) and peak from each analysis; playback brought toward −14 dB (at most +9 dB, never past the peak with 1.5 dB to spare, at most −20 dB), times a game volume (0–100%) | glxguard (#5); owner picked it |
 | D-41 | Lives | Classic mode has 1–9 lives (Settings, default 1 = Piano Tiles' rule): a mistake takes one, its cell flashes red and the song plays on; wrong taps within 250 ms of a mistake (several fingers) cost nothing more; hearts in the heads-up display | glxguard (#2); owner picked it |
+| D-43 | Music scanner | **Find songs on this phone** lists the phone's music through the media store (music files of 10 s or more, by title, with search and select-all) and adds the ticked ones. It needs **one permission**, `READ_MEDIA_AUDIO` (Android 13+; `READ_EXTERNAL_STORAGE` before), asked only when the scanner is opened; the file picker and sharing still need none | Owner, round 3: "add a scanner of local music files from the entire phone (like any music app does)" |
+| D-44 | Deleted songs | On start and when the app comes back (at most every 30 s), songs whose file is certainly gone are removed (#6). Not gone: a lost permission, or a file on a storage card or drive that isn't mounted. Songs with Tap Studio recordings stay, marked missing, so their taps can still be shared | glxguard (#6); owner picked it |
 | D-42 | Lead engine path | **Not HTDemucs** (its weights are "for scientific purposes" only, and about 8 min per song on an Android CPU). Candidate: RMVPE (vocal pitch straight from the mix) + Basic Pitch (Apache-2.0, 230 KB) for hooks, about 1–4 min per song; RMVPE's checkpoint has non-commercial data in its provenance, an owner decision for round 4. Light fallback: Basic Pitch alone ([SPEC-07](SPEC-07-lead-research.md)) | Research agent, round 3 |
 ## Next steps
 
@@ -91,7 +93,7 @@
 2. **Tap your sheets:** long-press a song → **Tap Studio** → Start, and tap the whole song the way you'd drum on a table, in the lanes that feel right (keep a finger down for a long tile). 4–6 songs of pop, EDM and rock; each twice if you can.
 3. **Send them:** Settings → Tuning → **Share my Tap Studio sheets**, and get the file into `U:\Open-Tiles\tuning\taps\` (Drive, email, Quick Share…). Copy the same songs' files into `U:\Open-Tiles\tuning\songs\` ([TUNING.md](TUNING.md)).
 4. **Try Tile Lab and X-ray** (build 8 and later): Settings → Tuning → Tile Lab; move the sliders, *Watch demo* on the song shown, and **Share these settings** when it feels right. Hardest, lives (Settings → Classic) and even volume are in the same update.
-5. **Still in round 3:** the music scanner and the removal of songs deleted from the phone.
+5. **Also in round 3 (build 9 and later):** **Find songs on this phone** on the home screen (it asks once for permission to read your music), and songs deleted from the phone leave the list by themselves.
 6. **Round 4:** the lead-following engine, built and scored on your sheets ([SPEC-07](SPEC-07-lead-research.md) has the options; one licence question for you).
 7. Still open from round 2: *Create release signing key* (MAINTAINING.md), so builds install as updates.
 
@@ -109,6 +111,8 @@
 | Hardest; Hard always hard (#4) | A fourth level and a floor of tiles per second (D-39); every song's tiles are remade once (VERSION 6), which also keeps their sounds for Tile Lab | — |
 | Even volume (#5) | D-40; songs analyzed before v0.3 play as recorded until their tiles are remade (they are, by VERSION 6) | — |
 | Lives (#2) | D-41 | — |
+| A scanner of the phone's music | **Find songs on this phone** (D-43): the app's first permission, asked only then | — |
+| Remove songs deleted from the device (#6) | D-44 | — |
 
 ## Implementation notes — round 2 (v0.2)
 

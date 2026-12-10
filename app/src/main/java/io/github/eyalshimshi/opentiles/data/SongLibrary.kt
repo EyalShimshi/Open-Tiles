@@ -6,7 +6,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Environment
 import android.os.SystemClock
+import android.os.storage.StorageManager
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
 import io.github.eyalshimshi.opentiles.R
@@ -59,6 +63,7 @@ class SongLibrary(
     private val progressState = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val jobs = HashMap<String, Job>()
     private val analysisLock = Mutex()
+    private var lastCheck = 0L
 
     /** Songs whose tiles are being made, with their progress (0 to 100). */
     val progress: StateFlow<Map<String, Int>> = progressState.asStateFlow()
@@ -77,7 +82,62 @@ class SongLibrary(
                 analyze(demo)
             }
             songs.filter { it.problem == null && it.chartVersion < ChartGenerator.VERSION }.forEach { analyze(it) }
+            removeDeleted()
         }
+    }
+
+    /**
+     * Removes songs whose file was deleted from the phone (#6). Songs with Tap Studio recordings
+     * stay, marked missing, so their taps can still be shared. A file on a storage card that is
+     * only unmounted, or one Open Tiles merely lost access to, doesn't count as deleted.
+     */
+    fun removeDeleted() {
+        val now = SystemClock.elapsedRealtime()
+        if (lastCheck != 0L && now - lastCheck < CHECK_EVERY_MS) return
+        lastCheck = now
+        scope.launch {
+            val songs = repository.songs.filterNotNull().first()
+            for (song in songs) {
+                if (song.builtIn || song.ownCopy || jobs[song.id]?.isActive == true) continue
+                if (!withContext(Dispatchers.IO) { isDeleted(Uri.parse(song.uri)) }) continue
+                if (song.takes > 0) {
+                    if (song.problem != SongProblem.MISSING) repository.updateSong(song.id) { it.copy(problem = SongProblem.MISSING) }
+                } else {
+                    Log.i(TAG, "Removing ${song.title}: its file was deleted")
+                    remove(song)
+                }
+            }
+        }
+    }
+
+    /** Whether the file at [uri] is certainly gone, not just unreadable for a while. */
+    private fun isDeleted(uri: Uri): Boolean = try {
+        if (uri.scheme == "file") {
+            !File(uri.path.orEmpty()).exists()
+        } else {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.close()
+            false
+        }
+    } catch (e: FileNotFoundException) {
+        !onUnmountedVolume(uri)
+    } catch (e: SecurityException) {
+        // Access was lost (a revoked permission): the file may well still be there.
+        false
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Whether [uri] points to a storage card or USB drive that isn't mounted now. */
+    private fun onUnmountedVolume(uri: Uri): Boolean {
+        val volume: String? = when {
+            uri.authority == EXTERNAL_STORAGE_DOCUMENTS && DocumentsContract.isDocumentUri(context, uri) ->
+                DocumentsContract.getDocumentId(uri).substringBefore(':')
+            uri.authority == MediaStore.AUTHORITY -> uri.pathSegments.firstOrNull()
+            else -> null
+        }
+        if (volume == null || volume.equals("primary", true) || volume.startsWith("external")) return false
+        val storage = context.getSystemService(StorageManager::class.java) ?: return true
+        return storage.storageVolumes.none { it.uuid.equals(volume, true) && it.state == Environment.MEDIA_MOUNTED }
     }
 
     /** Adds the song file the user picked and starts making its tiles. */
@@ -412,6 +472,9 @@ class SongLibrary(
 
     companion object {
         const val DEMO_ID = "demo"
+        private const val EXTERNAL_STORAGE_DOCUMENTS = "com.android.externalstorage.documents"
+        /** Deleted songs are looked for at most this often (on start and when the app comes back). */
+        private const val CHECK_EVERY_MS = 30_000L
         private const val DEMO_SEED = 0xFFFF2BD6.toInt()
         private const val TAG = "OpenTiles"
         private const val SONGS_DIRECTORY = "songs"

@@ -38,7 +38,7 @@ The APK is about 40 MB: it carries the beat-tracking model and the engine that r
 
 ## How to play
 
-1. Tap **Add a song** and pick a song file (or share one to Open Tiles). Open Tiles listens to the whole song; this takes from a few seconds to a couple of minutes.
+1. Tap **Add a song** and pick song files (or share one to Open Tiles), or **Find songs on this phone** to tick songs from your music. Open Tiles listens to each whole song; this takes from a few seconds to a couple of minutes a song.
 2. Choose Easy, Normal or Hard at the top, then tap the song.
 3. Tap **Start**. Tap each tile as it reaches the line, in time with the music. Hold long tiles until they end. Never tap the empty board in Classic mode.
 4. Long-press a song for its details, best scores, **Watch demo**, **Tap Studio** and *Make tiles again*.
@@ -51,7 +51,7 @@ Spotify's developer rules forbid games, syncing its recordings with visuals and 
 
 ## Privacy and permissions
 
-- Open Tiles asks for **no permissions** and has **no internet access**; the beat model runs on your phone.
+- Open Tiles has **no internet access**; the beat model runs on your phone. It asks for **one permission**, to read the music on your phone, and only if you use **Find songs on this phone**.
 - Songs are opened through Android's file picker, which gives the app access to the files you pick and nothing else. Songs shared from another app are copied into the app's private storage (the sharing app's access ends when Open Tiles closes); removing such a song deletes the copy.
 - Everything stays on your phone: the tiles, artwork and scores are stored in the app's private storage. Removing a song you picked doesn't delete the song file.
 - After a crash, the app offers to copy the details or open a pre-filled GitHub issue. Nothing is sent unless you choose to.

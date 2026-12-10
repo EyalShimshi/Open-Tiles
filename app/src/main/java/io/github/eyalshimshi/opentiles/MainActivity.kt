@@ -55,6 +55,11 @@ class MainActivity : ComponentActivity() {
         addSharedSong(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.onAppResumed()
+    }
+
     override fun onPause() {
         // A game never plays on while the app isn't in front.
         viewModel.onAppPaused()

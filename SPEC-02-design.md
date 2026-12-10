@@ -99,6 +99,9 @@ flowchart TD
     D -->|Share my taps| SH[Share sheet]
     S -->|Share my taps| SH
     H -->|Add a song| P[System file picker]
+    H -->|Find songs on this phone| PR[Permission, the first time]
+    PR --> SC[Music scanner]
+    SC -->|Add selected| H
     X[Another app: Share / Open with] --> H
     H -->|gear| ST[Settings]
     ST -->|Calibrate timing| C[Calibration]
@@ -123,6 +126,7 @@ flowchart TD
 │ ▬▬▬▬ gradient bar                │
 │ [ EASY | NORMAL | HARD ]         │
 │ [ + ADD A SONG ]  (filled, glow) │
+│ [ FIND SONGS ON THIS PHONE ]     │  outline
 │ ▭ PLAY YOUR OWN MUSIC  (partner) │  ← until the first own song
 │ ── SONGS                         │
 │ ⧄[▣] Song title          ★★☆     │  panel rows, cut corners
@@ -184,6 +188,14 @@ than the screen. Messages appear as a glowing panel at the bottom for 2.8 s.
   **DISCARD** (red). Leaving a paused recording saves it.
 - **Saved** (at the end of the song or on Save and stop): "SHEET SAVED", taps and held-down
   counts; **PLAY MY SHEET**, **RECORD AGAIN**, **SHARE MY TAPS**, **BACK TO SONGS**.
+
+### Music scanner
+
+Top bar "SONGS ON THIS PHONE" with back; a search field (neon outline); a **Select all** row; one
+panel row per song (title; artist · length, or "In your songs" dimmed) with a sharp check square
+on the right; **ADD SELECTED (n)** at the bottom, enabled once a song is ticked. Looking: "Looking
+for songs…"; none: what shows up here and that Add a song reaches the rest; no permission: why it
+is needed and **ALLOW ACCESS**.
 
 ### Tile Lab
 

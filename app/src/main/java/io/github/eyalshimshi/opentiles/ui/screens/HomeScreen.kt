@@ -65,6 +65,7 @@ fun HomeScreen(
     onMessageShown: () -> Unit,
     artworkOf: (Song) -> File?,
     onPick: () -> Unit,
+    onFind: () -> Unit,
     onPlay: (Song) -> Unit,
     onDemo: (Song) -> Unit,
     onStudio: (Song) -> Unit,
@@ -101,6 +102,14 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 6.dp),
+                )
+            }
+            item(key = "find") {
+                NeonButton(
+                    text = stringResource(R.string.action_find_songs),
+                    onClick = onFind,
+                    filled = false,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             if (songs != null && list.none { !it.builtIn }) {

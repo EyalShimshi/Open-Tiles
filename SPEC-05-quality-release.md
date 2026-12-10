@@ -11,7 +11,7 @@
 | Unit (JVM) | Beat clock, judgement windows, touching vs timing, lane-edge forgiveness, forgiving and Classic (Piano Tiles) rules, Classic lives, holds and their bonus, autoplay, the smoothing clock | `GameSessionTest` |
 | Unit (JVM) | Tap Studio sheets: rows from the quick passages, snapping after the player's overall lateness, doubles, long tiles and their cut, taps too close, triplets, nothing playable; every sheet playable | `TapSheetTest` |
 | Model export (CI) | Checkpoint SHA-256; ONNX Runtime vs PyTorch at 1500 and 812 frames (≤ 1e-3) | `tools/beat_model/export.py` |
-| Emulator smoke test | The shrunk release APK on Android 14 (320 × 640): opens, makes the demo's tiles (warns if not by the model), watches the demo, taps START, plays 15 s, pauses in the background, comes back, resumes to the results, opens Settings and the calibration, records a sheet in Tap Studio (taps and a long press), saves it, opens the share sheet and plays the sheet; opens Tile Lab, watches its song with X-ray, comes back and applies the tuning to all songs; logs the tile-making time, the beat source and the song time; screenshots of each screen | `.github/scripts/smoke-test.sh` |
+| Emulator smoke test | The shrunk release APK on Android 14 (320 × 640): opens, makes the demo's tiles (warns if not by the model), watches the demo, taps START, plays 15 s, pauses in the background, comes back, resumes to the results, opens Settings and the calibration, records a sheet in Tap Studio (taps and a long press), saves it, opens the share sheet and plays the sheet; opens Tile Lab, watches its song with X-ray, comes back and applies the tuning to all songs; opens the music scanner, allowing its permission; logs the tile-making time, the beat source and the song time; screenshots of each screen | `.github/scripts/smoke-test.sh` |
 | Owner on a phone | Real songs on all levels, headphones, Hebrew, dark mode, rotation | Each round's *To test* list |
 
 Tests print what they measure (log-mel and logit differences, beat errors, tempo, analysis time, chart sizes); CI copies those lines to the run's Summary page, so they double as tuning tools ([SPEC-04 §9](SPEC-04-engine.md#9-evaluation)).
@@ -59,7 +59,7 @@ GitHub Releases (pre-release per push, releases per tag) and Obtainium (D-12). U
 
 ## 8. Privacy
 
-- No permissions, no network, no analytics, no ads, no accounts.
+- No network, no analytics, no ads, no accounts. One permission (reading the phone's music), asked only when the music scanner opens; picked and shared songs need none.
 - Songs are read through the system picker's grants; songs shared from other apps are copied into private storage; tiles, artwork and scores stay in the app's private storage. The beat model runs on the phone.
 - The only way data leaves the phone is the user opening a pre-filled GitHub issue or copying crash details.
 

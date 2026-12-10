@@ -7,6 +7,16 @@
     <!-- Home -->
     <string name="home_songs">Songs</string>
     <string name="action_add_song">Add a song</string>
+    <string name="action_find_songs">Find songs on this phone</string>
+    <string name="scan_title">Songs on this phone</string>
+    <string name="scan_looking">Looking for songs…</string>
+    <string name="scan_none">No songs found. Music files stored on this phone show up here; songs elsewhere can be added with Add a song.</string>
+    <string name="scan_denied">To list the songs on this phone, Open Tiles needs permission to read its music. It only reads songs you add, and nothing leaves the phone.</string>
+    <string name="action_allow">Allow access</string>
+    <string name="scan_search">Search</string>
+    <string name="scan_select_all">Select all</string>
+    <string name="scan_added">In your songs</string>
+    <string name="action_add_selected">Add selected (%1$d)</string>
     <string name="invite_title">Play your own music</string>
     <string name="invite_body">Pick a song file on your phone, such as an MP3, or share one to Open Tiles from another app. Open Tiles listens to the whole song to find its beat and melody, which takes up to a few minutes. Nothing leaves your phone.</string>
     <string name="song_making_tiles">Making tiles… %1$d%%</string>
@@ -190,7 +200,7 @@
     <string name="settings_share_sheets_summary">Songs recorded: %1$d. One file with your taps and what Open Tiles made of each song, to help tune the tile maker. You choose where it goes.</string>
     <string name="settings_share_sheets_none">Record a song in Tap Studio first: long-press a song.</string>    <string name="settings_about">About</string>
     <string name="about_version">Version %1$s</string>
-    <string name="about_privacy">No permissions and no internet: your songs never leave your phone.</string>
+    <string name="about_privacy">No internet, and no permissions unless you use Find songs: your songs never leave your phone.</string>
     <string name="about_source">Source code</string>
     <string name="about_license">Free software under the GNU GPL 3.0 or later</string>
     <string name="about_report">Report a problem</string>

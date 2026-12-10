@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No permissions: songs come through the system file picker or are shared to the app, and
-     nothing goes online. Tap Studio files leave only through the share sheet, to the app the
-     player picks. -->
+<!-- Nothing goes online. Songs come through the system file picker, are shared to the app, or
+     (with the one permission, asked only when the music scanner is opened) are found in the
+     phone's music. Tap Studio files leave only through the share sheet, to the app the player
+     picks. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The music scanner reads the phone's audio files: Android 13 and newer... -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- ...and the storage permission that covered them before. -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
 
     <application
         android:name=".OpenTilesApplication"
