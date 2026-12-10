@@ -123,11 +123,12 @@ wait_for_text() {
   done
 }
 
-# Taps the element $1 on a screen that scrolls, scrolling down until it's in view; fails the test
-# with $2 if it never is. (The emulator's screen is small: 320 x 640.)
+# Taps the element $1 on a screen that scrolls, scrolling down until it's in view (at most $3
+# swipes, 6 if not given); fails the test with $2 if it never is. (The emulator's screen is small:
+# 320 x 640.)
 tap_scrolling_to() {
   local attempt
-  for attempt in 1 2 3 4 5 6; do
+  for ((attempt = 1; attempt <= ${3:-6}; attempt++)); do
     if tap_text "$1"; then return 0; fi
     check_no_crash "while looking for \"$1\""
     adb shell input swipe $((screen_width / 2)) $((screen_height * 7 / 10)) $((screen_width / 2)) $((screen_height * 3 / 10)) 600
@@ -295,7 +296,8 @@ check_no_crash "while watching the demo with X-ray"
 screenshot xray
 adb shell input keyevent KEYCODE_BACK
 wait_for_text "TILE LAB" 10 "Leaving the demo didn't go back to Tile Lab"
-tap_scrolling_to "APPLY TO ALL SONGS" "Tile Lab showed no Apply to all songs button"
+# Tile Lab is a long page: 15 controls with their explanations above its buttons.
+tap_scrolling_to "APPLY TO ALL SONGS" "Tile Lab showed no Apply to all songs button" 16
 sleep 3
 check_no_crash "while remaking every song's tiles"
 screenshot lab

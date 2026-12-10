@@ -43,12 +43,13 @@ SPEC-04.
 
 ## File format
 
-`open-tiles-taps`, version 1: UTF-8 JSON, one file for one or more songs.
+`open-tiles-taps`, version 2 (version 1, from build 7, had no `attacks`, `notes` or
+`loudnessDb`): UTF-8 JSON, one file for one or more songs.
 
 ```json
 {
   "format": "open-tiles-taps",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "app": "0.3.12",
   "chartVersion": 5,
   "device": "Google Pixel 8",
@@ -79,7 +80,10 @@ SPEC-04.
           "complete": true,
           "taps": [{ "ms": 2034, "lane": 2, "holdMs": 95 }]
         }
-      ]
+      ],
+      "attacks": [{ "ms": 2031, "strength": 0.82, "low": 0.91, "high": 0.12 }],
+      "notes": [{ "ms": 2040, "pitch": 64.0, "strength": 0.77 }],
+      "loudnessDb": -11.3
     }
   ]
 }
@@ -97,6 +101,9 @@ SPEC-04.
 | `taps[].ms` | Song time (ms from the start of the audio) when the finger touched the glass, timed on the audio clock |
 | `taps[].lane` | 0–3, left to right (also when the app is in Hebrew) |
 | `taps[].holdMs` | How long the finger stayed down |
+| `attacks` | The attacks the analysis found (what X-ray draws as bars): ms, strength (0–1, weighted by how long the sound lasts), and how much of it is bass (`low`) and treble (`high`), each 0–1 |
+| `notes` | The melody notes it heard start (X-ray's white squares): ms, MIDI pitch (60 is middle C), how clear (0–1.2) |
+| `loudnessDb` | The song's gated loudness (even volume, SPEC.md D-40) |
 
 The file has no audio. The app writes it to its cache and hands it only to the app picked in the
 share sheet; Open Tiles itself still has no internet permission.

@@ -18,6 +18,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * A file of Tap Studio recordings for tuning the tile maker: the player's taps with what Open Tiles
@@ -54,7 +55,21 @@ class ExportedSong(
     /** The levels Open Tiles made, by difficulty name. */
     val levels: Map<String, Level>,
     val takes: List<Take>,
+    /** What the analysis heard (empty when the song was analyzed before v0.3): attacks... */
+    val attacks: List<ExportedAttack> = emptyList(),
+    /** ...and melody notes. */
+    val notes: List<ExportedNote> = emptyList(),
+    /** The song's loudness, in dB below full scale (null when unknown). */
+    val loudnessDb: Double? = null,
 )
+
+/** An attack: song time (ms), strength 0 to 1, and its bass and treble shares. */
+@Serializable
+class ExportedAttack(val ms: Int, val strength: Float, val low: Float, val high: Float)
+
+/** A melody note: song time (ms), MIDI pitch, and how clear it is (0 to 1.2). */
+@Serializable
+class ExportedNote(val ms: Int, val pitch: Float, val strength: Float)
 
 /** Tile Lab's settings as a file, to share with whoever tunes the tile maker. */
 @Serializable
@@ -82,6 +97,7 @@ class TapExporter(
             val songTakes = takes.load(song.id)
             if (songTakes.isEmpty()) return@mapNotNull null
             val chart = repository.loadChart(song.id)
+            val sounds = repository.loadSounds(song.id)
             ExportedSong(
                 title = song.title,
                 artist = song.artist,
@@ -93,6 +109,13 @@ class TapExporter(
                 beats = chart?.beats.orEmpty(),
                 levels = if (chart == null) emptyMap() else Difficulty.entries.associate { it.name to chart.level(it) },
                 takes = songTakes,
+                attacks = sounds?.onsets.orEmpty().map { onset ->
+                    ExportedAttack((onset.time * 1000).roundToInt(), round3(onset.strength), round3(onset.low), round3(onset.high))
+                },
+                notes = sounds?.notes().orEmpty().map { note ->
+                    ExportedNote((note.time * 1000).roundToInt(), round3(note.pitch), round3(note.strength))
+                },
+                loudnessDb = sounds?.loudnessDb,
             )
         }
         if (exported.isEmpty()) return@withContext null
@@ -116,7 +139,7 @@ class TapExporter(
     suspend fun exportTuning(tuning: ChartTuning): File = withContext(Dispatchers.IO) {
         val export = TuningExport(
             format = TUNING_FORMAT,
-            formatVersion = FORMAT_VERSION,
+            formatVersion = TUNING_FORMAT_VERSION,
             app = BuildConfig.VERSION_NAME,
             chartVersion = ChartGenerator.VERSION,
             exportedAt = System.currentTimeMillis(),
@@ -134,6 +157,8 @@ class TapExporter(
     }
 
     private fun stamp(): String = SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(Date())
+
+    private fun round3(value: Float): Float = Math.round(value * 1000f) / 1000f
 
     private fun fileName(uri: Uri): String? = try {
         if (uri.scheme == "file") {
@@ -159,7 +184,9 @@ class TapExporter(
     companion object {
         const val FORMAT = "open-tiles-taps"
         const val TUNING_FORMAT = "open-tiles-tuning"
-        const val FORMAT_VERSION = 1
+        const val TUNING_FORMAT_VERSION = 1
+        /** 2 (v0.3, build 10): attacks, melody notes and loudness added. */
+        const val FORMAT_VERSION = 2
         /** The cache folder shared through the file provider (res/xml/file_paths.xml). */
         const val EXPORT_DIRECTORY = "exports"
         private const val DEFAULT_BEATS_PER_BAR = 4
