@@ -27,3 +27,7 @@ keystore.properties
 # Scratch copies left by editing tools
 *.new
 *.tmp
+
+# Tuning data stays on this PC (TUNING.md): the owner's songs and Tap Studio files.
+tuning/songs/
+tuning/taps/

@@ -80,7 +80,7 @@ fun ResultsScreen(
             maxLines = 2,
         )
         Text(
-            text = stringResource(difficultyName(results.difficulty)).uppercase(),
+            text = stringResource(sheetName(results.sheet)).uppercase(),
             style = MaterialTheme.typography.labelLarge,
             color = palette.accent,
         )

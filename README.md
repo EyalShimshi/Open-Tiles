@@ -8,7 +8,7 @@ Free and open source (GPL-3.0-or-later). No ads, no accounts, no internet, no pe
 
 ## Features
 
-- **Any song you have:** MP3, M4A/AAC, Ogg, Opus, FLAC or WAV, picked with Android's file picker, or shared to Open Tiles ("Share" / "Open with") from your music or file app.
+- **Any song you have:** MP3, M4A/AAC, Ogg, Opus, FLAC or WAV, picked with Android's file picker (several at once), or shared to Open Tiles ("Share" / "Open with") from your music or file app.
 - **Tiles on the beat:**
   - **Beat This!**, a 2024 neural beat tracker, finds every beat and bar on your phone;
   - songs with a steady tempo get a perfectly even beat grid, and tiles only ever sit on it;
@@ -17,6 +17,7 @@ Free and open source (GPL-3.0-or-later). No ads, no accounts, no internet, no pe
 - **Plays like the classics:** every tile is one row tall and rows are a fixed slice of the beat, so tiles stack when the notes are back to back. Easy, Normal and Hard.
 - **Play your way:** forgiving by default, or **Classic mode** with Piano Tiles' rules (tap the lowest tile first; a tile that gets away, or a tap on the empty board, ends the game). Slower or faster tiles.
 - **Timing you can trust:** **Watch demo** plays a song by itself with a tick on every tile, mixed into the music, so you can hear that the tiles sit on the beat. **Calibrate timing** measures your headphones' delay as you tap along to a metronome.
+- **Tap Studio:** tap your own sheet of any song on a blank board while it plays (keep a finger down for a long tile), then play it like any level. **Share my taps** sends your sheets, with what the app made of each song, to help tune the tile maker ([TUNING.md](TUNING.md)).
 - **Scores:** Perfect, Great and Good (3, 2 and 1 points), hold bonuses, streaks, 1 to 3 stars and your best per song and level.
 - **Neon look:** dark, glowing and sharp, in eight neon colors; boards in Neon, Classic (black on white) or the colors of the song's artwork. Effects can be turned off.
 - **English and Hebrew.**
@@ -39,7 +40,7 @@ The APK is about 40 MB: it carries the beat-tracking model and the engine that r
 1. Tap **Add a song** and pick a song file (or share one to Open Tiles). Open Tiles listens to the whole song; this takes from a few seconds to a couple of minutes.
 2. Choose Easy, Normal or Hard at the top, then tap the song.
 3. Tap **Start**. Tap each tile as it reaches the line, in time with the music. Hold long tiles until they end. Never tap the empty board in Classic mode.
-4. Long-press a song for its details, best scores, **Watch demo** and *Make tiles again*.
+4. Long-press a song for its details, best scores, **Watch demo**, **Tap Studio** and *Make tiles again*.
 
 If tiles seem early or late (common with Bluetooth headphones), use **Settings → Calibrate timing**.
 
@@ -53,6 +54,7 @@ Spotify's developer rules forbid games, syncing its recordings with visuals and 
 - Songs are opened through Android's file picker, which gives the app access to the files you pick and nothing else. Songs shared from another app are copied into the app's private storage (the sharing app's access ends when Open Tiles closes); removing such a song deletes the copy.
 - Everything stays on your phone: the tiles, artwork and scores are stored in the app's private storage. Removing a song you picked doesn't delete the song file.
 - After a crash, the app offers to copy the details or open a pre-filled GitHub issue. Nothing is sent unless you choose to.
+- **Share my taps** hands a file of your Tap Studio taps (no audio) to the app you pick in Android's share sheet, and to nothing else.
 
 ## Building from source
 
@@ -60,7 +62,7 @@ Builds run on GitHub Actions ([build.yml](.github/workflows/build.yml)); every p
 
 ## Contributing
 
-Issues and pull requests are welcome. Bugs, crashes and songs whose tiles feel wrong are especially useful: say which song, which level, the moment, and what felt off (early, late, too many, too few).
+Issues and pull requests are welcome. Bugs, crashes and songs whose tiles feel wrong are especially useful: say which song, which level, the moment, and what felt off (early, late, too many, too few). Even better: record how you'd tap it in **Tap Studio** and share the file ([TUNING.md](TUNING.md)).
 
 ## Credits
 

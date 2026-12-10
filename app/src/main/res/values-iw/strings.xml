@@ -25,6 +25,15 @@
     <string name="difficulty_easy">קל</string>
     <string name="difficulty_normal">רגיל</string>
     <string name="difficulty_hard">קשה</string>
+    <string name="message_adding_songs">מוסיפים את השירים ומכינים להם אריחים, אחד אחרי השני</string>
+    <string name="message_no_sheet">עוד אין לשיר הזה תווים משלך: אפשר להקליט אותם בסטודיו ההקשות</string>
+    <string name="message_no_sheets">עוד אין הקלטות בסטודיו ההקשות</string>
+    <string name="message_export_failed">לא הצלחנו ליצור את הקובץ</string>
+    <string name="song_takes">הקלטות בסטודיו ההקשות: %1$d</string>
+    <string name="action_studio">סטודיו ההקשות</string>
+    <string name="action_play_mine">נגינת התווים שלי</string>
+    <string name="action_share_taps">שיתוף ההקשות שלי</string>
+    <string name="sheet_mine">התווים שלי</string>
 
     <!-- Game -->
     <string name="game_board_description">לוח המשחק. יש להקיש על כל אריח כשהוא מגיע לקו.</string>
@@ -49,6 +58,21 @@
     <string name="judgement_good">טוב</string>
     <string name="judgement_miss">החטאה</string>
 
+    <!-- Tap Studio -->
+    <string name="studio_title">סטודיו ההקשות</string>
+    <string name="studio_intro">מקישים יחד עם השיר כמו שמתופפים באצבעות על השולחן, במסלולים שבהם כל צליל מרגיש נכון. השארת אצבע על המסך יוצרת אריח ארוך. בסוף השיר התווים נשמרים ואפשר לנגן אותם.</string>
+    <string name="studio_beat_lines">קווי פעמה</string>
+    <string name="studio_beat_lines_summary">קווים עדינים על הפעמות. כבוי: דף ריק.</string>
+    <string name="studio_rec">REC</string>
+    <string name="studio_taps">הקשות: %1$d</string>
+    <string name="studio_saved">התווים נשמרו</string>
+    <string name="studio_saved_body">הקשות: %1$d, לחיצות ארוכות: %2$d. אפשר לנגן, להקליט שוב, או לשתף כדי לעזור לכוונן את יוצר האריחים.</string>
+    <string name="studio_board_description">לוח הקלטה. יש להקיש על המסלולים יחד עם המוזיקה.</string>
+    <string name="action_save_stop">שמירה ועצירה</string>
+    <string name="action_start_over">מההתחלה</string>
+    <string name="action_discard">מחיקה</string>
+    <string name="action_record_again">הקלטה מחדש</string>
+    <string name="share_taps_title">שיתוף הקלטות מסטודיו ההקשות</string>
     <!-- Results -->
     <string name="results_new_best">שיא חדש</string>
     <string name="results_score">ניקוד</string>
@@ -92,7 +116,10 @@
     <string name="color_option">צבע %1$d</string>
     <string name="settings_effects">אפקטים</string>
     <string name="settings_effects_summary">פיצוצי אור, ניצוצות, הבזקים והקו הפועם. אפשר לכבות למסך רגוע יותר.</string>
-    <string name="settings_about">אודות</string>
+    <string name="settings_tuning">כוונון</string>
+    <string name="settings_share_sheets">שיתוף ההקלטות שלי מסטודיו ההקשות</string>
+    <string name="settings_share_sheets_summary">שירים שהוקלטו: %1$d. קובץ אחד עם ההקשות שלך ועם מה ש-Open Tiles יצרה מכל שיר, כדי לעזור לכוונן את יוצר האריחים. הבחירה לאן הוא נשלח בידיים שלך.</string>
+    <string name="settings_share_sheets_none">קודם צריך להקליט שיר בסטודיו ההקשות: לחיצה ארוכה על שיר.</string>    <string name="settings_about">אודות</string>
     <string name="about_version">גרסה %1$s</string>
     <string name="about_privacy">בלי הרשאות ובלי אינטרנט: השירים לא יוצאים מהטלפון.</string>
     <string name="about_source">קוד המקור</string>

@@ -37,6 +37,7 @@ import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.data.Song
 import io.github.eyalshimshi.opentiles.data.SongProblem
 import io.github.eyalshimshi.opentiles.game.Difficulty
+import io.github.eyalshimshi.opentiles.game.Sheet
 import io.github.eyalshimshi.opentiles.ui.components.AppIcons
 import io.github.eyalshimshi.opentiles.ui.components.GlowText
 import io.github.eyalshimshi.opentiles.ui.components.NeonButton
@@ -66,6 +67,9 @@ fun HomeScreen(
     onPick: () -> Unit,
     onPlay: (Song) -> Unit,
     onDemo: (Song) -> Unit,
+    onStudio: (Song) -> Unit,
+    onPlaySheet: (Song) -> Unit,
+    onShareTaps: (Song) -> Unit,
     onRemake: (Song) -> Unit,
     onRemove: (Song) -> Unit,
     onDifficulty: (Difficulty) -> Unit,
@@ -133,6 +137,18 @@ fun HomeScreen(
             onDemo = {
                 details = null
                 onDemo(current)
+            },
+            onStudio = {
+                details = null
+                onStudio(current)
+            },
+            onPlaySheet = {
+                details = null
+                onPlaySheet(current)
+            },
+            onShare = {
+                details = null
+                onShareTaps(current)
             },
             onRemake = {
                 details = null
@@ -247,6 +263,9 @@ private fun SongDialog(
     busy: Boolean,
     onPlay: () -> Unit,
     onDemo: () -> Unit,
+    onStudio: () -> Unit,
+    onPlaySheet: () -> Unit,
+    onShare: () -> Unit,
     onRemake: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
@@ -264,12 +283,19 @@ private fun SongDialog(
                         color = Neon.TextMuted,
                     )
                 }
+                if (song.takes > 0) {
+                    Text(
+                        text = stringResource(R.string.song_takes, song.takes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Neon.TextMuted,
+                    )
+                }
             }
         }
-        for (difficulty in Difficulty.entries) {
-            val best = song.best[difficulty.name] ?: continue
+        for (sheet in Difficulty.entries.map { Sheet.Made(it) } + Sheet.Mine) {
+            val best = song.best[sheet.key] ?: continue
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-                Text(stringResource(difficultyName(difficulty)).uppercase(), style = MaterialTheme.typography.labelLarge, color = Neon.Text, modifier = Modifier.weight(1f))
+                Text(stringResource(sheetName(sheet)).uppercase(), style = MaterialTheme.typography.labelLarge, color = Neon.Text, modifier = Modifier.weight(1f))
                 Stars(best.stars, 16.dp, stringResource(R.string.stars_description, best.stars))
                 Spacer(Modifier.width(12.dp))
                 Text(stringResource(R.string.best_score, best.score), style = MaterialTheme.typography.labelLarge, color = LocalNeon.current.accent)
@@ -280,6 +306,11 @@ private fun SongDialog(
             val ready = !busy && song.problem == null && song.chartVersion > 0
             NeonButton(stringResource(R.string.action_play), onPlay, Modifier.fillMaxWidth(), icon = AppIcons.PlayArrow, enabled = ready)
             NeonButton(stringResource(R.string.action_demo), onDemo, Modifier.fillMaxWidth(), icon = AppIcons.Watch, filled = false, enabled = ready)
+            NeonButton(stringResource(R.string.action_studio), onStudio, Modifier.fillMaxWidth(), icon = AppIcons.Record, filled = false, color = LocalNeon.current.partner, enabled = ready)
+            if (song.takes > 0) {
+                NeonButton(stringResource(R.string.action_play_mine), onPlaySheet, Modifier.fillMaxWidth(), icon = AppIcons.PlayArrow, filled = false, color = LocalNeon.current.partner, enabled = ready)
+                NeonButton(stringResource(R.string.action_share_taps), onShare, Modifier.fillMaxWidth(), icon = AppIcons.Share, filled = false, color = LocalNeon.current.partner)
+            }
             NeonButton(stringResource(R.string.action_remake_tiles), onRemake, Modifier.fillMaxWidth(), icon = AppIcons.Refresh, filled = false, enabled = !busy)
             if (!song.builtIn) {
                 NeonButton(stringResource(R.string.action_remove_song), onRemove, Modifier.fillMaxWidth(), icon = AppIcons.Close, filled = false, color = Neon.Danger)
@@ -312,6 +343,12 @@ fun difficultyName(difficulty: Difficulty): Int = when (difficulty) {
     Difficulty.EASY -> R.string.difficulty_easy
     Difficulty.NORMAL -> R.string.difficulty_normal
     Difficulty.HARD -> R.string.difficulty_hard
+}
+
+/** The name of what a game plays: a difficulty, or "My sheet". */
+fun sheetName(sheet: Sheet): Int = when (sheet) {
+    is Sheet.Made -> difficultyName(sheet.difficulty)
+    Sheet.Mine -> R.string.sheet_mine
 }
 
 private fun problemText(problem: SongProblem): Int = when (problem) {

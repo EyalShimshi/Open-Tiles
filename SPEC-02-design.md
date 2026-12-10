@@ -93,10 +93,16 @@ flowchart TD
     H -->|long-press| D[Song dialog]
     D -->|Play| G
     D -->|Watch demo| W[Game, playing itself]
+    D -->|Tap Studio| S[Tap Studio]
+    D -->|Play my sheet| G
+    S -->|Play my sheet| G
+    D -->|Share my taps| SH[Share sheet]
+    S -->|Share my taps| SH
     H -->|Add a song| P[System file picker]
     X[Another app: Share / Open with] --> H
     H -->|gear| ST[Settings]
     ST -->|Calibrate timing| C[Calibration]
+    ST -->|Share my Tap Studio sheets| SH
     G -->|song ends| R[Results]
     R -->|Calibrate timing| C
     G -->|pause| PA[Paused]
@@ -123,9 +129,11 @@ flowchart TD
 └──────────────────────────────────┘
 ```
 
-Long-press: a glowing dialog with the artwork, artist, "118 BPM · tiles made in 23.4 s", best per
-level, **PLAY**, **WATCH DEMO**, **MAKE TILES AGAIN**, **REMOVE FROM OPEN TILES** (red; not for
-the demo). Messages appear as a glowing panel at the bottom for 2.8 s.
+Long-press: a glowing dialog with the artwork, artist, "118 BPM · tiles made in 23.4 s", the
+number of Tap Studio recordings, best per level (and My sheet), **PLAY**, **WATCH DEMO**, **TAP
+STUDIO** (partner color), **PLAY MY SHEET** and **SHARE MY TAPS** (once recorded), **MAKE TILES
+AGAIN**, **REMOVE FROM OPEN TILES** (red; not for the demo). The dialog scrolls when it is taller
+than the screen. Messages appear as a glowing panel at the bottom for 2.8 s.
 
 ### Game
 
@@ -149,6 +157,29 @@ the demo). Messages appear as a glowing panel at the bottom for 2.8 s.
 - Judgement text (PERFECT neon, GREAT partner, GOOD white, MISS red) pops above the line.
 - On wide screens the board keeps a phone-like width (62% of the height), centered.
 
+### Tap Studio
+
+```
+┌──────────────────────────────────┐
+│ [⏸] [REC] ▬▬▬▬▬▬──────────       │  REC and progress in red
+│            TAPS: 42              │
+│───┼────┼────┼────┼────           │  line at 25%: taps land here
+│   │ ██ │    │    │               │  …and slide down
+│ ██│    │    │ ██ │               │
+│ ██│    │ ██ │ ██ │  ← held: tall │
+└──────────────────────────────────┘
+```
+
+- **Ready:** a panel "TAP STUDIO" with the instructions (drum along as on a table; keep a finger
+  down for a long tile), the song title, a **Beat lines** switch (off: a blank sheet), **START**
+  (red, a record dot) and **BACK TO SONGS**. A 2-second count-in shows "2", "1" in large digits.
+- **Recording:** each tap lights its lane and leaves a tile at the line, which slides down as the
+  song goes on; a held tile grows from the line. The whole lane is the target.
+- **Paused** (back gesture, leaving the app): **RESUME**, **SAVE AND STOP**, **START OVER**,
+  **DISCARD** (red). Leaving a paused recording saves it.
+- **Saved** (at the end of the song or on Save and stop): "SHEET SAVED", taps and held-down
+  counts; **PLAY MY SHEET**, **RECORD AGAIN**, **SHARE MY TAPS**, **BACK TO SONGS**.
+
 ### Results
 
 Artwork, title (glow), level; three gold stars popping in; NEW BEST in a gold frame; the score in
@@ -162,7 +193,8 @@ were 30 ms+ off on average (20+ hits), a line saying so and **CALIBRATE TIMING**
 2. **Timing:** offset slider (−300…+300 ms, 5 ms steps) and **CALIBRATE TIMING**.
 3. **Look:** board (Neon / Classic / Song); neon color (8 square swatches, the chosen one glowing);
    effects.
-4. **About:** version + privacy, source code + license, report a problem, credits; the disclaimer.
+4. **Tuning:** Share my Tap Studio sheets (how many songs are recorded; until then, how to record).
+5. **About:** version + privacy, source code + license, report a problem, credits; the disclaimer.
 
 ### Calibration
 

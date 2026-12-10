@@ -26,6 +26,15 @@
     <string name="difficulty_easy">Easy</string>
     <string name="difficulty_normal">Normal</string>
     <string name="difficulty_hard">Hard</string>
+    <string name="message_adding_songs">Adding the songs and making their tiles, one at a time</string>
+    <string name="message_no_sheet">No sheet of yours for this song yet: record one in Tap Studio</string>
+    <string name="message_no_sheets">No Tap Studio sheets yet</string>
+    <string name="message_export_failed">Couldn\'t make the file</string>
+    <string name="song_takes">Tap Studio recordings: %1$d</string>
+    <string name="action_studio">Tap Studio</string>
+    <string name="action_play_mine">Play my sheet</string>
+    <string name="action_share_taps">Share my taps</string>
+    <string name="sheet_mine">My sheet</string>
 
     <!-- Game -->
     <string name="game_board_description">Game board. Tap each tile as it reaches the line.</string>
@@ -50,6 +59,21 @@
     <string name="judgement_good">Good</string>
     <string name="judgement_miss">Miss</string>
 
+    <!-- Tap Studio -->
+    <string name="studio_title">Tap Studio</string>
+    <string name="studio_intro">Tap along the way you\'d drum your fingers on a table, in the lanes where each note feels right. Keep a finger down for a long tile. When the song ends, your sheet is saved and you can play it.</string>
+    <string name="studio_beat_lines">Beat lines</string>
+    <string name="studio_beat_lines_summary">Faint lines on the beats. Off: a blank sheet.</string>
+    <string name="studio_rec">REC</string>
+    <string name="studio_taps">Taps: %1$d</string>
+    <string name="studio_saved">Sheet saved</string>
+    <string name="studio_saved_body">Taps: %1$d, held down: %2$d. Play it, record it again, or share it to help tune the tile maker.</string>
+    <string name="studio_board_description">Recording board. Tap the lanes along with the music.</string>
+    <string name="action_save_stop">Save and stop</string>
+    <string name="action_start_over">Start over</string>
+    <string name="action_discard">Discard</string>
+    <string name="action_record_again">Record again</string>
+    <string name="share_taps_title">Share Tap Studio sheets</string>
     <!-- Results -->
     <string name="results_new_best">New best</string>
     <string name="results_score">Score</string>
@@ -93,7 +117,10 @@
     <string name="color_option">Color %1$d</string>
     <string name="settings_effects">Effects</string>
     <string name="settings_effects_summary">Bursts, sparks, flashes and the pulsing line. Turn off for a calmer screen.</string>
-    <string name="settings_about">About</string>
+    <string name="settings_tuning">Tuning</string>
+    <string name="settings_share_sheets">Share my Tap Studio sheets</string>
+    <string name="settings_share_sheets_summary">Songs recorded: %1$d. One file with your taps and what Open Tiles made of each song, to help tune the tile maker. You choose where it goes.</string>
+    <string name="settings_share_sheets_none">Record a song in Tap Studio first: long-press a song.</string>    <string name="settings_about">About</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_privacy">No permissions and no internet: your songs never leave your phone.</string>
     <string name="about_source">Source code</string>

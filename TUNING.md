@@ -1,0 +1,102 @@
+# Tuning the tile maker with your own sheets
+
+The next tile maker follows the **lead** (the sung syllables, the hook when nobody sings), the
+way you'd drum your fingers on a table while listening, a notch harder (SPEC.md, D-32). The
+target for it is your own tapping: sheets recorded in **Tap Studio**. This page says how to
+record and send them, and what the file holds.
+
+## 1. Record
+
+1. Calibrate first: Settings → **Calibrate timing**, with the headphones or speaker you play with.
+   Then your taps line up with the music.
+2. Long-press a song → **Tap Studio** → **Start**. After a two-second count-in the song plays on
+   a blank board.
+3. Tap along the way you'd drum on a table, in the lane that feels right for each note (higher
+   notes to the right if that feels natural; any lane is fine). **Keep a finger down** on notes
+   that ring on: that's a long tile.
+4. Tap the whole song if you can. Back pauses; **Save and stop** keeps what you tapped.
+5. **Play my sheet** plays it back as a level. Record again if it felt off: every take is kept,
+   the newest is the one played.
+
+Most useful: **4–6 songs** of the music you play most (pop with vocals, EDM, rock), **each
+twice** if you can. Two takes of the same song show which taps you always make and which come
+and go, so the engine doesn't chase noise.
+
+## 2. Send
+
+1. Settings → Tuning → **Share my Tap Studio sheets** (every recorded song in one file), or
+   **Share my taps** in a song's dialog.
+2. Get the file onto this PC (save it to Drive, email it to yourself, Quick Share…) and put it
+   in `tuning/taps/`.
+3. Copy the same songs' audio files into `tuning/songs/`.
+
+Both folders are git-ignored: your songs and your taps stay on this PC and are never committed
+or uploaded. (Taps can go into the repository as test data later, if you want.)
+
+## 3. What happens with them
+
+On the PC each song is analyzed with heavier tools than a phone can run in seconds (vocal
+separation, note transcription, beat tracking). Candidate rules are scored by how well they
+predict your taps: hits within ±50 ms, the extra notes of "a notch harder", long tiles, and how
+the lanes move. What fits best becomes the new engine (round 4), with its rules and numbers in
+SPEC-04.
+
+## File format
+
+`open-tiles-taps`, version 1: UTF-8 JSON, one file for one or more songs.
+
+```json
+{
+  "format": "open-tiles-taps",
+  "formatVersion": 1,
+  "app": "0.3.12",
+  "chartVersion": 5,
+  "device": "Google Pixel 8",
+  "androidSdk": 36,
+  "exportedAt": 1765372800000,
+  "offsetMs": 40,
+  "songs": [
+    {
+      "title": "Song title",
+      "artist": "Artist",
+      "fileName": "song.mp3",
+      "durationMs": 215000,
+      "bpm": 120.0,
+      "beatsPerBar": 4,
+      "downbeat": 0,
+      "beats": [512, 1012, 1511],
+      "levels": {
+        "EASY": { "tileBeats": 1.0, "tiles": [{ "beat": 3.0, "lane": 1, "hold": 0.0 }] },
+        "NORMAL": { "tileBeats": 0.5, "tiles": [] },
+        "HARD": { "tileBeats": 0.5, "tiles": [] }
+      },
+      "takes": [
+        {
+          "id": "1765372700000",
+          "recordedAt": 1765372700000,
+          "offsetMs": 40,
+          "endMs": 214500,
+          "complete": true,
+          "taps": [{ "ms": 2034, "lane": 2, "holdMs": 95 }]
+        }
+      ]
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `app`, `chartVersion` | App version, and the tile maker's version that made `levels` |
+| `offsetMs` (top) | The timing offset in Settings when the file was made |
+| `fileName` | The song file's name, to find the same song in `tuning/songs/` (a shared song's private copy has a made-up name; then go by title and artist) |
+| `beats` | The app's beat grid: beat times in ms from the start of the audio |
+| `levels` | The app's own Easy, Normal and Hard: `tileBeats` is a row in beats; a tile's `beat` counts beats on `beats` (12.5 is halfway between beats 12 and 13); `hold` is how many beats a long tile lasts |
+| `takes[].offsetMs` | The timing offset during that recording, **already taken off** every tap |
+| `takes[].endMs`, `complete` | Song time when the recording stopped, and whether it reached the end |
+| `taps[].ms` | Song time (ms from the start of the audio) when the finger touched the glass, timed on the audio clock |
+| `taps[].lane` | 0–3, left to right (also when the app is in Hebrew) |
+| `taps[].holdMs` | How long the finger stayed down |
+
+The file has no audio. The app writes it to its cache and hands it only to the app picked in the
+share sheet; Open Tiles itself still has no internet permission.

@@ -34,6 +34,9 @@ object AppIcons {
     val Warning: ImageVector by lazy { icon("Warning", "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z") }
     val Info: ImageVector by lazy { icon("Info", "M3 3h18v18H3V3zm8 4v2h2V7h-2zm0 4v6h2v-6h-2z", evenOdd = true) }
 
+    /** Sending a file out of the app: an arrow up out of a tray (Material "File upload"). */
+    val Share: ImageVector by lazy { icon("Share", "M5 20h14v-2H5v2zM5 10h4v6h6v-6h4l-7-7-7 7z") }
+
     // Auto-mirrored (flipped in right-to-left languages such as Hebrew)
     val ArrowBack: ImageVector by lazy {
         icon("ArrowBack", "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z", autoMirror = true)
@@ -43,6 +46,9 @@ object AppIcons {
     val Watch: ImageVector by lazy { eye() }
     val Star: ImageVector by lazy { star(filled = true) }
     val StarOutline: ImageVector by lazy { star(filled = false) }
+
+    /** Recording: a sharp-edged dot (an octagon). */
+    val Record: ImageVector by lazy { polygons("Record", listOf((0 until 8).map { point(8f, 22.5 + it * 45.0) })) }
 }
 
 private fun icon(name: String, path: String, autoMirror: Boolean = false, evenOdd: Boolean = false): ImageVector =

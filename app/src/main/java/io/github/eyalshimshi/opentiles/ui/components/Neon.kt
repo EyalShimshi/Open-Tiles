@@ -10,6 +10,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -347,14 +349,14 @@ fun NeonPanel(
     )
 }
 
-/** A dialog in a glowing panel. */
+/** A dialog in a glowing panel; its content scrolls when it is taller than the screen. */
 @Composable
 fun NeonDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         NeonPanel(Modifier.fillMaxWidth(), glow = true, padding = 20.dp) {
             GlowText(title.uppercase(), style = MaterialTheme.typography.titleLarge, maxLines = 2)
             Spacer(Modifier.height(16.dp))
-            content()
+            Column(Modifier.verticalScroll(rememberScrollState()), content = content)
         }
     }
 }

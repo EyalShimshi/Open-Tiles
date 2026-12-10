@@ -9,12 +9,13 @@ import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.data.Song
 import io.github.eyalshimshi.opentiles.game.BeatClock
 import io.github.eyalshimshi.opentiles.game.Chart
-import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.game.Failure
 import io.github.eyalshimshi.opentiles.game.GameResult
 import io.github.eyalshimshi.opentiles.game.GameSession
 import io.github.eyalshimshi.opentiles.game.Judgement
 import io.github.eyalshimshi.opentiles.game.LANES
+import io.github.eyalshimshi.opentiles.game.Level
+import io.github.eyalshimshi.opentiles.game.Sheet
 import io.github.eyalshimshi.opentiles.game.SmoothClock
 import io.github.eyalshimshi.opentiles.game.Tile
 import io.github.eyalshimshi.opentiles.game.TileEvent
@@ -39,7 +40,10 @@ class GameController(
     context: Context,
     val song: Song,
     chart: Chart,
-    val difficulty: Difficulty,
+    /** What is played: a level Open Tiles made, or the player's own sheet... */
+    val sheet: Sheet,
+    /** ...and its tiles. */
+    level: Level,
     private val settings: AppSettings,
     /** The game plays itself, with a tick on every tile: to see and hear that tiles sit on the music. */
     val demo: Boolean,
@@ -61,8 +65,8 @@ class GameController(
     )
 
     val clock = BeatClock(chart.beats)
-    val tiles: List<Tile> = chart.level(difficulty).tiles
-    val tileBeats: Double = chart.level(difficulty).tileBeats
+    val tiles: List<Tile> = level.tiles
+    val tileBeats: Double = level.tileBeats
     /** Index of a beat that starts a bar. */
     val downbeat: Int = chart.downbeat
     val beatsPerBar: Int = chart.beatsPerBar.coerceAtLeast(1)

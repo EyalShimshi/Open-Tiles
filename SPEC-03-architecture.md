@@ -49,10 +49,10 @@ No DI framework, no annotation processing, no navigation library, no image libra
 | Package | Contents | Android-free? |
 |---|---|---|
 | `analysis` | Resampler, log-mel, Beat This! runner and peak picking, beat grid, features, onsets, the fallback tracker, chart generator, `SongAnalysis` | Yes: unit-tested on the JVM (ONNX Runtime has a JVM build) |
-| `game` | Chart model, `BeatClock`, game rules (`GameSession`), smoothing clock | Yes |
+| `game` | Chart model, `BeatClock`, game rules (`GameSession`), smoothing clock, `Sheet`, Tap Studio takes and `SheetMaker` | Yes |
 | `audio` | `PcmReader`, `SongAnalyzer`, `SongPlayer`; `DemoSong` (pure) | Partly |
-| `data` | Settings, library and chart storage, `SongLibrary`, artwork colors | No |
-| `play` | `GameController`: one game | No |
+| `data` | Settings, library, chart and take storage, `SongLibrary`, artwork colors, the Tap Studio export | No |
+| `play` | `GameController`: one game; `StudioController`: one Tap Studio recording | No |
 | `ui` | View model, screens, components, theme | No |
 
 ## 4. Audio and the clock
@@ -77,6 +77,8 @@ The hard part of a rhythm game is that the picture and the sound must agree.
 - Visible tiles are found with a binary search on tile beats; a frame draws only those, plus the scrolling beat lines.
 - Touches: one `pointerInput` handler reads every pointer's down and up, so several fingers work. The lane is the x position ÷ the lane width (within 22% of a lane's edge, the next lane counts too); the touch's beat position (from its y) lets Classic mode tell a tile from the empty board.
 - Classic failure: the board eases back over 0.5 s to show the tile that got away, which blinks for 0.5 s.
+- **Tap Studio** (`StudioController`) uses the same player, clock, visual lead, offset and touch timing, but its board scrolls in plain time (2.6 s below a line at 25% of the height), because a recording has no rows yet. Each tap is a mark (start, lane, end); an open mark's end follows the song until the finger lifts. Marks are drawn newest-first back to the bottom of the board (long tiles up to 20 s back).
+- The game plays a `Sheet` (`Made(difficulty)` or `Mine`) with its `Level`; best scores are kept by the sheet's key (`EASY`… or `MINE`).
 
 ## 6. Storage
 
@@ -86,6 +88,8 @@ The hard part of a rhythm game is that the picture and the sound must agree.
 | Song list, best scores | `files/library.json` | kotlinx.serialization, written atomically (temp file + rename) |
 | Charts | `files/charts/<id>.json` | [SPEC-04 §8](SPEC-04-engine.md#8-chart-format) |
 | Shared songs | `files/songs/<id>.<ext>` | Copies of songs shared from other apps |
+| Tap Studio takes | `files/takes/<id>.json` | All takes of a song, oldest first, written atomically |
+| Tap Studio export | `cache/exports/open-tiles-taps-….json` | The newest export only; shared through `FileProvider` ([TUNING.md](TUNING.md)) |
 | Metronome | `cache/metronome-v1.wav` | Generated for calibration |
 | Artwork | `files/artwork/<id>.jpg` | 256 px square JPEG |
 | Demo song | `files/demo/ode-to-joy.wav` | 22,050 Hz mono WAV, about 1.7 MB |
@@ -95,7 +99,7 @@ Picked song files are never copied: the library keeps their content URI with a p
 
 ## 7. Adding a song
 
-1. `ACTION_OPEN_DOCUMENT` for `audio/*` (and `application/ogg`).
+1. `ACTION_OPEN_DOCUMENT` for `audio/*` (and `application/ogg`), several files at once allowed.
 2. `takePersistableUriPermission(FLAG_GRANT_READ_URI_PERMISSION)`.
 3. Tags with `MediaMetadataRetriever` (title, artist, duration, artwork); the file name as the fallback title.
 4. Artwork: centre-cropped, scaled to 256 px; its dominant colorful hue becomes the board's seed.
@@ -106,6 +110,7 @@ Picked song files are never copied: the library keeps their content URI with a p
 ## 8. Permissions and security
 
 - **No permissions** in the manifest, no `INTERNET`. Crash reports and the source link open in the browser through intents.
+- **Sharing taps:** an unexported `FileProvider` (`<package>.files`) serves only `cache/exports/`; the share intent grants read access to that one file, to the app the player picks.
 - The signing key is only in encrypted repository secrets ([SPEC-05 §4](SPEC-05-quality-release.md#4-signing)).
 - R8 shrinks and obfuscates release builds; serializers are called directly. One keep rule: `ai.onnxruntime.**` (its native code looks up Java names).
 

@@ -56,8 +56,16 @@ The engine is in `app/src/main/java/io/github/eyalshimshi/opentiles/analysis/` (
 
 - **Raise `ChartGenerator.VERSION` whenever charts change.** Phones then remake every song's tiles at the next launch; the stored charts are only a cache.
 - **Tuning values** live in one place each: difficulty rules in `ChartGenerator.kt` (`rulesFor`), its constants in `SongMap`'s companion; grid thresholds in `BeatGridBuilder`; onset settings in `OnsetDetector`; board geometry (rows, line) in `GameController`'s companion; timing windows and points in `GameSession.kt` (`Timing`, `Judgement`).
-- **Tests:** `AnalysisTest` (resampler, log-mel, windows, peaks, grid, onsets, the demo song with the fallback tracker and every chart rule), `BeatModelTest` (the Kotlin pipeline against the original Python Beat This!, and the demo song with the model; skipped without the exported model), `GameSessionTest` (rules, scoring, autoplay). They print what they measure; CI copies those lines to the run's Summary page.
+- **Tests:** `AnalysisTest` (resampler, log-mel, windows, peaks, grid, onsets, the demo song with the fallback tracker and every chart rule), `BeatModelTest` (the Kotlin pipeline against the original Python Beat This!, and the demo song with the model; skipped without the exported model), `GameSessionTest` (rules, scoring, autoplay), `TapSheetTest` (Tap Studio recordings into sheets). They print what they measure; CI copies those lines to the run's Summary page.
 - Best scores stay when charts are remade, though the old score may have been on a different chart.
+
+## Tuning data from Tap Studio
+
+The owner's own sheets are the target for the tile maker (SPEC.md D-32 to D-34; how to record and send them, and the file format: [TUNING.md](TUNING.md)).
+
+- Files go in `tuning/taps/`, the songs they were tapped to in `tuning/songs/`. Both folders are git-ignored: the songs must never be committed (copyright), and the taps are the owner's personal data unless he asks for them to be added as test data.
+- A tap's `ms` is on the audio clock with the timing offset already taken off; the export also carries the app's beat grid and levels at that `chartVersion`, so the app's tiles and the owner's taps can be compared without re-running the app.
+- A recording's playable sheet is made by `SheetMaker` (`game/TapSheet.kt`, SPEC-04 §11). Its rules can change freely: recordings are kept raw.
 
 ## The beat model
 

@@ -56,7 +56,7 @@ Research on 2026-11-29 (GitHub, F-Droid, Google Play, papers). Full notes are in
 Priorities: **P0** must be in v0.1, **P1** next rounds, **P2** later.
 
 ### F-01 Add a song (P0)
-Pick an audio file with the system file picker (or share one to the app, F-16); the song appears at once and its tiles are made in the background.
+Pick one or more audio files with the system file picker (or share one to the app, F-16); the songs appear at once and their tiles are made in the background, one song at a time.
 - No permission prompt; MP3, M4A/AAC, Ogg, Opus, FLAC and WAV work.
 - Title, artist and artwork come from the file's tags; without a title, the file name.
 - Adding the same file again doesn't duplicate it.
@@ -100,10 +100,10 @@ The best game per song and difficulty is kept and shown in the list and the song
 A synthesized "Ode to Joy" (public-domain melody) with bass and drums is in the list from the first launch, playable offline.
 
 ### F-11 Song dialog (P0)
-Artwork, title, artist, BPM, how long the tiles took, best scores per level; Play, Watch demo (F-19), Make tiles again, Remove from Open Tiles (the file stays on the phone; a shared song's copy is deleted).
+Artwork, title, artist, BPM, how long the tiles took, the number of Tap Studio recordings, best scores per level (and for My sheet); Play, Watch demo (F-19), Tap Studio (F-21), Play my sheet and Share my taps (F-22, F-23, once recorded), Make tiles again, Remove from Open Tiles (the file stays on the phone; a shared song's copy and its recordings are deleted). The dialog scrolls on small screens.
 
 ### F-12 Settings (P0)
-Game: Classic mode, tile speed (slower, normal, faster), tile ticks (F-20). Timing: offset (±300 ms) and Calibrate timing (F-15). Look: board (Neon, Classic, Song), neon color (8), effects. About: version, privacy line, source code, report a problem, credits, disclaimer.
+Game: Classic mode, tile speed (slower, normal, faster), tile ticks (F-20). Timing: offset (±300 ms) and Calibrate timing (F-15). Look: board (Neon, Classic, Song), neon color (8), effects. Tuning: Share my Tap Studio sheets (F-23). About: version, privacy line, source code, report a problem, credits, disclaimer.
 
 ### F-13 Crash catcher (P0)
 After a crash, the next launch offers Copy details, Report on GitHub (a pre-filled issue) and Close. Nothing is sent automatically.
@@ -128,6 +128,19 @@ The game plays a song by itself on the chosen level, every tile hit exactly on t
 
 ### F-20 Tile ticks (P1, done in v0.2)
 Optional ticks at every tile while playing, mixed into the song (sample-accurate), to hear the chart's timing.
+
+### F-21 Tap Studio (P0 for round 3, done in v0.3)
+Record your own sheet: the song plays (after a 2-second count-in) on a blank 4-lane board; every tap leaves a tile at the line that slides down; a finger kept down makes a long tile.
+- Taps are timed like game taps: the touch's own time against the audio clock, less the timing offset. Taps during the count-in don't count.
+- Optional faint beat lines (off: a blank sheet). Pause (back gesture, leaving the app): Resume, Save and stop, Start over, Discard. Leaving a paused recording keeps it.
+- At the end of the song the recording is saved; then Play my sheet, Record again, Share my taps, Back to songs.
+- Every recording is kept raw (D-33); all takes stay until the song is removed.
+
+### F-22 Play my sheet (P0 for round 3, done in v0.3)
+The newest recording, made playable by SheetMaker ([SPEC-04 §11](SPEC-04-engine.md#11-tap-studio-sheets)): one row per tile, snapped to the beat grid, doubles and long tiles. It plays like any level, with its own best score ("My sheet").
+
+### F-23 Share my taps (P0 for round 3, done in v0.3)
+One JSON file (format in [TUNING.md](TUNING.md)) with the recordings of one song (song dialog, after saving) or of every song (Settings → Tuning), through Android's share sheet. No audio; nothing is sent unless the player picks where it goes.
 
 ## 7. Non-functional requirements
 

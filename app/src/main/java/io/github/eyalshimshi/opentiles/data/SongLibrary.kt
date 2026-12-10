@@ -15,8 +15,9 @@ import io.github.eyalshimshi.opentiles.analysis.ChartGenerator
 import io.github.eyalshimshi.opentiles.audio.DemoSong
 import io.github.eyalshimshi.opentiles.audio.SongAnalyzer
 import io.github.eyalshimshi.opentiles.audio.TooShortException
-import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.game.GameResult
+import io.github.eyalshimshi.opentiles.game.Sheet
+import io.github.eyalshimshi.opentiles.game.Take
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,7 @@ import kotlin.math.min
 class SongLibrary(
     context: Context,
     private val repository: LibraryRepository,
+    private val takes: TakesRepository,
     private val scope: CoroutineScope,
     /** The beat model, loaded on first use (null when it can't run on this phone). */
     private val beatTracker: () -> BeatTracking?,
@@ -214,21 +216,34 @@ class SongLibrary(
                 }
             }
             repository.deleteFiles(song.id)
+            takes.delete(song.id)
             repository.updateNow { songs -> songs.filterNot { it.id == song.id } }
         }
     }
 
-    /** Saves a finished game; returns whether it beat the song's best on that difficulty. */
-    fun record(song: Song, difficulty: Difficulty, result: GameResult): Boolean {
-        val previous = song.best[difficulty.name]
+    /** Saves a finished game; returns whether it beat the song's best on that sheet. */
+    fun record(song: Song, sheet: Sheet, result: GameResult): Boolean {
+        val previous = song.best[sheet.key]
         val better = previous == null || result.score > previous.score ||
             (result.score == previous.score && result.accuracy > previous.accuracy)
         repository.updateSong(song.id) {
-            val best = if (better) it.best + (difficulty.name to Best(result.score, result.accuracy, result.stars)) else it.best
+            val best = if (better) it.best + (sheet.key to Best(result.score, result.accuracy, result.stars)) else it.best
             it.copy(best = best, lastPlayedAt = System.currentTimeMillis())
         }
         return better
     }
+
+    /** Keeps a Tap Studio recording of [song]. */
+    fun saveTake(song: Song, take: Take) {
+        scope.launch {
+            val count = takes.add(song.id, take)
+            repository.updateSong(song.id) { it.copy(takes = count) }
+            Log.i(TAG, "Saved a take of ${song.title}: ${take.taps.size} taps, ${take.endMs} ms")
+        }
+    }
+
+    /** The song's newest Tap Studio recording, or null. */
+    suspend fun latestTake(song: Song): Take? = takes.load(song.id).lastOrNull()
 
     fun artworkFile(song: Song): File? = if (song.hasArtwork) repository.artworkFile(song.id) else null
 

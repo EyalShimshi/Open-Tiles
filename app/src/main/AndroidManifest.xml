@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- No permissions: songs come through the system file picker or are shared to the app, and
-     nothing goes online. -->
+     nothing goes online. Tap Studio files leave only through the share sheet, to the app the
+     player picks. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application
@@ -37,5 +38,16 @@
                 <data android:mimeType="audio/*" />
             </intent-filter>
         </activity>
+
+        <!-- Hands a Tap Studio file to the app chosen in the share sheet (cache/exports only). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

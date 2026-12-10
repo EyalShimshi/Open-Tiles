@@ -6,6 +6,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -147,9 +149,9 @@ fun GameScreen(controller: GameController, settings: AppSettings, onRestart: () 
                 StartTile(controller, phase == Phase.READY, colors)
             }
         }
-        Hud(controller, hud, colors, phase == Phase.PLAYING && !controller.demo)
+        Hud(controller, hud, colors, phase == Phase.PLAYING && !controller.demo) { frameNanos }
         when (phase) {
-            Phase.LOADING, Phase.READY -> ReadyHint(song.title, stringResource(difficultyName(controller.difficulty)), controller.demo, colors)
+            Phase.LOADING, Phase.READY -> ReadyHint(song.title, stringResource(sheetName(controller.sheet)), controller.demo, colors)
             Phase.PAUSED -> Overlay(stringResource(R.string.game_paused), null) {
                 NeonButton(stringResource(R.string.action_resume), controller::resume, Modifier.fillMaxWidth(), icon = AppIcons.PlayArrow)
                 NeonButton(stringResource(R.string.action_restart), onRestart, Modifier.fillMaxWidth(), icon = AppIcons.Refresh, filled = false)
@@ -175,8 +177,8 @@ fun GameScreen(controller: GameController, settings: AppSettings, onRestart: () 
     }
 }
 
-/** Sizes in pixels, worked out once per density. */
-private class Ink(density: Float) {
+/** Sizes in pixels, worked out once per density (also for Tap Studio's board). */
+internal class Ink(density: Float) {
     val gap = 2f * density
     val thin = 1f * density
     val line = 2.5f * density
@@ -318,7 +320,7 @@ private fun DrawScope.drawBoard(controller: GameController, frameNanos: Long, co
 }
 
 /** A waiting tile: solid neon fading from a lighter top, with a bright lower edge, glowing. */
-private fun DrawScope.drawTile(left: Float, top: Float, width: Float, height: Float, colors: BoardColors, ink: Ink, shine: Brush) {
+internal fun DrawScope.drawTile(left: Float, top: Float, width: Float, height: Float, colors: BoardColors, ink: Ink, shine: Brush) {
     val topLeft = Offset(left, top)
     val size = Size(width, height)
     if (colors.glow.alpha > 0f) {
@@ -496,7 +498,7 @@ private fun ReadyHint(title: String, difficulty: String, demo: Boolean, colors: 
 
 /** Pause button, the song's progress, the score and the combo. */
 @Composable
-private fun Hud(controller: GameController, hud: GameController.Hud, colors: BoardColors, canPause: Boolean) {
+private fun Hud(controller: GameController, hud: GameController.Hud, colors: BoardColors, canPause: Boolean, frame: () -> Long) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
@@ -519,7 +521,10 @@ private fun Hud(controller: GameController, hud: GameController.Hud, colors: Boa
             }
             Spacer(Modifier.width(12.dp))
             NeonProgress(
-                progress = { (controller.drawnMs / controller.songLengthMs).toFloat() },
+                progress = {
+                    frame()
+                    (controller.drawnMs / controller.songLengthMs).toFloat()
+                },
                 color = colors.flash,
                 modifier = Modifier
                     .weight(1f)
@@ -581,7 +586,7 @@ private fun JudgementText(hud: GameController.Hud, time: () -> Double, colors: B
 }
 
 @Composable
-private fun Overlay(title: String, body: String?, color: Color = LocalNeon.current.accent, actions: @Composable ColumnScope.() -> Unit) {
+internal fun Overlay(title: String, body: String?, color: Color = LocalNeon.current.accent, actions: @Composable ColumnScope.() -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -594,7 +599,8 @@ private fun Overlay(title: String, body: String?, color: Color = LocalNeon.curre
             padding = 24.dp,
             modifier = Modifier
                 .widthIn(max = 380.dp)
-                .padding(24.dp),
+                .padding(24.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
             GlowText(title.uppercase(), style = MaterialTheme.typography.headlineSmall, color = color)
             if (body != null) {
@@ -609,7 +615,7 @@ private fun Overlay(title: String, body: String?, color: Color = LocalNeon.curre
 
 /** Hides the system bars and keeps the screen on while the game screen is shown. */
 @Composable
-private fun ImmersiveWhilePlaying() {
+internal fun ImmersiveWhilePlaying() {
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true

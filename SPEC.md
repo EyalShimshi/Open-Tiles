@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Status** | v0.2, round 2 (Piano Tiles feel, Beat This! beat grid, neon look) |
+| **Status** | v0.3, round 3 (Tap Studio: the owner's own sheets become the spec for a lead-following engine) |
 | **Date** | 2026-11-29 |
 | **License** | GPL-3.0-or-later |
 | **Distribution** | GitHub Releases (APK, Obtainium) |
@@ -35,6 +35,7 @@
   - holds on ringing notes, doubles two lanes apart on big accents, lanes following the melody with Magic Tiles 3's odd/even alternation.
 - **Game:** forgiving by default; Classic mode plays by Piano Tiles' rules (lowest row first; a tile that gets away or a tap on the empty board ends it). Perfect / Great / Good = 3 / 2 / 1 points, hold bonus, stars, best scores. **Watch demo** plays a song by itself with ticks mixed into the audio; **Calibrate timing** measures the delay by tapping along to a metronome.
 - **Look:** neon, flashy and sharp: always dark, glowing, no rounded corners, Audiowide font; boards Neon, Classic (black on white) and Song (artwork-colored neon). English and Hebrew.
+- **Tap Studio** (round 3): tap your own sheet on a blank board while the song plays, play it, and share the taps (with what the app made of the song, no audio) to tune the tile maker.
 - **Privacy:** no permissions, no internet access, no accounts, no ads, no tracking.
 ## Decision log
 
@@ -71,13 +72,29 @@
 | D-29 | Checking sync | **Watch demo** (autoplay) and optional **tile ticks** mixed into the audio stream at each tile (sample-accurate); **tap-along calibration** sets the offset; the board is drawn two frames ahead | Agent: lets the owner hear whether charts sit on the beat, separately from screen delay |
 | D-30 | Size and ABIs | APK includes ONNX Runtime for arm64-v8a, armeabi-v7a and x86_64 (compressed native libraries) and the 10 MB model | Owner allowed a heavier app; x86_64 for the CI emulator and Chromebooks |
 | D-31 | One analysis at a time | Songs are analyzed one after another | The model's peak memory is about 0.6–0.8 GB |
+| D-32 | Direction | **The lead, not the beat.** A good sheet is what you'd naturally drum on a table while listening, mostly the lead (sung syllables, the hook when nobody sings), a notch harder; held notes are long tiles; lanes follow a logical route. The beat grid stays only as the ruler. The engine is rebuilt (round 4) on the owner's recorded sheets | Owner, round 3: "what makes a good piano sheet is the lead and not the beat… what I would naturally tap my fingers on the table while listening to the song, but ever so slightly harder" |
+| D-33 | Tap Studio | Record your own sheet on a **blank 4-lane board** while the song plays: taps are timed like game taps (the touch's own time against the audio clock, less the timing offset), a finger kept down is a long tile, and everything is kept raw (ms, lane, how long). **SheetMaker** turns a recording into a playable sheet: rows of 1, ½ or ¼ beat from the quick passages, taps snapped to 16ths (or thirds) after taking off the player's overall lateness, doubles, long tiles of whole rows | Owner: "input a song and then get a blank sheet that I would tap myself"; 4 lanes (owner's pick) also record the route |
+| D-34 | Tuning data | **Share my taps** writes one JSON file (`open-tiles-taps` v1, [TUNING.md](TUNING.md)): the taps, the timing offset, the beat grid and the app's own levels; no audio. On the PC the files go in `tuning/taps/` and the same songs in `tuning/songs/` (git-ignored, never uploaded), where the new engine is prototyped and scored against them | Owner: "send you the data in some way so you would get a grip about how I want it to go"; owner agreed to copy the songs to the PC |
+| D-35 | Round 3 order | Tap Studio and Share first (update A); then X-ray, Lab, the music scanner, auto-removal, even volume, lives and Hardest (update B); then the lead engine (round 4) | Owner's pick ("your taps first") |
+| D-36 | Import | Several songs can be picked at once in the file picker (#3) | Requested by glxguard on GitHub; owner picked it |
 ## Next steps
 
-1. **Owner:** install the newest build from the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases). Songs from v0.1 get new tiles automatically on the first launch.
-2. **Owner:** run *Create release signing key* once (MAINTAINING.md, *Signing key*), so later builds install as updates instead of needing an uninstall.
-3. **Check the beat:** long-press a song → *Watch demo*. The ticks are mixed into the song at every tile: if they land on the beat, the chart is right. Then *Calibrate timing* in Settings and play.
-4. **Report per song:** the song, the level, the moment, and whether tiles were early/late, too dense/sparse, or in odd lanes. This tunes SPEC-04 §7.3.
-5. Round 3 menu: [06 §1](SPEC-06-roadmap-risks.md#1-milestones).
+1. **Owner:** install the newest build from the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases). Your songs keep their tiles; nothing to redo.
+2. **Tap your sheets:** long-press a song → **Tap Studio** → Start, and tap the whole song the way you'd drum on a table, in the lanes that feel right (keep a finger down for a long tile). 4–6 songs of pop, EDM and rock; each twice if you can.
+3. **Send them:** Settings → Tuning → **Share my Tap Studio sheets**, and get the file into `U:\Open-Tiles\tuning\taps\` (Drive, email, Quick Share…). Copy the same songs' files into `U:\Open-Tiles\tuning\songs\` ([TUNING.md](TUNING.md)).
+4. **Next update (round 3, B):** X-ray, Lab sliders, music scanner, auto-removal of deleted songs, even volume, lives, Hardest.
+5. **Round 4:** the lead-following engine, built and scored on your sheets.
+6. Still open from round 2: *Create release signing key* (MAINTAINING.md), so builds install as updates.
+
+## Implementation notes — round 3 (v0.3)
+
+| Owner asked | v0.3 does | Why / next step |
+|---|---|---|
+| A blank sheet to tap myself | **Tap Studio**: the song plays on a blank board; each tap leaves a tile at the line that slides down, so the sheet writes itself; optional faint beat lines (off by default); pause, save and stop, start over, discard | The studio's line is near the top (25%) so most of the screen shows what was tapped; the game keeps its line at 75% |
+| Holds | A finger down for 300 ms and 1.5 rows or more becomes a long tile of whole rows, cut where its lane is tapped next | Every recording keeps exact press lengths, so the rule can change later |
+| Play it | **Play my sheet** (song dialog, or right after saving) plays the newest recording; it has its own best score ("My sheet") | Choosing among takes later |
+| Send you the data | **Share my taps** (song dialog, after saving, and Settings → Tuning for all songs) through Android's share sheet; the app still has no internet permission | Format in [TUNING.md](TUNING.md) |
+| Import many songs (#3) | The file picker allows several songs; they are analyzed one after another | — |
 
 ## Implementation notes — round 2 (v0.2)
 

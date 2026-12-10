@@ -230,13 +230,40 @@ downbeats. The strongest win, spaced by the level's minimum. The two tiles are *
 
 ## 10. Later
 
+- **The lead-following engine (round 4, D-32):** tiles from the lead's notes (vocal syllables,
+  the hook when nobody sings) rather than the loudest attacks, built and scored on the owner's
+  Tap Studio sheets ([TUNING.md](TUNING.md)). Research on running vocal separation and note
+  transcription on the phone is in SPEC-06.
 - Song structure (chroma self-similarity) for identical patterns in repeated sections.
 - Per-section meter and swing.
 - `final0` (80 MB) if `small0` misses beats on real songs; a foreground service if long analyses
   get killed in the background.
 - Note-accurate melody (e.g. Basic Pitch) for Piano mode.
 
-## 11. References
+## 11. Tap Studio sheets
+
+A Tap Studio recording keeps every tap raw: song time (ms, on the audio clock, timing offset
+already removed), lane, and how long the finger stayed down (D-33). `SheetMaker` (in
+`game/TapSheet.kt`) turns it into a level on the song's beat grid:
+
+1. **Onsets:** taps less than 0.12 beat apart are one onset (two thumbs at once).
+2. **Row:** the longest of 1, ½ and ¼ beat that is at most 1.15 × the 5th percentile of the gaps
+   between onsets (so the quick passages fit; ¼ when even that is too long).
+3. **Grid:** 16ths, or thirds of a beat when they fit with less than 0.6 × the error (16 onsets
+   or more). The player's overall lateness against that grid (the median distance to it) is taken
+   off first, then every onset snaps to the nearest grid point.
+4. **Rows:** onsets on the same point share a row, at most two tiles in different lanes (a
+   double).
+5. **One row apart:** an onset less than a row after the previous row joins it as a double when it
+   is at most half a row later and in another lane; otherwise it is left out.
+6. **Long tiles:** a tap alone in its row, held 300 ms or more and at least 1.5 rows, becomes a
+   long tile of whole rows (at least two), cut where its lane's next tile starts (other lanes may
+   be tapped meanwhile).
+
+`TapSheetTest` checks each rule (steady late taps, eighths, doubles, long tiles and their cut,
+taps too close, triplets, nothing playable) and that every sheet stays playable.
+
+## 12. References
 
 - F. Foscarin, J. Schlüter, G. Widmer, "Beat this! Accurate beat tracking without DBN
   postprocessing", ISMIR 2024; github.com/CPJKU/beat_this (MIT).

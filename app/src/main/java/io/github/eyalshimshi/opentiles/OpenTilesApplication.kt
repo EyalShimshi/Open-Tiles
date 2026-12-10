@@ -7,6 +7,8 @@ import io.github.eyalshimshi.opentiles.analysis.BeatTracking
 import io.github.eyalshimshi.opentiles.data.LibraryRepository
 import io.github.eyalshimshi.opentiles.data.SettingsRepository
 import io.github.eyalshimshi.opentiles.data.SongLibrary
+import io.github.eyalshimshi.opentiles.data.TakesRepository
+import io.github.eyalshimshi.opentiles.data.TapExporter
 import io.github.eyalshimshi.opentiles.data.openTilesPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,11 +20,15 @@ class AppContainer(private val application: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val settings = SettingsRepository(application.openTilesPreferences())
     private val repository = LibraryRepository(application.filesDir, scope)
+    private val takes = TakesRepository(application.filesDir)
 
     /** Beat This!, loaded the first time a song is analyzed; null if it can't run here. */
     private val beatModel: BeatTracking? by lazy { loadBeatModel() }
 
-    val library = SongLibrary(application, repository, scope) { beatModel }
+    val library = SongLibrary(application, repository, takes, scope) { beatModel }
+
+    /** Tap Studio recordings as a file to share, for tuning the tile maker. */
+    val exporter = TapExporter(application, repository, takes)
 
     suspend fun loadChart(songId: String) = repository.loadChart(songId)
 

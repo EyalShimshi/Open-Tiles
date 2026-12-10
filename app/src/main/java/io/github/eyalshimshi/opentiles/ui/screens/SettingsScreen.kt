@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.eyalshimshi.opentiles.BuildConfig
 import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.data.AppSettings
@@ -58,6 +60,8 @@ import kotlin.math.roundToInt
 fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -> Unit, onCalibrate: () -> Unit) {
     BackHandler(onBack = onBack)
     val uriHandler = LocalUriHandler.current
+    val songs by viewModel.songs.collectAsStateWithLifecycle()
+    val recorded = songs.orEmpty().count { it.takes > 0 }
     Column(Modifier.fillMaxSize()) {
         NeonTopBar(stringResource(R.string.settings_title), onBack)
         Column(
@@ -113,6 +117,18 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                     summary = stringResource(R.string.settings_effects_summary),
                     checked = settings.effects,
                     onChange = viewModel::setEffects,
+                )
+            }
+
+            SettingsGroup(stringResource(R.string.settings_tuning)) {
+                ClickRow(
+                    title = stringResource(R.string.settings_share_sheets),
+                    summary = if (recorded > 0) {
+                        stringResource(R.string.settings_share_sheets_summary, recorded)
+                    } else {
+                        stringResource(R.string.settings_share_sheets_none)
+                    },
+                    onClick = { if (recorded > 0) viewModel.shareTaps() },
                 )
             }
 

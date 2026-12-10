@@ -44,9 +44,11 @@ data class Song(
     /** How long making the tiles took, in ms. */
     val analysisMs: Long = 0,
     val problem: SongProblem? = null,
-    /** Best games by difficulty name. */
+    /** Best games by sheet: a difficulty's name, or "MINE" for the player's own sheet. */
     val best: Map<String, Best> = emptyMap(),
     val lastPlayedAt: Long = 0,
+    /** How many Tap Studio recordings the song has. */
+    val takes: Int = 0,
 )
 
 /** The song list, charts and artwork, stored as files in the app's private storage. */

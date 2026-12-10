@@ -1,11 +1,20 @@
 package io.github.eyalshimshi.opentiles.ui
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.ui.components.CrashDialog
 import io.github.eyalshimshi.opentiles.ui.screens.CalibrationScreen
@@ -13,6 +22,8 @@ import io.github.eyalshimshi.opentiles.ui.screens.GameScreen
 import io.github.eyalshimshi.opentiles.ui.screens.HomeScreen
 import io.github.eyalshimshi.opentiles.ui.screens.ResultsScreen
 import io.github.eyalshimshi.opentiles.ui.screens.SettingsScreen
+import io.github.eyalshimshi.opentiles.ui.screens.StudioScreen
+import java.io.File
 
 /** File types offered in the system file picker: any audio, and Ogg files some phones label differently. */
 private val AUDIO_TYPES = arrayOf("audio/*", "application/ogg")
@@ -21,11 +32,19 @@ private val AUDIO_TYPES = arrayOf("audio/*", "application/ogg")
 fun OpenTilesApp(viewModel: MainViewModel, settings: AppSettings) {
     val screen by viewModel.screen.collectAsStateWithLifecycle()
     val crash by viewModel.crashReport.collectAsStateWithLifecycle()
+    val share by viewModel.shareFile.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     // The system file picker needs no storage permission; access lasts until the song is removed.
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) viewModel.addSong(uri)
+    // Several songs can be picked at once.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) viewModel.addSongs(uris)
     }
     val pick = { picker.launch(AUDIO_TYPES) }
+    LaunchedEffect(share) {
+        val file = share ?: return@LaunchedEffect
+        viewModel.shareStarted()
+        shareFile(context, file)
+    }
     if (settings.effects) {
         Crossfade(targetState = screen, label = "screen") { current ->
             ScreenContent(current, viewModel, settings, pick)
@@ -53,6 +72,9 @@ private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: Ap
                 onPick = pick,
                 onPlay = { viewModel.play(it) },
                 onDemo = { viewModel.play(it, demo = true) },
+                onStudio = viewModel::openStudio,
+                onPlaySheet = { viewModel.playSheet(it) },
+                onShareTaps = { viewModel.shareTaps(it) },
                 onRemake = viewModel::remakeTiles,
                 onRemove = viewModel::removeSong,
                 onDifficulty = viewModel::setDifficulty,
@@ -71,6 +93,14 @@ private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: Ap
             onRestart = viewModel::playAgain,
             onExit = viewModel::goHome,
         )
+        is Screen.Studio -> StudioScreen(
+            controller = screen.controller,
+            settings = settings,
+            onPlaySheet = { take -> viewModel.playSheet(screen.controller.song, take) },
+            onRecordAgain = { viewModel.openStudio(screen.controller.song) },
+            onShare = { viewModel.shareTaps(screen.controller.song) },
+            onExit = viewModel::goHome,
+        )
         is Screen.Results -> ResultsScreen(
             results = screen,
             artwork = viewModel.artworkFile(screen.song),
@@ -78,5 +108,25 @@ private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: Ap
             onHome = viewModel::goHome,
             onCalibrate = viewModel::openCalibration,
         )
+    }
+}
+
+/** Offers [file] to the apps that can take it (email, chat, cloud storage, Quick Share…). */
+private fun shareFile(context: Context, file: File) {
+    try {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, file.name)
+            // The chosen app may read the file, and only this file.
+            clipData = ClipData.newRawUri(file.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send, context.getString(R.string.share_taps_title)))
+    } catch (e: ActivityNotFoundException) {
+        Log.w("OpenTiles", "No app can take the file", e)
+    } catch (e: IllegalArgumentException) {
+        Log.w("OpenTiles", "Can't share $file", e)
     }
 }
