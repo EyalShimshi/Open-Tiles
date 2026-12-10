@@ -111,14 +111,14 @@
     <string name="lab_off_beats">צלילים בין הפעמות</string>
     <string name="lab_off_beats_summary">גבוה יותר: יותר צלילים בין הפעמות (מרגיל ומעלה).</string>
     <string name="lab_repeat_bars">תיבות חוזרות דומות</string>
-    <string name="lab_repeat_bars_summary">כמה תיבות שחוזרות על עצמן מקבלות את אותו קצב.</string>
+    <string name="lab_repeat_bars_summary">כמה תיבות שנשמעות דומה מקבלות את אותו קצב ואותם נתיבים.</string>
     <string name="lab_pulse">פעמה קבועה</string>
     <string name="lab_pulse_summary">בקל וברגיל מקישים על הפעמה בתיבות רועשות, גם כשאין צליל בולט.</string>
     <string name="lab_how_many">כמה</string>
     <string name="lab_density">אריחים</string>
     <string name="lab_density_summary">כמה שורות מקבלות אריח, בכל הרמות.</string>
     <string name="lab_contrast">חלקים רועשים מול שקטים</string>
-    <string name="lab_contrast_summary">כמה חלקים רועשים עמוסים יותר. 0: אותו דבר בכל מקום.</string>
+    <string name="lab_contrast_summary">כמה חלקים עוצמתיים עמוסים יותר, וכמה חלקים שקטים נשארים דלילים. 0: אותו דבר בכל מקום.</string>
     <string name="lab_row_length">אורך שורה</string>
     <string name="lab_row_length_summary">שורות ארוכות זזות לאט ושומרות פחות צלילים מהירים; קצרות להפך.</string>
     <string name="lab_long_and_doubles">אריחים ארוכים וכפולים</string>
@@ -175,6 +175,8 @@
     <string name="settings_even_volume">עוצמה אחידה</string>
     <string name="settings_even_volume_summary">כל שיר מתנגן בערך באותה עוצמה: שירים שקטים חזק יותר, רועשים חלש יותר.</string>
     <string name="settings_volume">עוצמת המשחק</string>
+    <string name="settings_vibration">רטט בפגיעה באריח</string>
+    <string name="settings_vibration_summary">רטט קל על כל אריח שפוגעים בו, וחזק יותר על טעות.</string>
     <string name="settings_lives">חיים</string>
     <string name="settings_lives_summary">כל טעות עולה חיים אחד; המשחק נגמר כשלא נשארו. 1 הוא החוק המקורי.</string>
     <string name="settings_lab_summary">כל כלל של יוצר האריחים על מחוון, עם ניסיון על שיר.</string>

@@ -276,8 +276,9 @@ class AnalysisTest {
     }
 
     @Test
-    fun hardStaysBusyOnASparseSong() {
-        // A click every 1.2 s over a quiet pad: little to make tiles from.
+    fun hardestStaysBusyOnASparseSong() {
+        // A click every 1.2 s over a quiet pad: little to make tiles from. Hard follows the song, as
+        // a player taps it; Hardest stays busy however sparse the song (#4).
         val rate = LogMel.SAMPLE_RATE
         val clicks = clickTrack((0 until 24).map { 0.6 + it * 1.2 }, 30.0)
         val samples = FloatArray(clicks.size) { clicks[it] + (0.05 * sin(2 * PI * 220.0 * it / rate)).toFloat() }
@@ -287,9 +288,36 @@ class AnalysisTest {
         val clock = BeatClock(chart.beats)
         fun perSecond(difficulty: Difficulty): Double = chart.level(difficulty).tiles.count { clock.timeOf(it.beat) in 5000.0..25000.0 } / 20.0
         println("Sparse song, tiles per second from 5 to 25 s: " + Difficulty.entries.joinToString { "$it ${"%.2f".format(perSecond(it))}" })
-        assertTrue("Hard stays busy", perSecond(Difficulty.HARD) >= 2.0)
-        assertTrue("Hardest is busier still", perSecond(Difficulty.HARDEST) >= 3.0)
-        assertTrue("Easy stays easy", perSecond(Difficulty.EASY) < perSecond(Difficulty.HARD))
+        assertTrue("Hardest stays busy", perSecond(Difficulty.HARDEST) >= 2.5)
+        assertTrue("Hardest is busier than Hard", perSecond(Difficulty.HARDEST) > perSecond(Difficulty.HARD))
+        assertTrue("Easy is the least busy", perSecond(Difficulty.EASY) <= perSecond(Difficulty.HARD))
+        checkPlayable(chart)
+    }
+
+    @Test
+    fun quietPassagesStaySparse() {
+        // Soft clicks over a soft pad for 16 s, then loud ones: a player taps the quiet part sparsely
+        // and fills the loud one (SPEC-04 §13), and so does Hard.
+        val rate = LogMel.SAMPLE_RATE
+        val clicks = clickTrack((0 until 128).map { 0.5 + it * 0.25 }, 34.0)
+        val samples = FloatArray(clicks.size) {
+            val quiet = it < 16.4 * rate
+            val pad = (if (quiet) 0.006 else 0.1) * sin(2 * PI * 220.0 * it / rate)
+            (if (quiet) 0.06f else 1f) * clicks[it] + pad.toFloat()
+        }
+        val audio = MonoAudio(ShortArray(samples.size) { (samples[it] * 32767).roundToInt().coerceIn(-32768, 32767).toShort() }, samples.size)
+        val chart = SongAnalysis.analyze(audio, tracker = null, seed = 11) {}.chart
+        describe("Soft, then loud clicks", chart)
+        val clock = BeatClock(chart.beats)
+        fun rows(difficulty: Difficulty, from: Double, to: Double): Int =
+            chart.level(difficulty).tiles.map { it.beat }.distinct().count { clock.timeOf(it) in from..to }
+        for (difficulty in Difficulty.entries) {
+            println("Soft, then loud clicks, $difficulty: ${rows(difficulty, 2000.0, 15000.0)} rows in the soft part, ${rows(difficulty, 19000.0, 32000.0)} in the loud part")
+        }
+        val quiet = rows(Difficulty.HARD, 2000.0, 15000.0)
+        val loud = rows(Difficulty.HARD, 19000.0, 32000.0)
+        assertTrue("Hard: the soft part still has tiles ($quiet rows)", quiet >= 4)
+        assertTrue("Hard: the loud part ($loud rows) is at least twice as busy as the soft one ($quiet)", loud >= 2 * quiet)
         checkPlayable(chart)
     }
 

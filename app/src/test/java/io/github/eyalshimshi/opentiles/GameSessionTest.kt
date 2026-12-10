@@ -6,6 +6,7 @@ import io.github.eyalshimshi.opentiles.game.GameSession
 import io.github.eyalshimshi.opentiles.game.Judgement
 import io.github.eyalshimshi.opentiles.game.SmoothClock
 import io.github.eyalshimshi.opentiles.game.Tile
+import io.github.eyalshimshi.opentiles.play.holdTicksBy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -118,6 +119,17 @@ class GameSessionTest {
         letGo.release(7, 1400.0)
         assertTrue(letGo.isBroken(0))
         assertEquals(3, letGo.score)
+    }
+
+    @Test
+    fun aHeldLongTileTicksOnEachBeatItPasses() {
+        assertEquals("nothing before the first beat after its start", 0, holdTicksBy(2.0, 4.0, 2.9))
+        assertEquals("a tick on beat 3", 1, holdTicksBy(2.0, 4.0, 3.0))
+        assertEquals("none on its last beat, where the finish is felt", 1, holdTicksBy(2.0, 4.0, 4.0))
+        assertEquals("beats 3, 4 and 5 of a hold from 2.5 to 6", 3, holdTicksBy(2.5, 6.0, 5.5))
+        assertEquals("none right after the hit", 0, holdTicksBy(2.9, 4.5, 3.1))
+        assertEquals("a hold between two beats has none", 0, holdTicksBy(2.1, 2.8, 2.8))
+        assertEquals("none before the hold starts", 0, holdTicksBy(2.0, 4.0, 1.0))
     }
 
     @Test

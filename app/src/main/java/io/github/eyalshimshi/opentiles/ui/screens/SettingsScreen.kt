@@ -106,6 +106,15 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                 )
                 RowDivider()
                 VolumeRow(settings.volume, viewModel::setVolume)
+                if (viewModel.canVibrate) {
+                    RowDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_vibration),
+                        summary = stringResource(R.string.settings_vibration_summary),
+                        checked = settings.vibration,
+                        onChange = viewModel::setVibration,
+                    )
+                }
             }
 
             SettingsGroup(stringResource(R.string.settings_timing)) {

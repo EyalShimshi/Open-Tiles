@@ -2,7 +2,7 @@
 
 **Play your own music as tiles.** Pick any song on your phone and Open Tiles turns it into a Piano Tiles–style game, right on the device: a neural beat tracker finds the song's beat, every tile lands on it, and you tap each one as it reaches the line.
 
-Free and open source (GPL-3.0-or-later). No ads, no accounts, no internet, no permissions.
+Free and open source (GPL-3.0-or-later). No ads, no accounts, no internet.
 
 [![Build APK](https://github.com/EyalShimshi/Open-Tiles/actions/workflows/build.yml/badge.svg)](https://github.com/EyalShimshi/Open-Tiles/actions/workflows/build.yml)
 
@@ -12,14 +12,15 @@ Free and open source (GPL-3.0-or-later). No ads, no accounts, no internet, no pe
 - **Tiles on the beat:**
   - **Beat This!**, a 2024 neural beat tracker, finds every beat and bar on your phone;
   - songs with a steady tempo get a perfectly even beat grid, and tiles only ever sit on it;
-  - tiles go where the music has notes and drum hits, more in loud parts, none in silence;
-  - lanes follow the melody (higher notes to the right); long notes become hold tiles, big accents double tiles.
-- **Plays like the classics:** every tile is one row tall and rows are a fixed slice of the beat, so tiles stack when the notes are back to back. Easy, Normal, Hard and Hardest; Hard and Hardest stay busy on every song.
+  - tiles go where you'd drum along: on the song's main rhythm, sparse in calm parts and full in the loud ones, with the same rhythm for bars that sound alike; the tile maker was rebuilt on the owner's own Tap Studio sheets, and Hard plays like his natural tapping ([how it works](HOW-IT-WORKS.md));
+  - lanes make a route you can learn: repeated bars repeat their lanes, otherwise they follow the melody (higher notes to the right) or climb and trill; ringing notes become long tiles (more in ballads), big accents double tiles.
+- **Plays like the classics:** every tile is one row tall and rows are a fixed slice of the beat, so tiles stack when the notes are back to back. Easy, Normal, Hard and Hardest; Hardest stays busy on every song.
 - **Play your way:** forgiving by default, or **Classic mode** with Piano Tiles' rules (tap the lowest tile first; a tile that gets away, or a tap on the empty board, ends the game), with 1 to 9 lives. Slower or faster tiles. Every song at about the same volume.
 - **Timing you can trust:** **Watch demo** plays a song by itself with a tick on every tile, mixed into the music, so you can hear that the tiles sit on the beat. **Calibrate timing** measures your headphones' delay as you tap along to a metronome.
 - **Tap Studio:** tap your own sheet of any song on a blank board while it plays (keep a finger down for a long tile), then play it like any level. **Share my taps** sends your sheets, with what the app made of each song, to help tune the tile maker ([TUNING.md](TUNING.md)).
 - **Tile Lab and X-ray:** every rule of the tile maker on a slider, tried out on a song in an instant and applied to all; Watch demo shows the drum hits and melody notes the app heard, so you can see what the tiles follow.
 - **Scores:** Perfect, Great and Good (3, 2 and 1 points), hold bonuses, streaks, 1 to 3 stars and your best per song and level.
+- **Tiles you can feel:** a tile you hit is pressed in under your finger, then shatters into sharp shards, with a diamond shockwave and a flash of light up its lane from your fingertip; long tiles glow while you hold them and shatter on the line when held to the end; a mistake jolts the board. Your phone taps back: a light vibration on every hit, a tick on each beat of a long tile, and a heavier buzz on mistakes (Settings → Vibrate on hits).
 - **Neon look:** dark, glowing and sharp, in eight neon colors; boards in Neon, Classic (black on white) or the colors of the song's artwork. Effects can be turned off.
 - **English and Hebrew.**
 - **A built-in song** to play at once: Beethoven's "Ode to Joy", synthesized by the app.
@@ -52,6 +53,7 @@ Spotify's developer rules forbid games, syncing its recordings with visuals and 
 ## Privacy and permissions
 
 - Open Tiles has **no internet access**; the beat model runs on your phone. It asks for **one permission**, to read the music on your phone, and only if you use **Find songs on this phone**.
+- **Vibrate on hits** uses Android's vibration permission, which apps get when they're installed, without asking. Open Tiles only vibrates while you play (never in Watch demo); turn it off in Settings.
 - Songs are opened through Android's file picker, which gives the app access to the files you pick and nothing else. Songs shared from another app are copied into the app's private storage (the sharing app's access ends when Open Tiles closes); removing such a song deletes the copy.
 - Everything stays on your phone: the tiles, artwork and scores are stored in the app's private storage. Removing a song you picked doesn't delete the song file.
 - After a crash, the app offers to copy the details or open a pre-filled GitHub issue. Nothing is sent unless you choose to.

@@ -61,6 +61,8 @@ data class AppSettings(
     val xray: Boolean = true,
     /** Mistakes allowed in Classic mode: the game ends at the [lives]th. */
     val lives: Int = 1,
+    /** A light tap felt on every tile hit, and a heavier one on mistakes. */
+    val vibration: Boolean = true,
 )
 
 fun Context.openTilesPreferences(): SharedPreferences =
@@ -83,6 +85,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val VOLUME = "volume"
         const val XRAY = "xray"
         const val LIVES = "lives"
+        const val VIBRATION = "vibration"
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -103,6 +106,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
                 volume = p.getInt(Keys.VOLUME, MAX_VOLUME).coerceIn(0, MAX_VOLUME),
                 xray = p.getBoolean(Keys.XRAY, true),
                 lives = p.getInt(Keys.LIVES, 1).coerceIn(1, MAX_LIVES),
+                vibration = p.getBoolean(Keys.VIBRATION, true),
             )
         }
         .distinctUntilChanged()
@@ -130,6 +134,8 @@ class SettingsRepository(private val prefs: SharedPreferences) {
     fun setLives(value: Int) {
         prefs.edit().putInt(Keys.LIVES, value.coerceIn(1, MAX_LIVES)).apply()
     }
+
+    fun setVibration(value: Boolean) = putBoolean(Keys.VIBRATION, value)
 
     private fun readTuning(p: SharedPreferences): ChartTuning {
         val text = p.getString(Keys.TUNING, null) ?: return ChartTuning()

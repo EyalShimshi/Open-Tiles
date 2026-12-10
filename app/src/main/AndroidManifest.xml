@@ -11,6 +11,9 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- A light vibration on every tile hit (Settings: Vibrate on hits). Granted on install, never
+         asked for. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:name=".OpenTilesApplication"

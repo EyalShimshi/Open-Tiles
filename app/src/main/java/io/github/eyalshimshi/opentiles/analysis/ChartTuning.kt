@@ -3,8 +3,8 @@ package io.github.eyalshimshi.opentiles.analysis
 import kotlinx.serialization.Serializable
 
 /**
- * The tile maker's tuning, set in Tile Lab: the defaults are its own rules (SPEC-04 §7); each
- * value scales or replaces one of them for every level.
+ * The tile maker's tuning, set in Tile Lab: the defaults are its own rules (SPEC-04 §7 and §13);
+ * each value scales or replaces one of them for every level.
  */
 @Serializable
 data class ChartTuning(
@@ -14,13 +14,13 @@ data class ChartTuning(
     val sensitivity: Double = 1.0,
     /** How readily off-beat notes (half and quarter beats) get tiles (higher: more). */
     val offBeats: Double = 1.0,
-    /** A steady pulse on the beats of loud bars, on Easy and Normal. */
-    val pulse: Boolean = true,
-    /** How much repeated bars share their rhythm (0: each bar on its own). */
-    val repeatBars: Double = 0.35,
+    /** A steady pulse on the beats of loud bars, on Easy and Normal (off: tiles only where something plays). */
+    val pulse: Boolean = false,
+    /** How much bars that sound alike share their rhythm and lanes (0: each bar on its own). */
+    val repeatBars: Double = 0.8,
     /** How many rows get a tile, on every level (a factor). */
     val density: Double = 1.0,
-    /** How much more loud bars get than quiet ones (0: the same everywhere). */
+    /** How much more intense bars get than calm ones, and how sparse quiet passages stay (0: the same everywhere). */
     val contrast: Double = 1.0,
     /** Row length, a factor on each level's target: higher gives longer, slower rows. */
     val rowLength: Double = 1.0,
@@ -44,7 +44,7 @@ data class ChartTuning(
         melody = melody.coerceIn(0.0, 2.0),
         sensitivity = sensitivity.coerceIn(0.25, 4.0),
         offBeats = offBeats.coerceIn(0.25, 4.0),
-        repeatBars = repeatBars.coerceIn(0.0, 0.8),
+        repeatBars = repeatBars.coerceIn(0.0, 0.95),
         density = density.coerceIn(0.3, 2.0),
         contrast = contrast.coerceIn(0.0, 2.0),
         rowLength = rowLength.coerceIn(0.5, 2.0),

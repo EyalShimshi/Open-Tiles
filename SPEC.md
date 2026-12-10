@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Status** | v0.3, round 3 (Tap Studio, Tile Lab, X-ray: the owner's own sheets and tuning become the spec for a lead-following engine) |
+| **Status** | v0.4, round 4 (tile maker version 7, built on the owner's Tap Studio sheets; tiles you can feel) |
 | **Date** | 2026-11-29 |
 | **License** | GPL-3.0-or-later |
 | **Distribution** | GitHub Releases (APK, Obtainium) |
@@ -32,13 +32,14 @@
 - **The engine** ([SPEC-04](SPEC-04-engine.md), [HOW-IT-WORKS](HOW-IT-WORKS.md)):
   - beats and downbeats from **Beat This!** (a 2024 neural beat tracker, MIT), run with ONNX Runtime on the phone;
   - an even beat grid for songs with a steady tempo; tiles only on grid positions (the BPM decides right from wrong);
-  - which positions get tiles from persistence-weighted attacks and melody notes, judged against the music around them; density by loudness;
-  - holds on ringing notes, doubles two lanes apart on big accents, lanes following the melody with Magic Tiles 3's odd/even alternation.
+  - which positions get tiles from persistence-weighted attacks and melody notes, judged mostly against the whole song, so the chart breathes: sparse in calm bars, full in intense ones; repeated bars get the same rhythm; each song's drive and sustain shape it (version 7, built on the owner's own Tap Studio sheets: Hard is his natural tapping);
+  - holds on ringing notes (more in ballads), doubles two lanes apart on big accents, and a lane route: repeated bars repeat their lanes, otherwise lanes follow the melody or climb and trill, with Magic Tiles 3's odd/even alternation.
 - **Game:** forgiving by default; Classic mode plays by Piano Tiles' rules (lowest row first; a tile that gets away or a tap on the empty board ends it). Perfect / Great / Good = 3 / 2 / 1 points, hold bonus, stars, best scores. **Watch demo** plays a song by itself with ticks mixed into the audio; **Calibrate timing** measures the delay by tapping along to a metronome.
 - **Look:** neon, flashy and sharp: always dark, glowing, no rounded corners, Audiowide font; boards Neon, Classic (black on white) and Song (artwork-colored neon). English and Hebrew.
 - **Tap Studio** (round 3): tap your own sheet on a blank board while the song plays, play it, and share the taps (with what the app made of the song, no audio) to tune the tile maker.
 - **Tile Lab and X-ray** (round 3): every rule of the tile maker on a slider, tried out on a song in an instant and applied to all; Watch demo shows the attacks and melody notes the analysis heard.
-- **Privacy:** no internet access, no accounts, no ads, no tracking; one permission (reading the phone's music), asked only when the music scanner is opened.
+- **Feel** (round 4): every hit is felt (a click, firmer the better the timing) and seen at the fingertip: the tile lights, squashes and shatters, a shockwave and a beam of light; long tiles glow under the finger and tick on each beat; mistakes shake the board.
+- **Privacy:** no internet access, no accounts, no ads, no tracking. Permissions: reading the phone's music (asked only when the music scanner is opened) and vibration (no prompt).
 ## Decision log
 
 | # | Topic | Decision | Source / rationale |
@@ -81,22 +82,36 @@
 | D-36 | Import | Several songs can be picked at once in the file picker (#3) | Requested by glxguard on GitHub; owner picked it |
 | D-37 | Tile Lab | **Every rule of the tile maker on a control** (13 sliders, 2 switches; `ChartTuning`, whose defaults are the engine's own rules), kept in the settings and used for every analysis. The analysis keeps what it heard per song (features, grid, attacks; about 1 MB, `files/sounds/`), so a song is remade in a fraction of a second as a slider moves; **Apply to all songs** remakes the rest; **Share these settings** sends them | Owner: "a version of this app that has many many customizable setting sliders… so I could fine tune it" |
 | D-38 | X-ray | **Watch demo shows what the analysis heard**, scrolling with the tiles: attacks as bars from the left edge in three bands (kick and bass, snare/voice/instruments, hats and cymbals), melody notes as squares across the board by pitch, joined into the tune's contour. On by default, toggled in the demo | Owner: "or show me the process" |
-| D-39 | Hard and Hardest | **Hardest** level (rows aimed at 165 ms, almost every row filled, more doubles) and **a least number of tiles per second** on Hard (2.5) and Hardest (4), filled on the grid where the song is sparse (places with some sound first, then beats before off-beats). `ChartGenerator.VERSION` 6 | glxguard (#4): "hard level only feels hard on about 5-9 songs… make hard always hard"; owner picked it |
+| D-39 | Hard and Hardest | *Hard's floor moved to Hardest by D-47.* **Hardest** level (rows aimed at 165 ms, almost every row filled, more doubles) and **a least number of tiles per second** on Hard (2.5) and Hardest (4), filled on the grid where the song is sparse (places with some sound first, then beats before off-beats). `ChartGenerator.VERSION` 6 | glxguard (#4): "hard level only feels hard on about 5-9 songs… make hard always hard"; owner picked it |
 | D-40 | Even volume | Loudness (mean power of the 10 ms frames with EBU R 128's gating, no weighting filter) and peak from each analysis; playback brought toward −14 dB (at most +9 dB, never past the peak with 1.5 dB to spare, at most −20 dB), times a game volume (0–100%) | glxguard (#5); owner picked it |
 | D-41 | Lives | Classic mode has 1–9 lives (Settings, default 1 = Piano Tiles' rule): a mistake takes one, its cell flashes red and the song plays on; wrong taps within 250 ms of a mistake (several fingers) cost nothing more; hearts in the heads-up display | glxguard (#2); owner picked it |
 | D-43 | Music scanner | **Find songs on this phone** lists the phone's music through the media store (music files of 10 s or more, by title, with search and select-all) and adds the ticked ones. It needs **one permission**, `READ_MEDIA_AUDIO` (Android 13+; `READ_EXTERNAL_STORAGE` before), asked only when the scanner is opened; the file picker and sharing still need none | Owner, round 3: "add a scanner of local music files from the entire phone (like any music app does)" |
 | D-44 | Deleted songs | On start and when the app comes back (at most every 30 s), songs whose file is certainly gone are removed (#6). Not gone: a lost permission, or a file on a storage card or drive that isn't mounted. Songs with Tap Studio recordings stay, marked missing, so their taps can still be shared | glxguard (#6); owner picked it |
-| D-42 | Lead engine path | **Not HTDemucs** (its weights are "for scientific purposes" only, and about 8 min per song on an Android CPU). Candidate: RMVPE (vocal pitch straight from the mix) + Basic Pitch (Apache-2.0, 230 KB) for hooks, about 1–4 min per song; RMVPE's checkpoint has non-commercial data in its provenance, an owner decision for round 4. Light fallback: Basic Pitch alone ([SPEC-07](SPEC-07-lead-research.md)) | Research agent, round 3 |
+| D-42 | Lead engine path | *Outcome: D-46.* **Not HTDemucs** (its weights are "for scientific purposes" only, and about 8 min per song on an Android CPU). Candidate: RMVPE (vocal pitch straight from the mix) + Basic Pitch (Apache-2.0, 230 KB) for hooks, about 1–4 min per song; RMVPE's checkpoint has non-commercial data in its provenance, an owner decision for round 4. Light fallback: Basic Pitch alone ([SPEC-07](SPEC-07-lead-research.md)) | Research agent, round 3 |
+| D-45 | Levels from the owner's taps | **Hard is his natural tapping**; Hardest a notch harder (about 1.3–1.5 × Hard, at least 3 tiles a second); Normal and Easy keep fewer of the same kinds of tiles | Owner, round 4 (of three options he picked "Hard = my natural taps") |
+| D-46 | No vocal model | RMVPE (vocal pitch from the mix) and Basic Pitch (notes) were run on his four songs. Neither explained his taps better than the attacks the app already finds (F 0.20–0.46 and 0.28–0.49, against 0.47–0.88), and his long holds don't follow sung notes. By his rule ("only if it's clearly better") **neither ships**: the APK and the analysis time stay as they were | Owner's rule; measurements in [SPEC-04 §13](SPEC-04-engine.md#13-version-7-the-owners-tap-studio-sheets) |
+| D-47 | Tile maker version 7 | Strength judged mostly against the whole song (0.75); a per-bar **intensity** (loudness and activity) sets each bar's share of rows (Hard 9% → 90%, intensity^1.15); **one tile in every sounding bar**; **the same rhythm for bars that sound alike**; per song, **drive** (eighths filled, more doubles) and **sustain** (ringing notes swallow weaker ones into long tiles); doubles also on sparse and intensity-jump downbeats; **the lane route** (repeated bars repeat their lanes, otherwise melody contour, staircases and trills, odd/even alternation). Hard's least tiles per second (D-39) moves to Hardest (3 a second); the steady pulse is off by default. `ChartGenerator.VERSION` 7 | The owner's Tap Studio sheets ([SPEC-04 §13](SPEC-04-engine.md#13-version-7-the-owners-tap-studio-sheets)) |
+| D-48 | Tiles you can feel | **Vibration** on every hit (a click, firmer for Perfect than Good), a light tick on each beat a long tile is held through, a click when it is held to the end, a thud on mistakes; on by default, *Vibrate on hits* in Settings → Sound; never in Watch demo. Adds the `VIBRATE` permission (granted at install, no prompt). **At the fingertip:** the struck tile lights up and squashes toward the finger, then shatters into sharp shards; a diamond shockwave and a beam of light up the lane; long tiles glow under the finger with a pulsing contact on the line; mistakes shake the board; the score pops | Owner: "I need the tiles themselves to feel more like I'm actually touching them, like in Magic Tiles"; vibration on by default (owner) |
+| D-49 | Tap lab | `tools/tap-lab` (Python, on a PC): the app's features ported line by line, the tile maker mirrored, scoring against Tap Studio sheets (`compare.py`). Songs and taps stay git-ignored | Agent; owner: "put everything relevant in the repo" |
+| D-50 | Remaking charts | When the tile maker changes, songs whose analysis was kept are remade from it in an instant on start; the others are analyzed again | Agent |
 ## Next steps
 
-1. **Owner:** install the newest build from the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases). Your songs keep their tiles; nothing to redo.
-2. **Tap your sheets:** long-press a song → **Tap Studio** → Start, and tap the whole song the way you'd drum on a table, in the lanes that feel right (keep a finger down for a long tile). 4–6 songs of pop, EDM and rock; each twice if you can.
-3. **Send them:** Settings → Tuning → **Share my Tap Studio sheets**, and get the file into `U:\Open-Tiles\tuning\taps\` (Drive, email, Quick Share…). Copy the same songs' files into `U:\Open-Tiles\tuning\songs\` ([TUNING.md](TUNING.md)).
-4. **Try Tile Lab and X-ray** (build 8 and later): Settings → Tuning → Tile Lab; move the sliders, *Watch demo* on the song shown, and **Share these settings** when it feels right. Hardest, lives (Settings → Classic) and even volume are in the same update.
-5. **Also in round 3 (build 9 and later):** **Find songs on this phone** on the home screen (it asks once for permission to read your music), and songs deleted from the phone leave the list by themselves.
-6. **Round 4:** the lead-following engine, built and scored on your sheets ([SPEC-07](SPEC-07-lead-research.md) has the options; one licence question for you).
-7. Still open from round 2: *Create release signing key* (MAINTAINING.md), so builds install as updates.
+1. **Owner:** install the newest build from the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases) (uninstall first if Android refuses the update). On first start every song's tiles are made again by version 7: in an instant for songs analyzed by build 8 or later, otherwise a new analysis.
+2. **Play your four songs on Hard:** it should feel like your own tapping, a little cleaner; Hardest is a notch harder. Feel the hits (Settings → Sound → *Vibrate on hits* turns it off).
+3. **More sheets, if you can:** two takes per song and other genres (EDM, rock), shared as before; `tools/tap-lab/compare.py` shows where version 7 still differs from you.
+4. Tile Lab's defaults changed with version 7 (bars alike 80%, steady pulse off); settings you changed yourself stay.
+5. Still open: *Create release signing key* (MAINTAINING.md), so builds install as updates; F-Droid / Obtainium listing (#1).
 
+## Implementation notes — round 4 (v0.4)
+
+| Owner asked | v0.4 does | Why / next step |
+|---|---|---|
+| Use my four Tap Studio sheets ("not the best example… but it should still give you a feel for how it should generally be done") | Studied on a PC against everything the app hears ([SPEC-04 §13](SPEC-04-engine.md#13-version-7-the-owners-tap-studio-sheets), `tools/tap-lab`); tile maker version 7 (D-47) | His timing wanders (−40 to +100 ms per song), so tiles keep the audio's timing and take *which* notes from the taps |
+| "The lead, not the beat" (round 3) | The sheets follow the song's main rhythm (drums and what hits with them), not the sung syllables; no vocal model ships (D-46) | The ballad's density followed whether she sang: worth a light vocal-activity detector later |
+| Hard = my natural taps (round 4 form) | D-45 | — |
+| RMVPE only if clearly better (round 4 form) | Not clearly better (D-46) | Licence question moot for now |
+| Tiles that feel like touching them, like Magic Tiles | D-48 | Untested on a phone: how strong the ticks feel, whether a shake on every miss is too much in forgiving mode (Effects off removes it) |
+| Vibrate on every hit (round 4 form) | On by default, switch in Settings → Sound | — |
 ## Implementation notes — round 3 (v0.3)
 
 | Owner asked | v0.3 does | Why / next step |

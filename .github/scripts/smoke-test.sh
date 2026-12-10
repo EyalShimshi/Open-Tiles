@@ -233,7 +233,7 @@ echo "Opening the settings and the calibration"
 tap_when_shown "Settings" 10 "The home screen showed no Settings button"
 sleep 2
 screenshot settings
-tap_scrolling_to "CALIBRATE TIMING" "The settings showed no Calibrate timing button"
+tap_scrolling_to "CALIBRATE TIMING" "The settings showed no Calibrate timing button" 10
 sleep 2
 tap_scrolling_to "START" "The calibration showed no Start button"
 sleep 4
@@ -289,7 +289,7 @@ check_no_crash "after Tap Studio"
 echo "Opening Tile Lab"
 tap_when_shown "Settings" 10 "The home screen showed no Settings button"
 sleep 2
-tap_scrolling_to "Tile Lab" "The settings showed no Tile Lab"
+tap_scrolling_to "Tile Lab" "The settings showed no Tile Lab" 10
 tap_when_shown "WATCH DEMO" 20 "Tile Lab showed no Watch demo button for its song"
 sleep 8
 check_no_crash "while watching the demo with X-ray"

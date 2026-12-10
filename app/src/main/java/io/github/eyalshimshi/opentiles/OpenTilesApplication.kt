@@ -10,6 +10,7 @@ import io.github.eyalshimshi.opentiles.data.SongLibrary
 import io.github.eyalshimshi.opentiles.data.TakesRepository
 import io.github.eyalshimshi.opentiles.data.TapExporter
 import io.github.eyalshimshi.opentiles.data.openTilesPreferences
+import io.github.eyalshimshi.opentiles.play.Haptics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +37,9 @@ class AppContainer(private val application: Application) {
 
     /** Tap Studio recordings as a file to share, for tuning the tile maker. */
     val exporter = TapExporter(application, repository, takes)
+
+    /** The phone's vibrator, for a tap you can feel on every tile hit; set up the first time it's needed. */
+    val haptics by lazy { Haptics(application) }
 
     suspend fun loadChart(songId: String) = repository.loadChart(songId)
 

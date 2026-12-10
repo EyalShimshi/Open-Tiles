@@ -112,14 +112,14 @@
     <string name="lab_off_beats">Off-beat notes</string>
     <string name="lab_off_beats_summary">Higher: more notes between the beats (Normal and harder).</string>
     <string name="lab_repeat_bars">Repeated bars alike</string>
-    <string name="lab_repeat_bars_summary">How much bars that repeat share the same rhythm.</string>
+    <string name="lab_repeat_bars_summary">How much bars that sound alike share their rhythm and lanes.</string>
     <string name="lab_pulse">Steady pulse</string>
     <string name="lab_pulse_summary">Easy and Normal tap the beat in loud bars, even where no note stands out.</string>
     <string name="lab_how_many">How many</string>
     <string name="lab_density">Tiles</string>
     <string name="lab_density_summary">How many rows get a tile, on every level.</string>
     <string name="lab_contrast">Loud vs. quiet parts</string>
-    <string name="lab_contrast_summary">How much busier loud parts are. 0: the same everywhere.</string>
+    <string name="lab_contrast_summary">How much busier intense parts are, and how sparse calm ones stay. 0: the same everywhere.</string>
     <string name="lab_row_length">Row length</string>
     <string name="lab_row_length_summary">Longer rows scroll slower and keep fewer fast notes; shorter rows the opposite.</string>
     <string name="lab_long_and_doubles">Long tiles and doubles</string>
@@ -176,6 +176,8 @@
     <string name="settings_even_volume">Even volume</string>
     <string name="settings_even_volume_summary">Plays every song at about the same loudness: quiet songs louder, loud ones quieter.</string>
     <string name="settings_volume">Game volume</string>
+    <string name="settings_vibration">Vibrate on hits</string>
+    <string name="settings_vibration_summary">A light tick on every tile you hit; a heavier one on mistakes.</string>
     <string name="settings_lives">Lives</string>
     <string name="settings_lives_summary">Each mistake costs one; the game ends when none are left. 1 is the original rule.</string>
     <string name="settings_lab_summary">Every rule of the tile maker on a slider, tried out on a song.</string>

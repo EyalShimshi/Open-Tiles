@@ -4,6 +4,8 @@
 
 Research for the lead-following tile maker (D-32), done on 2026-12-10 by a research agent with web access, for round 4. It informs, but doesn't decide: the owner's Tap Studio sheets will show which sounds he follows, and the licence question in §5(d) is his to answer.
 
+> **Outcome (round 4).** The owner allowed RMVPE "if it's clearly better". Both RMVPE (from the mix, 60× real time on a PC) and Basic Pitch (250×) were run on his four Tap Studio songs. His taps follow the song's main rhythm: they matched the attacks the app already finds (F 0.47–0.88) better than RMVPE's vocal notes (0.20–0.46) or Basic Pitch's notes (0.28–0.49), and his long holds don't follow sung notes. So neither model ships (SPEC.md D-46); the measurements are in SPEC-04 §13 and the scripts in `tools/tap-lab/research`.
+
 **Legend.** Unmarked claims are ones I read myself at the linked page. "(sub-agent)" marks claims from two research sub-agents; I re-checked their most decision-relevant items. "(est.)" marks my own derivations, with inputs shown. Web pages were read without line numbers, so I cite URLs; repo citations use `file:line`.
 
 ## 0. Bottom line

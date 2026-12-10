@@ -48,10 +48,43 @@ class GameController(
     private val settings: AppSettings,
     /** The game plays itself, with a tick on every tile: to see and hear that tiles sit on the music. */
     val demo: Boolean,
+    /** The phone's vibrator: used when the player wants it, never in Watch demo. */
+    haptics: Haptics?,
     private val scope: CoroutineScope,
     private val onFinish: (GameResult) -> Unit,
 ) {
     enum class Phase { LOADING, READY, PLAYING, PAUSED, FAILED, FINISHED, ERROR }
+
+    /** A hit, or a long tile held to its end, as the board's touch effects need it. */
+    class Strike {
+        enum class Kind {
+            /** A tap tile was hit. */
+            TAP,
+
+            /** A long tile's head was hit. */
+            HOLD,
+
+            /** A long tile was held to its end. */
+            END,
+        }
+
+        /** The tile, or -1 for a place in the ring not used yet. */
+        var index = -1
+        var lane = 0
+        var kind = Kind.TAP
+        var judgement = Judgement.PERFECT
+
+        /** The fingertip, as shares of the board's width and height. */
+        var x = 0f
+        var y = 0f
+
+        /** The tile's top and bottom edges when it was hit, as shares of the board's height. */
+        var top = 0f
+        var bottom = 0f
+
+        /** When, on the frame clock ([System.nanoTime]). */
+        var nanos = 0L
+    }
 
     /** What the heads-up display shows: score, combo and the latest judgement. */
     data class Hud(
@@ -101,6 +134,29 @@ class GameController(
     /** Lanes with a finger on them, for the board's press highlight. */
     val lanePressed = BooleanArray(LANES)
     private val pointerLanes = HashMap<Long, Int>()
+
+    /** The latest hits, newest at [newestStrike]: a ring that is reused, for the board's touch effects. */
+    val strikes = Array(STRIKES) { Strike() }
+
+    /** Where in [strikes] the newest is; -1 before the first hit. */
+    var newestStrike = -1
+        private set
+
+    /** Long tiles being held (their indexes, or -1): the board lights where they meet the line. */
+    val heldTiles = IntArray(MAX_HELD) { -1 }
+
+    /** How many beat ticks each long tile in [heldTiles] has given. */
+    private val heldTicks = IntArray(MAX_HELD)
+
+    /** When the latest mistake was made, on the frame clock ([System.nanoTime]); 0 before the first. */
+    var mistakeNanos = 0L
+        private set
+
+    /** When the score last went up, on the frame clock; 0 before. */
+    var scoredNanos = 0L
+        private set
+
+    private val haptics: Haptics? = haptics?.takeIf { settings.vibration && !demo }
 
     private val phaseState = MutableStateFlow(Phase.LOADING)
     val phase: StateFlow<Phase> = phaseState.asStateFlow()
@@ -186,9 +242,22 @@ class GameController(
         drawnMs = shown
         drawnBeat = clock.beatAt(shown)
         if (playing) {
-            if (demo) session.autoPlay(shown).lastOrNull()?.let { publish(it) }
-            val events = session.update(player.positionMs(System.nanoTime()) - settings.offsetMs)
-            if (events.isNotEmpty()) publish(events.last())
+            if (demo) {
+                // Watch demo's fingers land on the line, in the middle of each lane.
+                val hits = session.autoPlay(shown)
+                for (hit in hits.indices) struck(hits[hit], -1f, LINE_POSITION, frameTimeNanos)
+                hits.lastOrNull()?.let { publish(it) }
+            }
+            val heardMs = player.positionMs(System.nanoTime()) - settings.offsetMs
+            val missed = session.update(heardMs)
+            if (missed.isNotEmpty()) publish(missed.last())
+            val finished = endHolds(frameTimeNanos)
+            val ticked = tickHolds(clock.beatAt(heardMs))
+            when {
+                missed.isNotEmpty() -> mistake(frameTimeNanos)
+                finished -> haptics?.finish()
+                ticked -> haptics?.tick()
+            }
             showLives()
             when {
                 session.failure != null -> fail()
@@ -203,14 +272,24 @@ class GameController(
 
     /**
      * A finger went down in [lane] at [eventUptimeMs] (the touch event's own time), on the board
-     * at beat position [touchBeat]; [neighbor] is the lane next to the finger if it is near the
-     * lane's edge, else -1.
+     * at beat position [touchBeat] and at ([x], [y]) as shares of the board's width and height;
+     * [neighbor] is the lane next to the finger if it is near the lane's edge, else -1. A hit or a
+     * mistake is felt at once, while the finger is still on the glass.
      */
-    fun press(lane: Int, neighbor: Int, pointer: Long, eventUptimeMs: Long, touchBeat: Double) {
+    fun press(lane: Int, neighbor: Int, pointer: Long, eventUptimeMs: Long, touchBeat: Double, x: Float, y: Float) {
         lanePressed[lane] = true
         pointerLanes[pointer] = lane
         if (phaseState.value != Phase.PLAYING || demo) return
-        session.press(lane, pointer, eventTime(eventUptimeMs), touchBeat, neighbor)?.let { publish(it) }
+        val livesBefore = session.livesLeft
+        val event = session.press(lane, pointer, eventTime(eventUptimeMs), touchBeat, neighbor)
+        val now = System.nanoTime()
+        if (event != null) {
+            haptics?.hit(event.judgement)
+            struck(event, x, y, now)
+            publish(event)
+        } else if (session.livesLeft < livesBefore) {
+            mistake(now)
+        }
         showLives()
         if (session.failure != null) fail()
     }
@@ -219,6 +298,8 @@ class GameController(
         pointerLanes.remove(pointer)?.let { lane -> lanePressed[lane] = pointerLanes.containsValue(lane) }
         if (phaseState.value != Phase.PLAYING || demo) return
         session.release(pointer, eventTime(eventUptimeMs))
+        // Let go right at its end, a long tile counts as held to the end.
+        if (endHolds(System.nanoTime())) haptics?.finish()
         hudState.value = hudState.value.copy(score = session.score)
     }
 
@@ -229,6 +310,86 @@ class GameController(
     private fun eventTime(eventUptimeMs: Long): Double {
         val age = (SystemClock.uptimeMillis() - eventUptimeMs).coerceIn(0L, MAX_TOUCH_AGE_MS)
         return player.positionMs(System.nanoTime()) - settings.offsetMs - age
+    }
+
+    /**
+     * Keeps where [event]'s tile was hit, for the board's touch effects, and follows it if it is a
+     * long tile; [x] below 0 puts the finger on the line in the tile's lane.
+     */
+    private fun struck(event: TileEvent, x: Float, y: Float, nanos: Long) {
+        val tile = tiles[event.index]
+        addStrike(if (tile.isHold) Strike.Kind.HOLD else Strike.Kind.TAP, event.index, event.judgement, x, y, nanos)
+        if (tile.isHold) {
+            val slot = heldTiles.indexOf(-1)
+            if (slot >= 0) {
+                heldTiles[slot] = event.index
+                heldTicks[slot] = holdTicksBy(tile.beat, tile.endBeat, clock.beatAt(event.timeMs))
+            }
+        }
+        scoredNanos = nanos
+    }
+
+    private fun addStrike(kind: Strike.Kind, index: Int, judgement: Judgement, x: Float, y: Float, nanos: Long) {
+        val tile = tiles[index]
+        newestStrike = (newestStrike + 1) % STRIKES
+        val strike = strikes[newestStrike]
+        strike.index = index
+        strike.lane = tile.lane
+        strike.kind = kind
+        strike.judgement = judgement
+        strike.x = if (x < 0f) (tile.lane + 0.5f) / LANES else x
+        strike.y = y
+        // Where the board showed the tile when it was hit.
+        strike.top = shareOfHeight(tile.beat + tileBeats)
+        strike.bottom = shareOfHeight(tile.beat)
+        strike.nanos = nanos
+    }
+
+    /** Where beat position [beat] was last drawn, as a share of the board's height from the top. */
+    private fun shareOfHeight(beat: Double): Float = (LINE_POSITION - (beat - drawnBeat) / beatsOnBoard).toFloat()
+
+    /**
+     * Lets go of the long tiles that are no longer held; one held to its end shatters on the line
+     * and its bonus shows. True if one was.
+     */
+    private fun endHolds(nanos: Long): Boolean {
+        var finished = false
+        for (slot in heldTiles.indices) {
+            val index = heldTiles[slot]
+            if (index < 0 || session.isHolding(index)) continue
+            heldTiles[slot] = -1
+            if (!session.isBroken(index)) {
+                addStrike(Strike.Kind.END, index, Judgement.PERFECT, -1f, LINE_POSITION, nanos)
+                finished = true
+            }
+        }
+        if (finished) {
+            scoredNanos = nanos
+            hudState.value = hudState.value.copy(score = session.score)
+        }
+        return finished
+    }
+
+    /** True when a long tile being held has passed one of the song's beats since the last call. */
+    private fun tickHolds(beat: Double): Boolean {
+        var ticked = false
+        for (slot in heldTiles.indices) {
+            val index = heldTiles[slot]
+            if (index < 0) continue
+            val tile = tiles[index]
+            val due = holdTicksBy(tile.beat, tile.endBeat, beat)
+            if (due > heldTicks[slot]) {
+                heldTicks[slot] = due
+                ticked = true
+            }
+        }
+        return ticked
+    }
+
+    /** A tile got away, or a tap cost a life: the board shakes, and the phone buzzes. */
+    private fun mistake(nanos: Long) {
+        mistakeNanos = nanos
+        haptics?.mistake()
     }
 
     private fun publish(event: TileEvent) {
@@ -320,6 +481,10 @@ class GameController(
         private const val MAX_FRAME_NANOS = 50_000_000L
         private const val FIRST_MILESTONE = 25
         private const val MILESTONE_EVERY = 50
+        /** Hits kept for the board's touch effects: more than can be on screen at once. */
+        private const val STRIKES = 16
+        /** Long tiles followed at once: one per finger. */
+        private const val MAX_HELD = 10
         private const val TAG = "OpenTiles"
     }
 }

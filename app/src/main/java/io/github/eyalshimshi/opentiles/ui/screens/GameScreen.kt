@@ -48,10 +48,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,6 +79,7 @@ import io.github.eyalshimshi.opentiles.game.LANES
 import io.github.eyalshimshi.opentiles.game.lowerBound
 import io.github.eyalshimshi.opentiles.play.GameController
 import io.github.eyalshimshi.opentiles.play.GameController.Phase
+import io.github.eyalshimshi.opentiles.play.GameController.Strike
 import io.github.eyalshimshi.opentiles.play.Xray
 import io.github.eyalshimshi.opentiles.ui.components.AppIcons
 import io.github.eyalshimshi.opentiles.ui.components.GlowText
@@ -96,6 +101,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 private const val JUDGEMENT_SHOW_MS = 550.0
 private const val MIN_COMBO_SHOWN = 5
@@ -152,7 +158,7 @@ fun GameScreen(controller: GameController, settings: AppSettings, onRestart: () 
                 StartTile(controller, phase == Phase.READY, colors)
             }
         }
-        Hud(controller, hud, colors, phase == Phase.PLAYING && !controller.demo, settings.xray, onXray) { frameNanos }
+        Hud(controller, hud, colors, phase == Phase.PLAYING && !controller.demo, settings.xray, onXray, settings.effects) { frameNanos }
         when (phase) {
             Phase.LOADING, Phase.READY -> ReadyHint(song.title, stringResource(sheetName(controller.sheet)), controller.demo, colors)
             Phase.PAUSED -> Overlay(stringResource(R.string.game_paused), null) {
@@ -190,8 +196,10 @@ internal class Ink(density: Float) {
     val glowWide = Stroke(12f * density)
     val glowNarrow = Stroke(5f * density)
     val outline = Stroke(1.5f * density)
-    val burst = Stroke(2.5f * density)
     val holdLine = 3f * density
+
+    /** How far a mistake jolts the board sideways. */
+    val shake = 7f * density
 }
 
 /** The lanes, the line and the tiles, redrawn every frame; touches go to the lanes. */
@@ -199,6 +207,7 @@ internal class Ink(density: Float) {
 private fun Board(controller: GameController, frameNanos: () -> Long, colors: BoardColors, effects: Boolean, xray: Boolean, modifier: Modifier) {
     val density = LocalDensity.current.density
     val ink = remember(density) { Ink(density) }
+    val fx = remember(colors, density) { TouchFx(colors, density) }
     val description = stringResource(R.string.game_board_description)
     Canvas(
         modifier = modifier
@@ -219,7 +228,15 @@ private fun Board(controller: GameController, frameNanos: () -> Long, colors: Bo
                                 }
                                 val pxPerBeat = size.height / controller.beatsOnBoard
                                 val touchBeat = controller.drawnBeat + (size.height * GameController.LINE_POSITION - change.position.y) / pxPerBeat
-                                controller.press(lane, neighbor, change.id.value, change.uptimeMillis, touchBeat)
+                                controller.press(
+                                    lane = lane,
+                                    neighbor = neighbor,
+                                    pointer = change.id.value,
+                                    eventUptimeMs = change.uptimeMillis,
+                                    touchBeat = touchBeat,
+                                    x = change.position.x / size.width,
+                                    y = change.position.y / size.height,
+                                )
                                 change.consume()
                             } else if (change.changedToUp()) {
                                 controller.release(change.id.value, change.uptimeMillis)
@@ -230,13 +247,20 @@ private fun Board(controller: GameController, frameNanos: () -> Long, colors: Bo
                 }
             },
     ) {
-        drawBoard(controller, frameNanos(), colors, effects, ink)
-        val heard = controller.xray
-        if (xray && heard != null) drawXray(controller, heard, ink)
+        val frame = frameNanos()
+        val mistakeNanos = controller.mistakeNanos
+        val shake = if (effects && mistakeNanos != 0L) ink.shake * shakeOffset(frame - mistakeNanos) else 0f
+        clipRect {
+            translate(left = shake) {
+                drawBoard(controller, frame, colors, effects, ink, fx)
+                val heard = controller.xray
+                if (xray && heard != null) drawXray(controller, heard, ink)
+            }
+        }
     }
 }
 
-private fun DrawScope.drawBoard(controller: GameController, frameNanos: Long, colors: BoardColors, effects: Boolean, ink: Ink) {
+private fun DrawScope.drawBoard(controller: GameController, frameNanos: Long, colors: BoardColors, effects: Boolean, ink: Ink, fx: TouchFx) {
     val width = size.width
     val height = size.height
     val laneWidth = width / LANES
@@ -262,6 +286,8 @@ private fun DrawScope.drawBoard(controller: GameController, frameNanos: Long, co
             drawRect(colors.pressed, topLeft = Offset(lane * laneWidth, 0f), size = Size(laneWidth, height))
         }
     }
+    // A hit sends a short column of light up its lane, behind the tiles.
+    if (effects) drawBeams(controller, frameNanos, laneWidth, ink, fx)
     // The beat grid scrolls with the tiles; bar lines are brighter.
     var beat = ceil(nowBeat - beatsBelow).toInt()
     while (beat <= floor(nowBeat + beatsAbove)) {
@@ -293,9 +319,9 @@ private fun DrawScope.drawBoard(controller: GameController, frameNanos: Long, co
                 judgement == Judgement.MISS -> {
                     if (blinkOn) drawRect(colors.miss, Offset(left, top), Size(tileWidth, bottom - top))
                 }
-                tile.isHold -> drawHold(controller, index, left, top, bottom, tileWidth, lineY, yOf(tile.beat + tileBeats), colors, ink, shine, nowMs)
+                tile.isHold -> drawHold(controller, index, left, top, bottom, tileWidth, lineY, yOf(tile.beat + tileBeats), colors, ink, shine, nowMs, effects)
                 judgement == null -> drawTile(left, top, tileWidth, bottom - top, colors, ink, shine)
-                else -> drawHitTile(left, top, tileWidth, bottom - top, nowMs - session.judgedAt(index), index, colors, effects, ink)
+                else -> drawHitTile(left, top, tileWidth, bottom - top, nowMs - session.judgedAt(index), colors, effects)
             }
         }
         index++
@@ -325,6 +351,8 @@ private fun DrawScope.drawBoard(controller: GameController, frameNanos: Long, co
         val cellTop = yOf(mistake.beat + tileBeats / 2)
         drawRect(colors.miss, Offset(mistake.lane * laneWidth + ink.gap, cellTop), Size(laneWidth - 2 * ink.gap, cellBottom - cellTop), alpha = 0.8f * fade)
     }
+    // Where fingers struck: tiles breaking, shockwaves, and long tiles held on the line.
+    if (effects) drawStrikes(controller, frameNanos, colors, ink, fx, laneWidth, lineY)
     // Streak milestones flash the board.
     val sinceMilestone = (nowMs - controller.hud.value.milestoneAt).toFloat()
     if (effects && sinceMilestone in 0f..MILESTONE_FLASH_MS) {
@@ -396,8 +424,8 @@ internal fun DrawScope.drawTile(left: Float, top: Float, width: Float, height: F
 }
 
 /**
- * A tile that was hit: a white flash, then a faint ghost that scrolls away, with a burst of
- * light and sparks when effects are on.
+ * A tile that was hit, as a faint ghost that scrolls away. Without effects it flashes white first;
+ * with them, [drawStrikes] shows the tile itself breaking where the finger struck it.
  */
 private fun DrawScope.drawHitTile(
     left: Float,
@@ -405,44 +433,19 @@ private fun DrawScope.drawHitTile(
     width: Float,
     height: Float,
     ageMs: Double,
-    index: Int,
     colors: BoardColors,
     effects: Boolean,
-    ink: Ink,
 ) {
-    val age = ageMs.toFloat().coerceAtLeast(0f)
     drawRect(colors.tileHit, Offset(left, top), Size(width, height))
+    if (effects) return
+    val age = ageMs.toFloat().coerceAtLeast(0f)
     if (age < FLASH_MS) drawRect(Color.White, Offset(left, top), Size(width, height), alpha = 0.85f * (1f - age / FLASH_MS))
-    if (!effects) return
-    val centerX = left + width / 2
-    val centerY = top + height / 2
-    if (age < BURST_MS) {
-        val progress = age / BURST_MS
-        val grow = 1f + 0.35f * progress
-        drawRect(
-            colors.flash,
-            topLeft = Offset(centerX - width * grow / 2, centerY - height * grow / 2),
-            size = Size(width * grow, height * grow),
-            alpha = 1f - progress,
-            style = ink.burst,
-        )
-    }
-    if (age < SPARK_MS) {
-        val progress = age / SPARK_MS
-        for (spark in 0 until SPARKS) {
-            val angle = ((index * 47 + spark * (360 / SPARKS) + 11) % 360) * PI / 180.0
-            val reach = (0.35f + 0.65f * ((index * 31 + spark * 17) % 10) / 10f) * width * 0.9f * progress
-            val x = centerX + (cos(angle) * reach).toFloat()
-            val y = centerY + (sin(angle) * reach).toFloat()
-            val side = ink.particle * (1f - progress * 0.5f)
-            drawRect(if (spark % 2 == 0) colors.flash else Color.White, Offset(x - side / 2, y - side / 2), Size(side, side), alpha = 1f - progress)
-        }
-    }
 }
 
 /**
  * A long tile: a translucent body with a bright center line and a solid head one row tall. While
- * held, the part past the line is used up and the rest lights up.
+ * held, the part past the line is used up and the rest lights up; with effects on, the part
+ * already played stays below the line instead, glowing in neon while held and a ghost after.
  */
 private fun DrawScope.drawHold(
     controller: GameController,
@@ -457,10 +460,25 @@ private fun DrawScope.drawHold(
     ink: Ink,
     shine: Brush,
     nowMs: Double,
+    effects: Boolean,
 ) {
     val session = controller.session
     val judged = session.judgementOf(index) != null
     val holding = session.isHolding(index)
+    if (effects && judged && bottom > lineY) {
+        val playedTop = max(top, lineY)
+        val played = Size(width, bottom - playedTop)
+        if (holding) {
+            if (colors.glow.alpha > 0f) drawRect(colors.glow, Offset(left, playedTop), played, alpha = 0.45f, style = ink.glowNarrow)
+            drawRect(colors.flash, Offset(left, playedTop), played, alpha = 0.85f)
+            val middle = left + width / 2
+            if (bottom - playedTop > ink.gap * 6) {
+                drawLine(Color.White, Offset(middle, playedTop), Offset(middle, bottom - ink.gap * 3), strokeWidth = ink.holdLine, alpha = 0.9f)
+            }
+        } else {
+            drawRect(colors.tileHit, Offset(left, playedTop), played, alpha = if (session.isBroken(index)) 0.35f else 1f)
+        }
+    }
     val visibleBottom = if (judged) min(bottom, lineY) else bottom
     if (visibleBottom - top <= 0f) return
     val body = Size(width, visibleBottom - top)
@@ -483,21 +501,434 @@ private fun DrawScope.drawHold(
         drawRect(colors.tile, Offset(left, headTop), head)
         translate(left, headTop) { drawRect(shine, size = head) }
         drawRect(Color.White, Offset(left, bottom - ink.edge), Size(width, ink.edge), alpha = 0.45f)
-    } else if (holding) {
+    } else if (holding && !effects) {
         val shimmer = (0.6f + 0.4f * sin(nowMs / 70.0).toFloat())
         drawRect(Color.White, Offset(left, lineY - ink.edge * 2), Size(width, ink.edge * 2), alpha = shimmer)
     }
 }
 
+/**
+ * A short column of light up the hit lane from the fingertip, behind the tiles, fading as it
+ * narrows (effects on).
+ */
+private fun DrawScope.drawBeams(controller: GameController, frameNanos: Long, laneWidth: Float, ink: Ink, fx: TouchFx) {
+    for (strike in controller.strikes) {
+        if (strike.index < 0 || strike.kind == Strike.Kind.END) continue
+        val age = max(0f, (frameNanos - strike.nanos) / 1_000_000f)
+        if (age >= BEAM_MS) continue
+        val progress = age / BEAM_MS
+        val fade = (1f - progress) * (1f - progress)
+        val beamWidth = (laneWidth - 2 * ink.gap) * (1f - BEAM_NARROW * progress)
+        val left = strike.lane * laneWidth + (laneWidth - beamWidth) / 2
+        val bottom = strike.y * size.height
+        val length = laneWidth * BEAM_LENGTH * (0.7f + 0.3f * progress)
+        // The gradient runs from 0 to 1; stretched to the column's length.
+        withTransform({
+            translate(left, bottom - length)
+            scale(scaleX = 1f, scaleY = length, pivot = Offset.Zero)
+        }) {
+            drawRect(fx.beam(strike.judgement), size = Size(beamWidth, 1f), alpha = fade * strength(strike.judgement))
+        }
+    }
+}
+
+/**
+ * Where fingers struck, on the frame clock (effects on). A tile that is hit lights up and gives
+ * under the finger for a moment, then breaks into shards that crack out from the fingertip, spin,
+ * fall and fade, while a diamond shockwave spreads from the fingertip. A long tile being held has
+ * a glowing contact on the line that throbs on the beat and throws sparks, and shatters there when
+ * held to its end.
+ */
+private fun DrawScope.drawStrikes(
+    controller: GameController,
+    frameNanos: Long,
+    colors: BoardColors,
+    ink: Ink,
+    fx: TouchFx,
+    laneWidth: Float,
+    lineY: Float,
+) {
+    val strikes = controller.strikes
+    val newest = controller.newestStrike
+    var shards = MAX_SHARDS
+    if (newest >= 0) {
+        for (back in strikes.indices) {
+            // Newest first, so the latest hits get the shards when there are many.
+            val strike = strikes[(newest - back + strikes.size) % strikes.size]
+            if (strike.index < 0) break
+            val age = max(0f, (frameNanos - strike.nanos) / 1_000_000f)
+            if (age >= STRIKE_MS) continue
+            val fingerX = strike.x * size.width
+            val fingerY = strike.y * size.height
+            when (strike.kind) {
+                Strike.Kind.TAP -> {
+                    val left = strike.lane * laneWidth + ink.gap
+                    val right = (strike.lane + 1) * laneWidth - ink.gap
+                    val top = strike.top * size.height + ink.gap
+                    val bottom = strike.bottom * size.height - ink.gap
+                    if (right > left && bottom > top) {
+                        // The fingertip, or the nearest point well inside the tile when it was hit by its timing.
+                        val impactX = fingerX.coerceIn(left + (right - left) * IMPACT_INSET, right - (right - left) * IMPACT_INSET)
+                        val impactY = fingerY.coerceIn(top + (bottom - top) * IMPACT_INSET, bottom - (bottom - top) * IMPACT_INSET)
+                        // Pressed in: squashed toward the fingertip.
+                        val pressedLeft = impactX + (left - impactX) * PRESS_WIDTH
+                        val pressedTop = impactY + (top - impactY) * PRESS_HEIGHT
+                        val pressedRight = impactX + (right - impactX) * PRESS_WIDTH
+                        val pressedBottom = impactY + (bottom - impactY) * PRESS_HEIGHT
+                        if (age < PRESS_MS) {
+                            drawPressed(pressedLeft, pressedTop, pressedRight, pressedBottom, colors, ink, fx)
+                        } else if (shards >= SHARDS) {
+                            val progress = (age - PRESS_MS) / SHATTER_MS
+                            drawShards(pressedLeft, pressedTop, pressedRight, pressedBottom, impactX, impactY, progress, strike.index, laneWidth, colors, fx)
+                            shards -= SHARDS
+                        }
+                    }
+                    drawShockwave(fingerX, fingerY, laneWidth * WAVE_FROM, laneWidth * waveReach(strike.judgement), age / WAVE_MS, fx.color(strike.judgement), strength(strike.judgement), fx)
+                }
+                Strike.Kind.HOLD -> {
+                    drawShockwave(fingerX, fingerY, laneWidth * WAVE_FROM, laneWidth * waveReach(strike.judgement), age / WAVE_MS, fx.color(strike.judgement), strength(strike.judgement), fx)
+                }
+                Strike.Kind.END -> {
+                    // Held to its end: the contact on the line breaks, smaller.
+                    val half = laneWidth * CONTACT / 2
+                    if (age < END_SHATTER_MS && shards >= SHARDS) {
+                        drawShards(fingerX - half, fingerY - half, fingerX + half, fingerY + half, fingerX, fingerY, age / END_SHATTER_MS, strike.index, laneWidth * END_REACH, colors, fx)
+                        shards -= SHARDS
+                    }
+                    drawShockwave(fingerX, fingerY, laneWidth * WAVE_FROM, laneWidth * END_WAVE_REACH, age / END_WAVE_MS, fx.color(Judgement.PERFECT), 1f, fx)
+                }
+            }
+        }
+    }
+    if (controller.failure != null) return
+    // A long tile touched before it reached the line: its contact rides its bottom edge down to the line.
+    val pxPerBeat = (size.height / controller.beatsOnBoard).toFloat()
+    val held = controller.heldTiles
+    for (slot in held.indices) {
+        val index = held[slot]
+        if (index < 0 || !controller.session.isHolding(index)) continue
+        val tile = controller.tiles[index]
+        val centerX = (tile.lane + 0.5f) * laneWidth
+        val contactY = min(lineY, lineY - ((tile.beat - controller.drawnBeat) * pxPerBeat).toFloat())
+        drawHoldSparks(controller, index, centerX, contactY, laneWidth, colors, ink, fx)
+        drawContact(centerX, contactY, laneWidth, controller.drawnBeat, colors, ink, fx)
+    }
+}
+
+/** A struck tile in the moment it is pressed in: lit up, with a white edge. */
+private fun DrawScope.drawPressed(left: Float, top: Float, right: Float, bottom: Float, colors: BoardColors, ink: Ink, fx: TouchFx) {
+    val topLeft = Offset(left, top)
+    val size = Size(right - left, bottom - top)
+    if (fx.neon) {
+        drawRect(colors.glow, topLeft, size, alpha = 0.3f, style = ink.glowWide)
+        drawRect(colors.glow, topLeft, size, alpha = 0.6f, style = ink.glowNarrow)
+    }
+    drawRect(fx.lit, topLeft, size)
+    drawRect(Color.White, topLeft, size, alpha = 0.9f, style = ink.outline)
+}
+
+/**
+ * Breaks a rectangle into [SHARDS] triangles that meet at the impact point, like glass struck
+ * there, and throws them out from it: they spin, shrink, fall and fade as [progress] goes from 0
+ * to 1. [seed] varies the cracks from tile to tile; [reach] (about a lane's width) sets how far
+ * the shards fly.
+ */
+private fun DrawScope.drawShards(
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    impactX: Float,
+    impactY: Float,
+    progress: Float,
+    seed: Int,
+    reach: Float,
+    colors: BoardColors,
+    fx: TouchFx,
+) {
+    val width = right - left
+    val height = bottom - top
+    // The rim, clockwise from the top left: each corner, and where a crack meets each side.
+    val xs = fx.rimX
+    val ys = fx.rimY
+    xs[0] = left
+    ys[0] = top
+    xs[1] = left + width * crack(seed, 0)
+    ys[1] = top
+    xs[2] = right
+    ys[2] = top
+    xs[3] = right
+    ys[3] = top + height * crack(seed, 1)
+    xs[4] = right
+    ys[4] = bottom
+    xs[5] = left + width * crack(seed, 2)
+    ys[5] = bottom
+    xs[6] = left
+    ys[6] = bottom
+    xs[7] = left
+    ys[7] = top + height * crack(seed, 3)
+    val out = 1f - (1f - progress) * (1f - progress)
+    val fall = reach * SHARD_FALL * progress * progress
+    val shrink = 1f - SHARD_SHRINK * progress
+    val alpha = (1f - progress) * (1f - 0.5f * progress)
+    val path = fx.path
+    for (shard in 0 until SHARDS) {
+        val next = (shard + 1) % SHARDS
+        val centerX = (impactX + xs[shard] + xs[next]) / 3
+        val centerY = (impactY + ys[shard] + ys[next]) / 3
+        val awayX = centerX - impactX
+        val awayY = centerY - impactY
+        val distance = max(sqrt(awayX * awayX + awayY * awayY), 1f)
+        val random = noise(seed * SHARDS + shard)
+        val travel = (distance * SHARD_SPREAD + reach * SHARD_KICK * (0.5f + random)) * out
+        val toX = centerX + awayX / distance * travel
+        val toY = centerY + awayY / distance * travel + fall
+        // Turned and shrunk around its middle, then moved there.
+        val angle = (random - 0.5f) * 2f * SHARD_SPIN * progress
+        val turnX = cos(angle) * shrink
+        val turnY = sin(angle) * shrink
+        path.reset()
+        path.moveTo(
+            toX + (impactX - centerX) * turnX - (impactY - centerY) * turnY,
+            toY + (impactX - centerX) * turnY + (impactY - centerY) * turnX,
+        )
+        path.lineTo(
+            toX + (xs[shard] - centerX) * turnX - (ys[shard] - centerY) * turnY,
+            toY + (xs[shard] - centerX) * turnY + (ys[shard] - centerY) * turnX,
+        )
+        path.lineTo(
+            toX + (xs[next] - centerX) * turnX - (ys[next] - centerY) * turnY,
+            toY + (xs[next] - centerX) * turnY + (ys[next] - centerY) * turnX,
+        )
+        path.close()
+        drawPath(path, if (shard % 3 == 0) fx.lit else colors.flash, alpha = alpha)
+    }
+}
+
+/**
+ * A sharp diamond outline around ([x], [y]), spreading from [from] to [to] across as [progress]
+ * goes from 0 to 1, thinning and fading.
+ */
+private fun DrawScope.drawShockwave(x: Float, y: Float, from: Float, to: Float, progress: Float, color: Color, strength: Float, fx: TouchFx) {
+    if (progress >= 1f) return
+    val spread = 1f - (1f - progress) * (1f - progress) * (1f - progress)
+    val radius = (from + (to - from) * spread) / 2
+    val alpha = (1f - progress) * strength
+    val path = fx.path
+    path.reset()
+    path.moveTo(x, y - radius)
+    path.lineTo(x + radius, y)
+    path.lineTo(x, y + radius)
+    path.lineTo(x - radius, y)
+    path.close()
+    if (fx.neon) drawPath(path, color, alpha = 0.3f * alpha, style = fx.waveGlow)
+    drawPath(path, color, alpha = alpha, style = fx.waves[min((progress * fx.waves.size).toInt(), fx.waves.size - 1)])
+}
+
+/** Where a held long tile meets the line: a glowing square that throbs on every beat. */
+private fun DrawScope.drawContact(centerX: Float, centerY: Float, laneWidth: Float, nowBeat: Double, colors: BoardColors, ink: Ink, fx: TouchFx) {
+    val sinceBeat = (nowBeat - floor(nowBeat)).toFloat()
+    val throb = (1f - sinceBeat) * (1f - sinceBeat)
+    val side = laneWidth * (CONTACT + CONTACT_THROB * throb)
+    val topLeft = Offset(centerX - side / 2, centerY - side / 2)
+    val square = Size(side, side)
+    if (fx.neon) {
+        drawRect(colors.glow, topLeft, square, alpha = 0.2f + 0.2f * throb, style = ink.glowWide)
+        drawRect(colors.glow, topLeft, square, alpha = 0.5f + 0.3f * throb, style = ink.glowNarrow)
+    }
+    drawRect(fx.lit, topLeft, square)
+    val core = side * 0.45f
+    drawRect(Color.White, Offset(centerX - core / 2, centerY - core / 2), Size(core, core), alpha = 0.55f + 0.45f * throb)
+}
+
+/** Sparks rising from a held long tile's contact at ([centerX], [baseY]), a few times a beat. */
+private fun DrawScope.drawHoldSparks(
+    controller: GameController,
+    index: Int,
+    centerX: Float,
+    baseY: Float,
+    laneWidth: Float,
+    colors: BoardColors,
+    ink: Ink,
+    fx: TouchFx,
+) {
+    val tile = controller.tiles[index]
+    val nowMs = controller.drawnMs
+    var emission = floor(controller.drawnBeat * SPARKS_PER_BEAT).toInt()
+    var steps = 0
+    while (steps < MAX_SPARK_STEPS) {
+        val beat = emission.toDouble() / SPARKS_PER_BEAT
+        if (beat < tile.beat) break
+        val age = (nowMs - controller.clock.timeOf(beat)).toFloat()
+        if (age >= HOLD_SPARK_MS) break
+        if (age >= 0f && beat <= tile.endBeat) {
+            val progress = age / HOLD_SPARK_MS
+            val rise = 1f - (1f - progress) * (1f - progress)
+            val side = ink.particle * (1f - 0.5f * progress)
+            for (spark in 0 until SPARKS_EACH) {
+                val seed = index * 7919 + emission * SPARKS_EACH + spark
+                val x = centerX + (noise(seed) - 0.5f) * laneWidth * SPARK_SPREAD * (0.3f + 0.7f * progress)
+                val y = baseY - laneWidth * SPARK_RISE * (0.5f + noise(seed + 101)) * rise
+                drawRect(if (spark % 2 == 0) fx.lit else colors.flash, Offset(x - side / 2, y - side / 2), Size(side, side), alpha = 1f - progress)
+            }
+        }
+        emission--
+        steps++
+    }
+}
+
+/** The board's sideways jolt [nanosSince] a mistake, as a share of its widest swing: quick swings that die down. */
+private fun shakeOffset(nanosSince: Long): Float {
+    val progress = (nanosSince / 1_000_000f / SHAKE_MS).coerceAtLeast(0f)
+    if (progress >= 1f) return 0f
+    return (1f - progress) * (1f - progress) * sin(progress * SHAKE_SWINGS * 2f * PI.toFloat())
+}
+
+/** How bright a judgement's touch effects are: Perfect the brightest. */
+private fun strength(judgement: Judgement): Float = when (judgement) {
+    Judgement.PERFECT -> 1f
+    Judgement.GREAT -> 0.8f
+    Judgement.GOOD, Judgement.MISS -> 0.6f
+}
+
+/** How far a judgement's shockwave spreads, in lane widths: Perfect the farthest. */
+private fun waveReach(judgement: Judgement): Float = when (judgement) {
+    Judgement.PERFECT -> 1.6f
+    Judgement.GREAT -> 1.45f
+    Judgement.GOOD, Judgement.MISS -> 1.3f
+}
+
+/** A steady pseudo-random number from 0 to 1 for [seed]: the same tile always breaks the same way. */
+private fun noise(seed: Int): Float {
+    var hash = seed * -0x61c88647
+    hash = hash xor (hash ushr 16)
+    hash *= 0x45d9f3b
+    hash = hash xor (hash ushr 16)
+    return (hash ushr 8) / 16_777_216f
+}
+
+/** Where a crack meets [side] of a broken tile, as a share of that side: within its middle half. */
+private fun crack(seed: Int, side: Int): Float = 0.25f + 0.5f * noise(seed * 4 + side + 1)
+
+/** What the touch effects reuse from frame to frame, so that drawing them allocates nothing. */
+private class TouchFx(colors: BoardColors, density: Float) {
+    /** A neon board glows; the Classic board is flat. */
+    val neon = colors.glow.alpha > 0f
+
+    /** A struck tile lit up: near white on a neon board, the neon color on the Classic one. */
+    val lit = if (neon) lerp(colors.flash, Color.White, 0.6f) else colors.flash
+
+    val path = Path()
+
+    /** The rim of a tile being broken: its corners and where the cracks meet its sides. */
+    val rimX = FloatArray(SHARDS)
+    val rimY = FloatArray(SHARDS)
+
+    /** A shockwave's outline, from wide to thin as it spreads. */
+    val waves = Array(WAVE_STROKES) { step -> Stroke(width = density * (WAVE_WIDE - (WAVE_WIDE - WAVE_THIN) * step / (WAVE_STROKES - 1))) }
+    val waveGlow = Stroke(width = density * WAVE_GLOW)
+
+    private val perfect = colors.perfect
+    private val great = colors.great
+    private val good = colors.good
+
+    /** Light columns from clear (0, the top) to bright (1), stretched when drawn; all neon on the Classic board. */
+    private val beams = arrayOf(
+        column(if (neon) perfect else colors.flash),
+        column(if (neon) great else colors.flash),
+        column(if (neon) good else colors.flash),
+    )
+
+    fun color(judgement: Judgement): Color = when (judgement) {
+        Judgement.PERFECT -> perfect
+        Judgement.GREAT -> great
+        Judgement.GOOD, Judgement.MISS -> good
+    }
+
+    fun beam(judgement: Judgement): Brush = beams[min(judgement.ordinal, beams.size - 1)]
+
+    private fun column(color: Color): Brush = Brush.verticalGradient(
+        0f to color.copy(alpha = 0f),
+        0.65f to color.copy(alpha = 0.3f),
+        1f to color.copy(alpha = 0.75f),
+        startY = 0f,
+        endY = 1f,
+    )
+}
+
 private const val FLASH_MS = 120f
-private const val BURST_MS = 320f
-private const val SPARK_MS = 420f
-private const val SPARKS = 6
 private const val PULSE_BEATS = 0.3
 private const val FAIL_BLINK_MS = 1000.0
 private const val BLINK_STEP_MS = 125.0
 private const val MILESTONE_FLASH_MS = 450f
 private const val MISTAKE_FLASH_MS = 600.0
+
+/** A struck tile is pressed in for [PRESS_MS], then shatters over [SHATTER_MS] (frame clock). */
+private const val PRESS_MS = 70f
+private const val SHATTER_MS = 380f
+private const val STRIKE_MS = PRESS_MS + SHATTER_MS
+
+/** How much a pressed tile gives: its width and height, squashed toward the fingertip. */
+private const val PRESS_WIDTH = 0.92f
+private const val PRESS_HEIGHT = 0.85f
+
+/** A tile hit by its timing breaks from a point this far inside it (a share of its size). */
+private const val IMPACT_INSET = 0.12f
+private const val SHARDS = 8
+
+/** The most shards flying at once. */
+private const val MAX_SHARDS = 48
+
+/**
+ * A shard flies out [SHARD_SPREAD] times farther than it was from the fingertip, plus about
+ * [SHARD_KICK] lane widths; it falls [SHARD_FALL] lane widths, turns up to [SHARD_SPIN] radians
+ * and shrinks by [SHARD_SHRINK].
+ */
+private const val SHARD_SPREAD = 0.6f
+private const val SHARD_KICK = 0.35f
+private const val SHARD_FALL = 0.9f
+private const val SHARD_SPIN = 1.6f
+private const val SHARD_SHRINK = 0.45f
+
+/** The shockwave spreads from [WAVE_FROM] lane widths across in [WAVE_MS]; its outline thins from [WAVE_WIDE] to [WAVE_THIN] dp. */
+private const val WAVE_MS = 260f
+private const val WAVE_FROM = 0.3f
+private const val WAVE_STROKES = 6
+private const val WAVE_WIDE = 4f
+private const val WAVE_THIN = 1f
+private const val WAVE_GLOW = 8f
+
+/** The light up a hit lane: how long it shows, how many lane widths tall it is, and how much it narrows. */
+private const val BEAM_MS = 180f
+private const val BEAM_LENGTH = 2.2f
+private const val BEAM_NARROW = 0.35f
+
+/** A held long tile's contact on the line, in lane widths, and how much bigger it throbs on the beat. */
+private const val CONTACT = 0.42f
+private const val CONTACT_THROB = 0.1f
+
+/** Sparks from a held long tile: [SPARKS_EACH] at a time, [SPARKS_PER_BEAT] times a beat, each living [HOLD_SPARK_MS]. */
+private const val SPARKS_PER_BEAT = 3
+private const val SPARKS_EACH = 2
+private const val HOLD_SPARK_MS = 420f
+private const val SPARK_SPREAD = 0.6f
+private const val SPARK_RISE = 0.9f
+private const val MAX_SPARK_STEPS = 8
+
+/** A long tile held to its end: a smaller shatter and shockwave on the line. */
+private const val END_SHATTER_MS = 320f
+private const val END_REACH = 0.6f
+private const val END_WAVE_MS = 220f
+private const val END_WAVE_REACH = 1.1f
+
+/** A mistake jolts the board for [SHAKE_MS], swinging [SHAKE_SWINGS] times. */
+private const val SHAKE_MS = 280f
+private const val SHAKE_SWINGS = 3.5f
+
+/** Each point pops the score up by [SCORE_BUMP]; it settles in [SCORE_BUMP_MS]. */
+private const val SCORE_BUMP = 0.12f
+private const val SCORE_BUMP_MS = 180f
+
 private const val HEART = "♥"
 private val XRAY_LOW = Color(0xFFFF8A1F)
 private val XRAY_MID = Color(0xFFFFE14D)
@@ -581,6 +1012,7 @@ private fun Hud(
     canPause: Boolean,
     xrayOn: Boolean,
     onXray: (Boolean) -> Unit,
+    effects: Boolean,
     frame: () -> Long,
 ) {
     Column(
@@ -633,6 +1065,17 @@ private fun Hud(
             style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
             color = colors.text,
             glow = colors.flash,
+            modifier = Modifier.graphicsLayer {
+                // Each point pops the score up a little, and it settles at once (redrawn, not recomposed).
+                val now = frame()
+                val scored = controller.scoredNanos
+                if (effects && scored != 0L) {
+                    val rest = 1f - ((now - scored) / 1_000_000f / SCORE_BUMP_MS).coerceIn(0f, 1f)
+                    val bump = 1f + SCORE_BUMP * rest * rest
+                    scaleX = bump
+                    scaleY = bump
+                }
+            },
         )
         if (hud.combo >= MIN_COMBO_SHOWN) {
             Text(

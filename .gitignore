@@ -31,3 +31,4 @@ keystore.properties
 # Tuning data stays on this PC (TUNING.md): the owner's songs and Tap Studio files.
 tuning/songs/
 tuning/taps/
+tuning/cache/

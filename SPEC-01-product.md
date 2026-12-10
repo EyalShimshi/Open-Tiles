@@ -31,7 +31,7 @@ Research on 2026-11-29 (GitHub, F-Droid, Google Play, papers). Full notes are in
 1. Any song file on the phone becomes a fun, playable chart, without internet.
 2. Charts feel musical: taps land on what you hear, lanes follow the melody, difficulty is fair.
 3. Calm, native Material 3 design in English and Hebrew ([DESIGN-PHILOSOPHY.md](DESIGN-PHILOSOPHY.md)).
-4. Private by construction: no permissions, no network.
+4. Private by construction: no network; the only permissions are vibration and, for the music scanner, reading the phone's music.
 
 **Non-goals (for now):** online song catalogs or downloads; sharing charts or songs; leaderboards or accounts; streaming services; a chart editor.
 

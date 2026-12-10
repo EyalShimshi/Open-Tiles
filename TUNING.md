@@ -35,11 +35,34 @@ or uploaded. (Taps can go into the repository as test data later, if you want.)
 
 ## 3. What happens with them
 
-On the PC each song is analyzed with heavier tools than a phone can run in seconds (vocal
-separation, note transcription, beat tracking). Candidate rules are scored by how well they
-predict your taps: hits within ±50 ms, the extra notes of "a notch harder", long tiles, and how
-the lanes move. What fits best becomes the new engine (round 4), with its rules and numbers in
-SPEC-04.
+On the PC, [tools/tap-lab](tools/tap-lab/README.md) analyzes each song exactly as the phone does
+(the app's feature extractor and attack detector, ported line by line), makes every level with the
+tile maker (mirrored from the app's code) and scores it against your taps: the notes you tapped
+(after taking off your own lateness for that song), how busy each part is, long tiles, doubles and
+how the lanes move. Changes are tried there first, then ported to the app.
+
+```
+pip install -r tools/tap-lab/requirements.txt
+python tools/tap-lab/compare.py
+```
+
+## 4. What the first four sheets showed (round 4)
+
+Four songs, one take each (*Golden*, *Washing Machine Heart*, *כל הדברים היפים באמת*, *רבות הדרכים*);
+details in [SPEC-04 §13](SPEC-04-engine.md#13-version-7-the-owners-tap-studio-sheets), the plain
+version in [HOW-IT-WORKS §10](HOW-IT-WORKS.md#10-what-your-taps-taught-it-round-4).
+
+- **You drum the song's main rhythm** (drums and whatever hits with them), not the sung syllables.
+  A vocal pitch model (RMVPE) and a note model (Basic Pitch) were tried and explained your taps
+  worse than the attacks the app already finds, so neither was added.
+- **Your density breathes:** one to three taps a bar in calm parts, up to eight (and sixteenth-note
+  runs) in choruses.
+- **Each song has a style:** every eighth note with doubles on the beats in the driving one, long
+  held notes in the ballad, syncopated patterns in pop.
+- **Your timing wanders** from 40 ms early to 100 ms late between songs at the same offset, so
+  the tiles keep the audio's timing.
+
+Tile maker version 7 follows these, with Hard as your natural tapping.
 
 ## File format
 

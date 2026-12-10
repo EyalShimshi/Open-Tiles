@@ -365,6 +365,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setVolume(value: Int) = container.settings.setVolume(value)
     fun setXray(value: Boolean) = container.settings.setXray(value)
     fun setLives(value: Int) = container.settings.setLives(value)
+    fun setVibration(value: Boolean) = container.settings.setVibration(value)
+
+    /** Whether the phone can vibrate: Settings offers Vibrate on hits only then. */
+    val canVibrate: Boolean get() = container.haptics.available
 
     override fun onCleared() {
         closeGame()
@@ -402,6 +406,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             level = level,
             settings = current,
             demo = demo,
+            haptics = container.haptics,
             scope = viewModelScope,
             onFinish = { result -> onFinished(song, sheet, result, demo) },
         )

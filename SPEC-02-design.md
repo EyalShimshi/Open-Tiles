@@ -72,14 +72,38 @@ Faster); every tap tile is one row tall; the **line is at 75%** of the board's h
 | Lanes | Neon at 14% | Light gray | as Neon |
 | Beat / bar lines (scrolling) | Neon at 8% / 20% | Black at 6% / 12% | as Neon |
 | Tile | Neon, upper 45% in a neon–partner blend, a bright lower edge, glow | Black | as Neon |
-| Hit tile | A white flash (120 ms), a glowing frame that grows and fades (320 ms), 6 sparks (420 ms), then a faint ghost that scrolls away | Light gray | as Neon |
-| Hold | Translucent body, white center line, a solid head one row tall; while held, the part past the line is used up and a shimmer sits on the line | Black body, neon line | as Neon |
+| Hit tile | Struck where the finger is: for 70 ms it stays put, lit near-white with a white edge and squashed toward the fingertip (92% wide, 85% tall); then it breaks into 8 triangles that crack out from the fingertip, fly outward, spin, shrink, fall and fade (380 ms). A faint ghost scrolls away | Light-gray ghost; lit tile and shards in the neon color | as Neon |
+| Shockwave | A sharp diamond outline from the fingertip, growing from 0.3 to 1.6 lane widths (Great 1.45, Good 1.3) in 260 ms, its line thinning from 4 to 1 dp as it fades; in the judgement's color, Perfect brightest | Black (Perfect) to gray | as Neon |
+| Lane beam | A column of light up the hit lane from the fingertip, 2.2 lane widths tall and clear at the top, narrowing and fading in 180 ms, behind the tiles | In the neon color | as Neon |
+| Hold | Translucent body, white center line, a solid head one row tall. While held, the part past the line glows in neon (filled, white center line) and a glowing square sits on the line in its lane, throbbing on every beat and throwing sparks (6 a beat); held to its end, the square shatters (smaller, with a shockwave) and what was played scrolls away as a ghost; let go early, it dims | Black body, neon line | as Neon |
 | Line | Glowing; **pulses on every beat**, harder on the first beat of a bar | Dark at 25% | as Neon |
 | Miss | Red | Red | Red |
+| Mistake (a tile got away, or a tap that cost a life) | The board jolts sideways: 7 dp, swinging 3½ times and dying down in 280 ms | as Neon | as Neon |
+| Score | Pops to 112% on every point and settles in 180 ms | as Neon | as Neon |
 | Streak milestones (25, 50, 100…) | The board flashes | — | as Neon |
 
-With **Effects** off: no flash, bursts, sparks, pulse or milestone flash; tiles still turn into
-ghosts.
+The touch effects run on the frame clock from the moment the touch is handled, so the first frame
+after a tap already shows the tile pressed in. They reuse their shapes from frame to frame (nothing
+is allocated while drawing), and at most 48 shards fly at once.
+
+With **Effects** off: a hit tile flashes white (120 ms) and turns into a ghost; held long tiles
+are used up at the line with a shimmer there; no shattering, shockwave, beam, glow under held
+tiles, sparks, shake, score pop, line pulse or milestone flash.
+
+**Feel** (Settings → Vibrate on hits; on by default, offered only on phones that can vibrate, never
+in Watch demo). Each vibration is made once, the first time it's needed, and played the moment the
+touch is handled:
+
+| Moment | Android 11+ (when the vibrator has the effects) | Android 10, or 11+ without them | Android 8–9 |
+|---|---|---|---|
+| Hit | Click: Perfect 100%, Great 75%, Good 50% | Click | 14 / 12 / 10 ms pulse, softer for Great and Good where the strength can vary |
+| A held long tile passes a beat | Tick at 35% | Tick | 8 ms soft pulse |
+| A long tile held to its end | Click at 90% | Click | 14 ms pulse |
+| Mistake (a tile got away, or a tap that cost a life) | A thud where the vibrator has one (Android 12+), else two clicks 60 ms apart | Heavy click | 50 ms pulse |
+
+A held long tile ticks on each beat of the song it passes, except within a quarter beat of its start
+and end, where the hit and the finish are felt. The vibrations carry a game's audio attributes, so
+Android treats them as media vibration rather than touch feedback.
 
 **Classic failure** (as in Piano Tiles): the board slides back over 0.5 s so the tile that got away
 sits on the line, it (or the tapped empty cell) blinks red 4 times in 0.5 s, then the panel
@@ -162,6 +186,7 @@ than the screen. Messages appear as a glowing panel at the bottom for 2.8 s.
 - **Demo:** a framed DEMO badge instead of pause, and an **X-RAY** toggle next to it (filled when on); starts by itself; the hint explains the ticks.
 - **X-ray** (demo, when on): bars from the left edge at each attack, as long as it is strong, orange (kick and bass), yellow (snare, voices, most instruments) or lime (hats and cymbals); white squares across the board at each melody note, low pitches left and high right, joined into a contour; a legend under the progress bar.
 - **Lives** (Classic with more than one): a row of hearts under the score, lost ones dim; a mistake's cell flashes red for 0.6 s.
+- **Touch:** a hit tile is pressed in and shatters where the finger struck it, with a shockwave and a beam of light up its lane; a held long tile glows on the line; a mistake jolts the board; the score pops on each point; with Vibrate on hits the phone taps back (§3).
 - **Paused / Failed / Error:** a glowing panel (red for Failed and Error) over the dimmed board.
 - Judgement text (PERFECT neon, GREAT partner, GOOD white, MISS red) pops above the line.
 - On wide screens the board keeps a phone-like width (62% of the height), centered.
@@ -211,7 +236,8 @@ were 30 ms+ off on average (20+ hits), a line saying so and **CALIBRATE TIMING**
 ### Settings
 
 1. **Game:** Classic mode (and, while it is on, a Lives slider 1–9); tile speed (Slower / Normal / Faster); tile ticks.
-2. **Sound:** even volume; game volume slider (0–100%, 5% steps).
+2. **Sound:** even volume; game volume slider (0–100%, 5% steps); vibrate on hits (on by default;
+   only on phones that can vibrate).
 3. **Timing:** offset slider (−300…+300 ms, 5 ms steps) and **CALIBRATE TIMING**.
 4. **Look:** board (Neon / Classic / Song); neon color (8 square swatches, the chosen one glowing);
    effects.
@@ -243,5 +269,6 @@ the offset.
   keyboard: higher notes to the right in any language).
 - 48 dp targets; icon buttons labelled; switches, choices and swatches have roles; the slider is
   adjustable by screen readers; the board and the Start tile are described.
-- Effects off = reduced motion (no crossfades, pops, bursts or pulses).
+- Effects off = reduced motion (no crossfades, pops, bursts, shattering, shockwaves, shakes or
+  pulses). Vibration has its own switch.
 - Words stay plain and calm even in the loud look: *Add a song*, *A tile got away*, *Watch demo*.

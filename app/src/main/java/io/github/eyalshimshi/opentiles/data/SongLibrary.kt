@@ -81,7 +81,20 @@ class SongLibrary(
                 withContext(Dispatchers.IO) { writeDemo() }
                 analyze(demo)
             }
-            songs.filter { it.problem == null && it.chartVersion < ChartGenerator.VERSION }.forEach { analyze(it) }
+            // Tiles made by an older tile maker are made again: in an instant from what the analysis
+            // kept, or by a new analysis.
+            for (song in songs) {
+                if (song.problem != null || song.chartVersion >= ChartGenerator.VERSION) continue
+                val remade = try {
+                    remake(song, tuning())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Can't remake ${song.title} from its kept sounds", e)
+                    null
+                }
+                if (remade == null) analyze(song)
+            }
             removeDeleted()
         }
     }

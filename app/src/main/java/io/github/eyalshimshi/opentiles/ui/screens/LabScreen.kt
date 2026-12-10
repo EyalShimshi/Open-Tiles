@@ -131,7 +131,7 @@ fun LabScreen(
                 RowDivider()
                 LabSlider(R.string.lab_off_beats, R.string.lab_off_beats_summary, tuning.offBeats, 0.25f..3f, 0.05f, factor(tuning.offBeats)) { onTuning(tuning.copy(offBeats = it)) }
                 RowDivider()
-                LabSlider(R.string.lab_repeat_bars, R.string.lab_repeat_bars_summary, tuning.repeatBars, 0f..0.8f, 0.05f, percent(tuning.repeatBars)) { onTuning(tuning.copy(repeatBars = it)) }
+                LabSlider(R.string.lab_repeat_bars, R.string.lab_repeat_bars_summary, tuning.repeatBars, 0f..0.95f, 0.05f, percent(tuning.repeatBars)) { onTuning(tuning.copy(repeatBars = it)) }
                 RowDivider()
                 SwitchRow(stringResource(R.string.lab_pulse), stringResource(R.string.lab_pulse_summary), tuning.pulse) { onTuning(tuning.copy(pulse = it)) }
             }
