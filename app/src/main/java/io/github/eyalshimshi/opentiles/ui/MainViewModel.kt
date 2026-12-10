@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.eyalshimshi.opentiles.CrashReporter
 import io.github.eyalshimshi.opentiles.OpenTilesApplication
 import io.github.eyalshimshi.opentiles.R
+import io.github.eyalshimshi.opentiles.analysis.ChartTuning
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.data.BoardStyle
 import io.github.eyalshimshi.opentiles.data.NeonColor
@@ -24,13 +25,18 @@ import io.github.eyalshimshi.opentiles.game.SheetMaker
 import io.github.eyalshimshi.opentiles.game.Take
 import io.github.eyalshimshi.opentiles.play.GameController
 import io.github.eyalshimshi.opentiles.play.StudioController
+import io.github.eyalshimshi.opentiles.play.Xray
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 sealed interface Screen {
@@ -42,7 +48,21 @@ sealed interface Screen {
     /** Tap Studio: the player taps their own sheet of the controller's song. */
     class Studio(val controller: StudioController) : Screen
     class Results(val song: Song, val sheet: Sheet, val result: GameResult, val newBest: Boolean) : Screen
+    /** Tile Lab: the tile maker's tuning, tried out on one song. */
+    data object Lab : Screen
 }
+
+/** One level of Tile Lab's song: how busy it came out. */
+data class LevelStats(val tiles: Int, val perSecond: Double, val holds: Int, val doubles: Int, val tileBeats: Double)
+
+/** Tile Lab's song and what its levels look like with the current tuning. */
+data class LabState(
+    val song: Song? = null,
+    /** The song's analysis was kept, so it can be remade in an instant. */
+    val canRemake: Boolean = false,
+    val stats: Map<Difficulty, LevelStats> = emptyMap(),
+    val busy: Boolean = false,
+)
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -70,6 +90,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** A file of Tap Studio recordings, ready to share. */
     val shareFile: StateFlow<File?> = shareState.asStateFlow()
 
+    private val labState = MutableStateFlow(LabState())
+    val lab: StateFlow<LabState> = labState.asStateFlow()
+    private var labJob: Job? = null
+
+    /** Where a Watch demo returns to (Tile Lab, or home). */
+    private var demoReturn: Screen = Screen.Home
+
     /** Song files picked in the app: the files stay where they are. */
     fun addSongs(uris: List<Uri>) {
         uris.forEach(library::add)
@@ -91,6 +118,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Plays [song] at the chosen difficulty: one tap from the list to the game. [demo] lets it play itself. */
     fun play(song: Song, demo: Boolean = false) {
+        demoReturn = if (screenState.value == Screen.Lab) Screen.Lab else Screen.Home
         withChart(song) { chart ->
             val difficulty = settings.value?.difficulty ?: Difficulty.NORMAL
             startGame(song, chart, Sheet.Made(difficulty), chart.level(difficulty), demo)
@@ -178,6 +206,87 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         screenState.value = Screen.Home
     }
 
+    /** Leaves a game: back to Tile Lab if a demo was started there, else home. */
+    fun leaveGame() {
+        closeGame()
+        screenState.value = demoReturn
+        demoReturn = Screen.Home
+    }
+
+    /** Opens Tile Lab with the song it had, or the latest played song that is ready. */
+    fun openLab() {
+        screenState.value = Screen.Lab
+        val ready = songs.value.orEmpty().filter { it.problem == null && it.chartVersion > 0 }
+        val current = labState.value.song?.let { chosen -> ready.firstOrNull { it.id == chosen.id } }
+        chooseLabSong(current ?: ready.maxByOrNull { it.lastPlayedAt } ?: ready.firstOrNull())
+    }
+
+    fun chooseLabSong(song: Song?) {
+        labState.value = LabState(song = song)
+        refreshLab(remake = false)
+    }
+
+    /** Keeps [value] as the tuning and remakes Tile Lab's song with it (after a short pause while sliding). */
+    fun setTuning(value: ChartTuning) {
+        val limited = value.limited()
+        container.settings.setTuning(limited)
+        refreshLab(remake = true, tuning = limited)
+    }
+
+    fun resetTuning() = setTuning(ChartTuning())
+
+    /** Remakes every song's tiles with the current tuning. */
+    fun applyTuningToAll() {
+        library.remakeAll(container.settings.currentTuning())
+        show(R.string.message_remaking_all)
+    }
+
+    /** Tile Lab's song, analyzed again (its sounds weren't kept by an older version). */
+    fun analyzeLabSong() {
+        labState.value.song?.let(library::analyze)
+        show(R.string.message_still_making)
+    }
+
+    /** Makes a file of the tuning, to share. */
+    fun shareTuning() {
+        viewModelScope.launch {
+            try {
+                shareState.value = container.exporter.exportTuning(container.settings.currentTuning())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Can't write the tuning file", e)
+                show(R.string.message_export_failed)
+            }
+        }
+    }
+
+    private fun refreshLab(remake: Boolean, tuning: ChartTuning = container.settings.currentTuning()) {
+        val song = labState.value.song ?: return
+        labJob?.cancel()
+        labJob = viewModelScope.launch {
+            if (remake) delay(LAB_PAUSE_MS)
+            labState.value = labState.value.copy(busy = true)
+            val chart = (if (remake) library.remake(song, tuning) else null) ?: container.loadChart(song.id)
+            val canRemake = library.hasSounds(song)
+            val stats = chart?.let { made -> Difficulty.entries.associateWith { statsOf(made, it) } }.orEmpty()
+            labState.value = LabState(song = song, canRemake = canRemake, stats = stats, busy = false)
+        }
+    }
+
+    private fun statsOf(chart: Chart, difficulty: Difficulty): LevelStats {
+        val level = chart.level(difficulty)
+        val seconds = (chart.durationMs / 1000.0).coerceAtLeast(1.0)
+        val rows = level.tiles.groupBy { it.beat }
+        return LevelStats(
+            tiles = level.tiles.size,
+            perSecond = level.tiles.size / seconds,
+            holds = level.tiles.count { it.isHold },
+            doubles = rows.count { it.value.size > 1 },
+            tileBeats = level.tileBeats,
+        )
+    }
+
     /** The app went to the background: never let a game or a recording run on unseen. */
     fun onAppPaused() {
         when (val current = screenState.value) {
@@ -204,6 +313,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setOffset(value: Int) = container.settings.setOffset(value)
     fun setEffects(value: Boolean) = container.settings.setEffects(value)
     fun setClicks(value: Boolean) = container.settings.setClicks(value)
+    fun setEvenVolume(value: Boolean) = container.settings.setEvenVolume(value)
+    fun setVolume(value: Int) = container.settings.setVolume(value)
+    fun setXray(value: Boolean) = container.settings.setXray(value)
+    fun setLives(value: Int) = container.settings.setLives(value)
 
     override fun onCleared() {
         closeGame()
@@ -245,11 +358,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             onFinish = { result -> onFinished(song, sheet, result, demo) },
         )
         screenState.value = Screen.Game(controller)
+        if (demo) {
+            // X-ray: what the analysis heard, drawn over the board.
+            viewModelScope.launch {
+                val sounds = library.sounds(song) ?: return@launch
+                controller.xray = withContext(Dispatchers.Default) { Xray(sounds) }
+            }
+        }
     }
 
     private fun onFinished(song: Song, sheet: Sheet, result: GameResult, demo: Boolean) {
         if (demo) {
-            goHome()
+            leaveGame()
             return
         }
         val newBest = result.score > 0 && library.record(song, sheet, result)
@@ -270,5 +390,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val TAG = "OpenTiles"
+        /** Tile Lab waits this long after a slider stops before remaking its song. */
+        const val LAB_PAUSE_MS = 250L
     }
 }

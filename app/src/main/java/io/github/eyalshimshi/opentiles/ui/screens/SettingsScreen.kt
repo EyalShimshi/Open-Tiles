@@ -77,6 +77,9 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                     checked = settings.classic,
                     onChange = viewModel::setClassic,
                 )
+                if (settings.classic) {
+                    LivesRow(settings.lives, viewModel::setLives)
+                }
                 RowDivider()
                 ChoiceRow(
                     title = stringResource(R.string.settings_speed),
@@ -92,6 +95,17 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                     checked = settings.clicks,
                     onChange = viewModel::setClicks,
                 )
+            }
+
+            SettingsGroup(stringResource(R.string.settings_sound)) {
+                SwitchRow(
+                    title = stringResource(R.string.settings_even_volume),
+                    summary = stringResource(R.string.settings_even_volume_summary),
+                    checked = settings.evenVolume,
+                    onChange = viewModel::setEvenVolume,
+                )
+                RowDivider()
+                VolumeRow(settings.volume, viewModel::setVolume)
             }
 
             SettingsGroup(stringResource(R.string.settings_timing)) {
@@ -121,6 +135,12 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
             }
 
             SettingsGroup(stringResource(R.string.settings_tuning)) {
+                ClickRow(
+                    title = stringResource(R.string.lab_title),
+                    summary = stringResource(if (settings.tuning.isDefault) R.string.settings_lab_summary else R.string.settings_lab_changed),
+                    onClick = viewModel::openLab,
+                )
+                RowDivider()
                 ClickRow(
                     title = stringResource(R.string.settings_share_sheets),
                     summary = if (recorded > 0) {
@@ -190,6 +210,48 @@ private fun OffsetRow(offsetMs: Int, onChange: (Int) -> Unit) {
 }
 
 private const val OFFSET_STEP = 5f
+
+@Composable
+private fun LivesRow(lives: Int, onChange: (Int) -> Unit) {
+    val value = lives.toString()
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.settings_lives), style = MaterialTheme.typography.bodyLarge, color = Neon.Text, modifier = Modifier.weight(1f))
+            Text(value, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = Neon.Text)
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(stringResource(R.string.settings_lives_summary), style = MaterialTheme.typography.bodyMedium, color = Neon.TextMuted)
+        Spacer(Modifier.height(8.dp))
+        NeonSlider(
+            value = lives.toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            valueRange = 1f..SettingsRepository.MAX_LIVES.toFloat(),
+            step = 1f,
+            description = value,
+        )
+    }
+}
+
+@Composable
+private fun VolumeRow(volume: Int, onChange: (Int) -> Unit) {
+    val value = stringResource(R.string.percent, volume)
+    Column(Modifier.padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.settings_volume), style = MaterialTheme.typography.bodyLarge, color = Neon.Text, modifier = Modifier.weight(1f))
+            Text(value, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = Neon.Text)
+        }
+        Spacer(Modifier.height(8.dp))
+        NeonSlider(
+            value = volume.toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            valueRange = 0f..SettingsRepository.MAX_VOLUME.toFloat(),
+            step = VOLUME_STEP,
+            description = value,
+        )
+    }
+}
+
+private const val VOLUME_STEP = 5f
 
 /** The neon color swatches: sharp squares, the chosen one glowing. */
 @Composable

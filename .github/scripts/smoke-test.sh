@@ -3,8 +3,9 @@
 # and code reached only by reflection breaks only when the app runs. Opens Open Tiles, waits for the
 # built-in demo song's tiles, watches its demo, starts it, lets it play, goes to the home screen
 # (which pauses the game), comes back, plays on to the results, opens the settings and the
-# calibration, then records a sheet in Tap Studio, shares it and plays it. Fails if the app
-# crashes or a screen doesn't appear; crashes are shown with the original names,
+# calibration, records a sheet in Tap Studio, shares it and plays it, then opens Tile Lab, watches
+# its song with X-ray and remakes every song's tiles. Fails if the app crashes or a screen doesn't
+# appear; crashes are shown with the original names,
 # decoded with the build's mapping file. Taps elements by their English labels (the Start tile's is
 # shown in capitals).
 # Usage: smoke-test.sh <apk> <mapping.txt>
@@ -283,5 +284,25 @@ tap_scrolling_to "BACK TO SONGS" "The paused game showed no Back to songs button
 sleep 2
 check_no_crash "after Tap Studio"
 
-echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, and recorded, shared and played a sheet in Tap Studio."
-echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, and recorded, shared and played a sheet in Tap Studio." >> "$summary"
+echo "Opening Tile Lab"
+tap_when_shown "Settings" 10 "The home screen showed no Settings button"
+sleep 2
+tap_scrolling_to "Tile Lab" "The settings showed no Tile Lab"
+tap_when_shown "WATCH DEMO" 20 "Tile Lab showed no Watch demo button for its song"
+sleep 8
+check_no_crash "while watching the demo with X-ray"
+screenshot xray
+adb shell input keyevent KEYCODE_BACK
+wait_for_text "TILE LAB" 10 "Leaving the demo didn't go back to Tile Lab"
+tap_scrolling_to "APPLY TO ALL SONGS" "Tile Lab showed no Apply to all songs button"
+sleep 3
+check_no_crash "while remaking every song's tiles"
+screenshot lab
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+check_no_crash "after Tile Lab"
+
+echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, and tried Tile Lab with X-ray."
+echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, and tried Tile Lab with X-ray." >> "$summary"

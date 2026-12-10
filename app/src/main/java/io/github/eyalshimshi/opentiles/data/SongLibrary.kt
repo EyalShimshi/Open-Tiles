@@ -12,9 +12,12 @@ import android.util.Log
 import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.analysis.BeatTracking
 import io.github.eyalshimshi.opentiles.analysis.ChartGenerator
+import io.github.eyalshimshi.opentiles.analysis.ChartTuning
+import io.github.eyalshimshi.opentiles.analysis.SongSounds
 import io.github.eyalshimshi.opentiles.audio.DemoSong
 import io.github.eyalshimshi.opentiles.audio.SongAnalyzer
 import io.github.eyalshimshi.opentiles.audio.TooShortException
+import io.github.eyalshimshi.opentiles.game.Chart
 import io.github.eyalshimshi.opentiles.game.GameResult
 import io.github.eyalshimshi.opentiles.game.Sheet
 import io.github.eyalshimshi.opentiles.game.Take
@@ -49,6 +52,8 @@ class SongLibrary(
     private val scope: CoroutineScope,
     /** The beat model, loaded on first use (null when it can't run on this phone). */
     private val beatTracker: () -> BeatTracking?,
+    /** Tile Lab's tuning, as it is now. */
+    private val tuning: () -> ChartTuning,
 ) {
     private val context = context.applicationContext
     private val progressState = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -171,11 +176,17 @@ class SongLibrary(
                     val started = SystemClock.elapsedRealtime()
                     // Loading the model takes a moment: never on the main thread.
                     val tracker = withContext(Dispatchers.Default) { beatTracker() }
-                    val result = SongAnalyzer.analyze(context, uri, song.id.hashCode().toLong(), tracker) { percent ->
+                    val result = SongAnalyzer.analyze(context, uri, seedOf(song), tracker, tuning()) { percent ->
                         progressState.update { if (it.containsKey(song.id)) it + (song.id to percent) else it }
                     }
                     val chart = result.chart
                     repository.saveChart(song.id, chart)
+                    // Kept so the tiles can be made again with other settings in an instant (Tile Lab).
+                    try {
+                        repository.saveSounds(song.id, result.sounds)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Can't keep the sounds of ${song.title}", e)
+                    }
                     val millis = SystemClock.elapsedRealtime() - started
                     repository.updateSong(song.id) {
                         it.copy(
@@ -184,6 +195,8 @@ class SongLibrary(
                             analysisMs = millis,
                             problem = null,
                             durationMs = if (it.durationMs > 0) it.durationMs else chart.durationMs.toLong(),
+                            loudnessDb = result.sounds.loudnessDb,
+                            peakDb = result.sounds.peakDb,
                         )
                     }
                     Log.i(TAG, "Tiles for ${song.title} made in $millis ms at ${chart.bpm} BPM, beats by ${result.beatSource}")
@@ -198,6 +211,36 @@ class SongLibrary(
             } finally {
                 progressState.update { it - song.id }
                 jobs.remove(song.id)
+            }
+        }
+    }
+
+    /** What the analysis heard in [song], or null when it wasn't kept (made by an older version). */
+    suspend fun sounds(song: Song): SongSounds? = repository.loadSounds(song.id)
+
+    suspend fun hasSounds(song: Song): Boolean = repository.hasSounds(song.id)
+
+    /**
+     * Makes [song]'s tiles again from what its analysis heard, with [tuning]: a fraction of a
+     * second instead of a new analysis. Returns null when the sounds weren't kept.
+     */
+    suspend fun remake(song: Song, tuning: ChartTuning): Chart? {
+        val sounds = repository.loadSounds(song.id) ?: return null
+        val chart = withContext(Dispatchers.Default) {
+            ChartGenerator.generate(sounds.features, sounds.grid, sounds.onsets, seedOf(song), tuning)
+        }
+        repository.saveChart(song.id, chart)
+        repository.updateSong(song.id) { it.copy(chartVersion = chart.version, bpm = chart.bpm, problem = null) }
+        return chart
+    }
+
+    /** Makes every song's tiles again with [tuning]: from the kept sounds, or by a new analysis. */
+    fun remakeAll(tuning: ChartTuning) {
+        scope.launch {
+            val songs = repository.songs.filterNotNull().first()
+            for (song in songs) {
+                if (song.problem != null || jobs[song.id]?.isActive == true) continue
+                if (remake(song, tuning) == null) analyze(song)
             }
         }
     }
@@ -246,6 +289,9 @@ class SongLibrary(
     suspend fun latestTake(song: Song): Take? = takes.load(song.id).lastOrNull()
 
     fun artworkFile(song: Song): File? = if (song.hasArtwork) repository.artworkFile(song.id) else null
+
+    /** The song's lanes are chosen with a seeded random generator, so its charts come out the same. */
+    private fun seedOf(song: Song): Long = song.id.hashCode().toLong()
 
     private suspend fun addDemo() {
         val file = withContext(Dispatchers.IO) { writeDemo() }

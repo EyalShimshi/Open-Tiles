@@ -5,6 +5,8 @@ import io.github.eyalshimshi.opentiles.analysis.BeatGridBuilder
 import io.github.eyalshimshi.opentiles.analysis.BeatPicker
 import io.github.eyalshimshi.opentiles.analysis.BeatThisModel
 import io.github.eyalshimshi.opentiles.analysis.BeatTracker
+import io.github.eyalshimshi.opentiles.analysis.ChartGenerator
+import io.github.eyalshimshi.opentiles.analysis.ChartTuning
 import io.github.eyalshimshi.opentiles.analysis.Downmixer
 import io.github.eyalshimshi.opentiles.analysis.FeatureExtractor
 import io.github.eyalshimshi.opentiles.analysis.Features
@@ -14,20 +16,29 @@ import io.github.eyalshimshi.opentiles.analysis.MonoAudio
 import io.github.eyalshimshi.opentiles.analysis.OnsetDetector
 import io.github.eyalshimshi.opentiles.analysis.Resampler
 import io.github.eyalshimshi.opentiles.analysis.SongAnalysis
+import io.github.eyalshimshi.opentiles.analysis.SongSounds
+import io.github.eyalshimshi.opentiles.analysis.SongSoundsFile
 import io.github.eyalshimshi.opentiles.analysis.TempoEstimator
 import io.github.eyalshimshi.opentiles.analysis.onsetStrength
 import io.github.eyalshimshi.opentiles.audio.DemoSong
+import io.github.eyalshimshi.opentiles.audio.PlaybackGain
+import io.github.eyalshimshi.opentiles.game.BeatClock
 import io.github.eyalshimshi.opentiles.game.Chart
 import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.game.LANES
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import kotlin.math.exp
+import kotlin.math.log10
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -197,7 +208,7 @@ class AnalysisTest {
     @Test
     fun lanesFollowTheMelody() {
         val chart = SongAnalysis.analyze(demoAudio(), tracker = null, seed = 7) {}.chart
-        val clock = io.github.eyalshimshi.opentiles.game.BeatClock(chart.beats)
+        val clock = BeatClock(chart.beats)
         val tiles = chart.normal.tiles
         // Melody notes that don't start together with a kick drum (beats 1 and 3 of each bar).
         val pairs = DemoSong.melodyStarts().mapNotNull { (start, pitch) ->
@@ -209,6 +220,77 @@ class AnalysisTest {
         val correlation = correlation(pairs)
         println("Pitch-to-lane correlation ${"%.2f".format(correlation)} over ${pairs.size} melody notes")
         assertTrue("pitch-to-lane correlation $correlation over ${pairs.size} melody notes", pairs.size >= 8 && correlation > 0.1)
+    }
+
+    @Test
+    fun keptSoundsReadBackTheSameAndRemakeTheSameCharts() {
+        val result = SongAnalysis.analyze(demoAudio(), tracker = null, seed = 3) {}
+        val sounds = result.sounds
+        val bytes = ByteArrayOutputStream().also { SongSoundsFile.write(sounds, it) }.toByteArray()
+        val read = SongSoundsFile.read(ByteArrayInputStream(bytes))
+        assertNotNull(read)
+        read!!
+        assertArrayEquals(sounds.features.flux, read.features.flux, 0f)
+        assertArrayEquals(sounds.features.newPitch, read.features.newPitch, 0f)
+        assertArrayEquals(sounds.grid.beats, read.grid.beats, 0.0)
+        assertEquals(sounds.onsets.size, read.onsets.size)
+        assertEquals(sounds.loudnessDb, read.loudnessDb, 0.0)
+        assertEquals(sounds.beatSource, read.beatSource)
+        assertEquals("the same charts from what was kept", result.chart, ChartGenerator.generate(read.features, read.grid, read.onsets, 3L))
+        assertNull("another format reads as nothing", SongSoundsFile.read(ByteArrayInputStream(ByteArray(64))))
+        println(
+            "Kept sounds of the demo song: ${bytes.size / 1024} KB, loudness ${"%.1f".format(sounds.loudnessDb)} dB, " +
+                "peak ${"%.1f".format(sounds.peakDb)} dB, ${sounds.notes().size} melody notes",
+        )
+    }
+
+    @Test
+    fun loudnessIgnoresSilenceAndEvenVolumeMeetsInTheMiddle() {
+        // A sine at half of full scale (RMS -9 dB), every other frame silent: the silence doesn't count.
+        val energy = FloatArray(1000) { if (it % 2 == 0) (0.5 / sqrt(2.0)).toFloat() else 0f }
+        assertEquals(-9.03, SongSounds.loudnessDb(energy), 0.01)
+        fun gainDb(loudness: Double, peak: Double) = 20 * log10(PlaybackGain.linear(loudness, peak, true, 100).toDouble())
+        assertEquals("a loud master is turned down to the target", -6.0, gainDb(-8.0, -0.1), 0.01)
+        assertEquals("a quiet song is raised, but never past its peak", 4.5, gainDb(-22.0, -6.0), 0.01)
+        assertEquals("even volume off: only the game's volume", 0.5f, PlaybackGain.linear(-8.0, -0.1, false, 50), 1e-6f)
+        assertEquals("not analyzed yet: as recorded", 1f, PlaybackGain.linear(null, null, true, 100), 1e-6f)
+    }
+
+    @Test
+    fun tileLabSettingsDoWhatTheySay() {
+        val sounds = SongAnalysis.analyze(demoAudio(), tracker = null, seed = 5) {}.sounds
+        fun chart(tuning: ChartTuning) = ChartGenerator.generate(sounds.features, sounds.grid, sounds.onsets, 5L, tuning)
+        val usual = chart(ChartTuning())
+        val sparse = chart(ChartTuning(density = 0.5))
+        val plain = chart(ChartTuning(holds = 0.0, doubles = 0.0))
+        val free = chart(ChartTuning(alternate = false, laneMelody = 0.0, jumps = 2.0, variety = 0.0))
+        for (difficulty in Difficulty.entries) {
+            assertTrue("$difficulty: fewer tiles at half density", sparse.level(difficulty).tiles.size < usual.level(difficulty).tiles.size)
+            assertTrue("$difficulty: no long tiles", plain.level(difficulty).tiles.none { it.isHold })
+            assertTrue("$difficulty: no doubles", plain.level(difficulty).tiles.groupBy { it.beat }.values.all { it.size == 1 })
+        }
+        checkPlayable(sparse)
+        checkPlayable(plain)
+        checkPlayable(free)
+        describe("Demo song at half density", sparse)
+    }
+
+    @Test
+    fun hardStaysBusyOnASparseSong() {
+        // A click every 1.2 s over a quiet pad: little to make tiles from.
+        val rate = LogMel.SAMPLE_RATE
+        val clicks = clickTrack((0 until 24).map { 0.6 + it * 1.2 }, 30.0)
+        val samples = FloatArray(clicks.size) { clicks[it] + (0.05 * sin(2 * PI * 220.0 * it / rate)).toFloat() }
+        val audio = MonoAudio(ShortArray(samples.size) { (samples[it] * 32767).roundToInt().coerceIn(-32768, 32767).toShort() }, samples.size)
+        val chart = SongAnalysis.analyze(audio, tracker = null, seed = 9) {}.chart
+        describe("Sparse song", chart)
+        val clock = BeatClock(chart.beats)
+        fun perSecond(difficulty: Difficulty): Double = chart.level(difficulty).tiles.count { clock.timeOf(it.beat) in 5000.0..25000.0 } / 20.0
+        println("Sparse song, tiles per second from 5 to 25 s: " + Difficulty.entries.joinToString { "$it ${"%.2f".format(perSecond(it))}" })
+        assertTrue("Hard stays busy", perSecond(Difficulty.HARD) >= 2.0)
+        assertTrue("Hardest is busier still", perSecond(Difficulty.HARDEST) >= 3.0)
+        assertTrue("Easy stays easy", perSecond(Difficulty.EASY) < perSecond(Difficulty.HARD))
+        checkPlayable(chart)
     }
 
     private fun demoAudio(): MonoAudio {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
+import io.github.eyalshimshi.opentiles.audio.PlaybackGain
 import io.github.eyalshimshi.opentiles.audio.SongPlayer
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.data.Song
@@ -83,6 +84,7 @@ class StudioController(
         context = context,
         uri = Uri.parse(song.uri),
         leadInMs = LEAD_IN_MS,
+        gain = PlaybackGain.linear(song.loudnessDb, song.peakDb, settings.evenVolume, settings.volume),
         onReady = { if (phaseState.value == Phase.LOADING) phaseState.value = Phase.READY },
         onProblem = { problem ->
             when (problem) {

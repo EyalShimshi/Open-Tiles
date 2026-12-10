@@ -7,7 +7,7 @@ import kotlin.math.floor
 const val LANES = 4
 
 /** How hard a level is: how many of the song's notes become tiles, and how fine its rows are. */
-enum class Difficulty { EASY, NORMAL, HARD }
+enum class Difficulty { EASY, NORMAL, HARD, HARDEST }
 
 /**
  * One tile. [beat] is where it sits on the song's beat grid, counted from the first beat (12.5 is
@@ -41,11 +41,14 @@ data class Chart(
     val normal: Level,
     val hard: Level,
     val beatsPerBar: Int = 4,
+    /** Absent from charts made before Hardest existed (version 5 and older), which are made again. */
+    val hardest: Level = Level(0.25, emptyList()),
 ) {
     fun level(difficulty: Difficulty): Level = when (difficulty) {
         Difficulty.EASY -> easy
         Difficulty.NORMAL -> normal
         Difficulty.HARD -> hard
+        Difficulty.HARDEST -> hardest
     }
 }
 

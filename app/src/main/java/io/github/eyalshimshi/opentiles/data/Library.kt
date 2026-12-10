@@ -1,5 +1,7 @@
 package io.github.eyalshimshi.opentiles.data
 
+import io.github.eyalshimshi.opentiles.analysis.SongSounds
+import io.github.eyalshimshi.opentiles.analysis.SongSoundsFile
 import io.github.eyalshimshi.opentiles.game.Chart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +16,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 
 /** Why a song can't be played. */
 @Serializable
@@ -49,6 +53,9 @@ data class Song(
     val lastPlayedAt: Long = 0,
     /** How many Tap Studio recordings the song has. */
     val takes: Int = 0,
+    /** How loud the song is and its highest sample, in dB below full scale; null until analyzed (v0.3). */
+    val loudnessDb: Double? = null,
+    val peakDb: Double? = null,
 )
 
 /** The song list, charts and artwork, stored as files in the app's private storage. */
@@ -58,6 +65,7 @@ class LibraryRepository(private val directory: File, private val scope: Coroutin
     private val file = File(directory, "library.json")
     private val chartDirectory = File(directory, "charts")
     private val artworkDirectory = File(directory, "artwork")
+    private val soundsDirectory = File(directory, "sounds")
     private val mutex = Mutex()
     private val songsState = MutableStateFlow<List<Song>?>(null)
 
@@ -97,19 +105,42 @@ class LibraryRepository(private val directory: File, private val scope: Coroutin
         writeAtomically(chartFile(id), json.encodeToString(Chart.serializer(), chart))
     }
 
+    suspend fun hasSounds(id: String): Boolean = withContext(Dispatchers.IO) { soundsFile(id).exists() }
+
+    /** What the analysis heard in the song, or null (not kept by older versions, or unreadable). */
+    suspend fun loadSounds(id: String): SongSounds? = withContext(Dispatchers.IO) {
+        val source = soundsFile(id)
+        if (!source.exists()) return@withContext null
+        runCatching { FileInputStream(source).use { SongSoundsFile.read(it) } }.getOrNull()
+    }
+
+    suspend fun saveSounds(id: String, sounds: SongSounds) = withContext(Dispatchers.IO) {
+        soundsDirectory.mkdirs()
+        val target = soundsFile(id)
+        val temporary = File(soundsDirectory, "$id.tmp")
+        FileOutputStream(temporary).use { SongSoundsFile.write(sounds, it) }
+        if (!temporary.renameTo(target)) {
+            target.delete()
+            temporary.renameTo(target)
+        }
+    }
+
     fun artworkFile(id: String): File = File(artworkDirectory, "$id.jpg")
 
     fun prepareArtworkDirectory() {
         artworkDirectory.mkdirs()
     }
 
-    /** Removes the song's stored tiles and artwork (not the song file itself). */
+    /** Removes the song's stored tiles, sounds and artwork (not the song file itself). */
     suspend fun deleteFiles(id: String) = withContext(Dispatchers.IO) {
         chartFile(id).delete()
+        soundsFile(id).delete()
         artworkFile(id).delete()
     }
 
     private fun chartFile(id: String) = File(chartDirectory, "$id.json")
+
+    private fun soundsFile(id: String) = File(soundsDirectory, "$id.bin")
 
     private fun read(): List<Song> {
         if (!file.exists()) return emptyList()

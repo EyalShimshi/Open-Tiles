@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Status** | v0.3, round 3 (Tap Studio: the owner's own sheets become the spec for a lead-following engine) |
+| **Status** | v0.3, round 3 (Tap Studio, Tile Lab, X-ray: the owner's own sheets and tuning become the spec for a lead-following engine) |
 | **Date** | 2026-11-29 |
 | **License** | GPL-3.0-or-later |
 | **Distribution** | GitHub Releases (APK, Obtainium) |
@@ -23,6 +23,7 @@
 | 04 | [Tile engine](SPEC-04-engine.md) | The "data" of this app: how songs become charts (onsets, tempo, beats, bars, pitch, lanes, holds, doubles), chart format, tuning, evaluation |
 | 05 | [Quality and release](SPEC-05-quality-release.md) | Tests, CI, versioning, signing, distribution, crash reports, privacy, licensing |
 | 06 | [Roadmap and risks](SPEC-06-roadmap-risks.md) | Milestones, risks, **open questions** |
+| 07 | [Lead research](SPEC-07-lead-research.md) | Hearing the lead on a phone: separation and note models (licences, sizes, speed), prior art on charting, what people tap; the round-4 pipeline proposal |
 
 ## At a glance
 
@@ -36,6 +37,7 @@
 - **Game:** forgiving by default; Classic mode plays by Piano Tiles' rules (lowest row first; a tile that gets away or a tap on the empty board ends it). Perfect / Great / Good = 3 / 2 / 1 points, hold bonus, stars, best scores. **Watch demo** plays a song by itself with ticks mixed into the audio; **Calibrate timing** measures the delay by tapping along to a metronome.
 - **Look:** neon, flashy and sharp: always dark, glowing, no rounded corners, Audiowide font; boards Neon, Classic (black on white) and Song (artwork-colored neon). English and Hebrew.
 - **Tap Studio** (round 3): tap your own sheet on a blank board while the song plays, play it, and share the taps (with what the app made of the song, no audio) to tune the tile maker.
+- **Tile Lab and X-ray** (round 3): every rule of the tile maker on a slider, tried out on a song in an instant and applied to all; Watch demo shows the attacks and melody notes the analysis heard.
 - **Privacy:** no permissions, no internet access, no accounts, no ads, no tracking.
 ## Decision log
 
@@ -77,14 +79,21 @@
 | D-34 | Tuning data | **Share my taps** writes one JSON file (`open-tiles-taps` v1, [TUNING.md](TUNING.md)): the taps, the timing offset, the beat grid and the app's own levels; no audio. On the PC the files go in `tuning/taps/` and the same songs in `tuning/songs/` (git-ignored, never uploaded), where the new engine is prototyped and scored against them | Owner: "send you the data in some way so you would get a grip about how I want it to go"; owner agreed to copy the songs to the PC |
 | D-35 | Round 3 order | Tap Studio and Share first (update A); then X-ray, Lab, the music scanner, auto-removal, even volume, lives and Hardest (update B); then the lead engine (round 4) | Owner's pick ("your taps first") |
 | D-36 | Import | Several songs can be picked at once in the file picker (#3) | Requested by glxguard on GitHub; owner picked it |
+| D-37 | Tile Lab | **Every rule of the tile maker on a control** (13 sliders, 2 switches; `ChartTuning`, whose defaults are the engine's own rules), kept in the settings and used for every analysis. The analysis keeps what it heard per song (features, grid, attacks; about 1 MB, `files/sounds/`), so a song is remade in a fraction of a second as a slider moves; **Apply to all songs** remakes the rest; **Share these settings** sends them | Owner: "a version of this app that has many many customizable setting sliders… so I could fine tune it" |
+| D-38 | X-ray | **Watch demo shows what the analysis heard**, scrolling with the tiles: attacks as bars from the left edge in three bands (kick and bass, snare/voice/instruments, hats and cymbals), melody notes as squares across the board by pitch, joined into the tune's contour. On by default, toggled in the demo | Owner: "or show me the process" |
+| D-39 | Hard and Hardest | **Hardest** level (rows aimed at 165 ms, almost every row filled, more doubles) and **a least number of tiles per second** on Hard (2.5) and Hardest (4), filled on the grid where the song is sparse (places with some sound first, then beats before off-beats). `ChartGenerator.VERSION` 6 | glxguard (#4): "hard level only feels hard on about 5-9 songs… make hard always hard"; owner picked it |
+| D-40 | Even volume | Loudness (mean power of the 10 ms frames with EBU R 128's gating, no weighting filter) and peak from each analysis; playback brought toward −14 dB (at most +9 dB, never past the peak with 1.5 dB to spare, at most −20 dB), times a game volume (0–100%) | glxguard (#5); owner picked it |
+| D-41 | Lives | Classic mode has 1–9 lives (Settings, default 1 = Piano Tiles' rule): a mistake takes one, its cell flashes red and the song plays on; wrong taps within 250 ms of a mistake (several fingers) cost nothing more; hearts in the heads-up display | glxguard (#2); owner picked it |
+| D-42 | Lead engine path | **Not HTDemucs** (its weights are "for scientific purposes" only, and about 8 min per song on an Android CPU). Candidate: RMVPE (vocal pitch straight from the mix) + Basic Pitch (Apache-2.0, 230 KB) for hooks, about 1–4 min per song; RMVPE's checkpoint has non-commercial data in its provenance, an owner decision for round 4. Light fallback: Basic Pitch alone ([SPEC-07](SPEC-07-lead-research.md)) | Research agent, round 3 |
 ## Next steps
 
 1. **Owner:** install the newest build from the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases). Your songs keep their tiles; nothing to redo.
 2. **Tap your sheets:** long-press a song → **Tap Studio** → Start, and tap the whole song the way you'd drum on a table, in the lanes that feel right (keep a finger down for a long tile). 4–6 songs of pop, EDM and rock; each twice if you can.
 3. **Send them:** Settings → Tuning → **Share my Tap Studio sheets**, and get the file into `U:\Open-Tiles\tuning\taps\` (Drive, email, Quick Share…). Copy the same songs' files into `U:\Open-Tiles\tuning\songs\` ([TUNING.md](TUNING.md)).
-4. **Next update (round 3, B):** X-ray, Lab sliders, music scanner, auto-removal of deleted songs, even volume, lives, Hardest.
-5. **Round 4:** the lead-following engine, built and scored on your sheets.
-6. Still open from round 2: *Create release signing key* (MAINTAINING.md), so builds install as updates.
+4. **Try Tile Lab and X-ray** (build 8 and later): Settings → Tuning → Tile Lab; move the sliders, *Watch demo* on the song shown, and **Share these settings** when it feels right. Hardest, lives (Settings → Classic) and even volume are in the same update.
+5. **Still in round 3:** the music scanner and the removal of songs deleted from the phone.
+6. **Round 4:** the lead-following engine, built and scored on your sheets ([SPEC-07](SPEC-07-lead-research.md) has the options; one licence question for you).
+7. Still open from round 2: *Create release signing key* (MAINTAINING.md), so builds install as updates.
 
 ## Implementation notes — round 3 (v0.3)
 
@@ -95,6 +104,11 @@
 | Play it | **Play my sheet** (song dialog, or right after saving) plays the newest recording; it has its own best score ("My sheet") | Choosing among takes later |
 | Send you the data | **Share my taps** (song dialog, after saving, and Settings → Tuning for all songs) through Android's share sheet; the app still has no internet permission | Format in [TUNING.md](TUNING.md) |
 | Import many songs (#3) | The file picker allows several songs; they are analyzed one after another | — |
+| Many sliders to fine-tune it | **Tile Lab** (Settings → Tuning): a song to try it on, the level's numbers (tiles, per second, long tiles, doubles, row length) after every change, Watch demo and Play, 13 sliders and 2 switches in four groups, Apply to all songs, Back to the defaults, Share these settings | The tuning is global; per-song tuning only if needed |
+| Show me the process | **X-ray** in Watch demo (D-38) | Round 4 adds the lead notes it will follow |
+| Hardest; Hard always hard (#4) | A fourth level and a floor of tiles per second (D-39); every song's tiles are remade once (VERSION 6), which also keeps their sounds for Tile Lab | — |
+| Even volume (#5) | D-40; songs analyzed before v0.3 play as recorded until their tiles are remade (they are, by VERSION 6) | — |
+| Lives (#2) | D-41 | — |
 
 ## Implementation notes — round 2 (v0.2)
 

@@ -91,6 +91,7 @@ length from the song's tempo:
 | Easy | 0.42 s | a row per beat |
 | Normal | 0.28 s | two rows per beat (eighth notes) |
 | Hard | 0.22 s | two rows per beat; four in slow songs |
+| Hardest | 0.17 s | four rows per beat (16th notes); two in fast songs |
 
 ### Where tiles may go: the beat is the judge
 
@@ -113,6 +114,11 @@ Then, bar by bar, the strongest positions win until the bar's quota is full. Lou
 of their rows; near-silence gets none. Easy keeps to beats, Normal adds strong off-beats, Hard
 adds more and finer notes. Two tiles are never closer than one row. On Easy and Normal, loud bars
 also get a steady pulse on their beats even when no single attack stands out.
+
+**Hard is always hard:** on a sparse song (a slow ballad, a quiet intro) there may be too few
+clear sounds to make Hard busy. So Hard keeps at least 2.5 tiles a second, and Hardest 4, in every
+bar that isn't near-silent: the missing tiles go on the beat grid, first where there is some
+sound, then on the beats before the off-beats, so they still keep the rhythm.
 
 ### Long tiles and doubles
 
@@ -146,13 +152,40 @@ hear the beat:
 - **Calibrate timing** (Settings) plays a metronome; you tap along and Open Tiles measures your
   headphones' delay plus your own habit, and corrects for both.
 
-## 7. Checking it yourself
+## 7. Tuning it yourself: Tile Lab
+
+Settings → Tuning → **Tile Lab** puts every rule above on a slider: how much the tiles follow the
+melody or the drums, how quiet a note may be, how many off-beat notes, how busy loud parts are
+against quiet ones, the row length, long tiles, doubles, and how the lanes move. Defaults are the
+rules described here.
+
+To make that instant, the analysis keeps what it heard in each song (its sound features, beat
+grid and attacks, about 1 MB a song). Moving a slider remakes the song shown in a fraction of a
+second, with how busy each level came out; **Watch demo** plays it. When it feels right, **Apply
+to all songs**, and **Share these settings** to send them for tuning the defaults.
+
+## 8. Even volume
+
+Songs are mastered at very different loudness. Each analysis measures the song's loudness (the
+average power of its sound, leaving out silences and quiet tails, as broadcasters do) and its
+loudest peak. Playback then brings every song toward the same level: loud masters are turned down;
+quiet songs are turned up, but never so far that their peaks would clip. Settings → Sound turns
+it off and sets the game's volume.
+
+## 9. Checking it yourself
 
 - **Watch demo** (long-press a song): the game plays itself and **adds a tick to every tile, mixed
   into the song itself** (so the tick can never be late). If the ticks land on the beat, the
   chart is right; if the tiles look early or late against the ticks, it's the screen delay, and
   calibration fixes it.
 - **Tile ticks** (Settings) adds the same ticks while you play.
+- **X-ray** (in Watch demo, on by default) draws what the analysis heard, scrolling with the tiles:
+  a bar from the left edge at every attack (orange for kick drums and bass, yellow for snares,
+  voices and most instruments, lime for hi-hats and cymbals), longer for stronger ones, and a
+  white square at every melody note, low notes on the left and high ones on the right, joined
+  into the tune's shape. Tiles that line up with the white squares follow the melody; tiles on
+  the bars follow the drums.
+- **Tap Studio** (long-press a song) lets you tap your own sheet and play it ([TUNING.md](TUNING.md)).
 
 ## Why not Spotify?
 

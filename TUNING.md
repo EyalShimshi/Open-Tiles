@@ -100,3 +100,27 @@ SPEC-04.
 
 The file has no audio. The app writes it to its cache and hands it only to the app picked in the
 share sheet; Open Tiles itself still has no internet permission.
+
+## Tile Lab settings
+
+**Share these settings** (Tile Lab) writes `open-tiles-tuning`, version 1: the app version, the
+tile maker's version and `tuning`, Tile Lab's controls by their names in `ChartTuning`
+(SPEC-04 §12):
+
+```json
+{
+  "format": "open-tiles-tuning",
+  "formatVersion": 1,
+  "app": "0.3.14",
+  "chartVersion": 6,
+  "exportedAt": 1765372800000,
+  "tuning": {
+    "melody": 1.4, "sensitivity": 1.0, "offBeats": 0.8, "pulse": true, "repeatBars": 0.35,
+    "density": 1.1, "contrast": 1.0, "rowLength": 1.0, "holds": 1.5, "holdFade": 9.0,
+    "doubles": 1.0, "laneMelody": 1.5, "alternate": true, "jumps": 0.6, "variety": 0.35
+  }
+}
+```
+
+Put it in `tuning/taps/` too: settings that feel right on your phone are the best starting point
+for the defaults.

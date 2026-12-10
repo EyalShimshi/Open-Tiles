@@ -30,21 +30,22 @@ import kotlin.random.Random
  *   typical beat around it, so quiet songs get tiles too. Downbeats and beats weigh more than
  *   off-beats. Bars that repeat get similar scores, so a repeated pattern gives a repeated rhythm.
  * - **How many:** louder bars fill more rows; near-silence gets none. Easy keeps beats, harder
- *   levels add off-beats and finer notes; two tiles are never closer than a row.
+ *   levels add off-beats and finer notes; two tiles are never closer than a row. Hard and Hardest
+ *   keep a least number of tiles per second however sparse the song, filled on the grid.
  * - **Long tiles** where a note rings on without new attacks; **doubles** (two lanes apart, as in
  *   Piano Tiles) on the strongest accents.
  * - **Lanes** follow the melody (higher notes to the right) when there is one, never repeat the
  *   previous lane, and alternate odd and even lanes between neighbouring rows, as Magic Tiles 3 does.
  *
- * The same input and seed always give the same charts.
+ * The same input, seed and [ChartTuning] always give the same charts.
  */
 object ChartGenerator {
 
     /** Raise when the charts change, so that stored charts are made again. */
-    const val VERSION = 5
+    const val VERSION = 6
 
-    fun generate(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long): Chart {
-        val map = SongMap(features, grid, onsets)
+    fun generate(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tuning: ChartTuning = ChartTuning()): Chart {
+        val map = SongMap(features, grid, onsets, tuning.limited())
         return Chart(
             version = VERSION,
             durationMs = (features.durationSeconds * 1000).roundToInt(),
@@ -55,6 +56,7 @@ object ChartGenerator {
             easy = map.level(Difficulty.EASY, Random(seed)),
             normal = map.level(Difficulty.NORMAL, Random(seed + 1)),
             hard = map.level(Difficulty.HARD, Random(seed + 2)),
+            hardest = map.level(Difficulty.HARDEST, Random(seed + 3)),
         )
     }
 }
@@ -74,12 +76,34 @@ private class Rules(
     val doubleShare: Double,
     /** Least beats between two doubles. */
     val doubleGapBeats: Double,
+    /** Least tiles per second in every bar that isn't near-silent, however sparse the song. */
+    val minPerSecond: Double,
 )
 
 private fun rulesFor(difficulty: Difficulty): Rules = when (difficulty) {
-    Difficulty.EASY -> Rules(420.0, 0.4, 0.85, doubleArrayOf(0.10, 0.12, 0.45, 9.0), true, 0.22, 0.0, 99.0)
-    Difficulty.NORMAL -> Rules(280.0, 0.35, 0.75, doubleArrayOf(0.08, 0.10, 0.28, 0.6), true, 0.16, 0.03, 4.0)
-    Difficulty.HARD -> Rules(215.0, 0.5, 0.92, doubleArrayOf(0.06, 0.08, 0.18, 0.35), false, 0.12, 0.07, 2.0)
+    Difficulty.EASY -> Rules(420.0, 0.4, 0.85, doubleArrayOf(0.10, 0.12, 0.45, 9.0), true, 0.22, 0.0, 99.0, 0.0)
+    Difficulty.NORMAL -> Rules(280.0, 0.35, 0.75, doubleArrayOf(0.08, 0.10, 0.28, 0.6), true, 0.16, 0.03, 4.0, 0.0)
+    Difficulty.HARD -> Rules(215.0, 0.5, 0.92, doubleArrayOf(0.06, 0.08, 0.18, 0.35), false, 0.12, 0.07, 2.0, 2.5)
+    Difficulty.HARDEST -> Rules(165.0, 0.65, 1.0, doubleArrayOf(0.04, 0.05, 0.12, 0.22), false, 0.10, 0.10, 1.0, 4.0)
+}
+
+/** These rules with Tile Lab's [tuning] applied. */
+private fun Rules.tuned(tuning: ChartTuning): Rules {
+    val middle = (quietFill + loudFill) / 2
+    fun fill(value: Double) = ((middle + (value - middle) * tuning.contrast) * tuning.density).coerceIn(0.05, 1.0)
+    return Rules(
+        targetRowMs = targetRowMs * tuning.rowLength,
+        quietFill = fill(quietFill),
+        loudFill = fill(loudFill),
+        minStrength = DoubleArray(minStrength.size) { level ->
+            minStrength[level] / tuning.sensitivity / (if (level >= 2) tuning.offBeats else 1.0)
+        },
+        pulse = pulse && tuning.pulse,
+        holdShare = (holdShare * tuning.holds).coerceAtMost(0.6),
+        doubleShare = (doubleShare * tuning.doubles).coerceAtMost(0.5),
+        doubleGapBeats = doubleGapBeats,
+        minPerSecond = minPerSecond * tuning.density,
+    )
 }
 
 /** A position on the beat grid where a tile may go. */
@@ -105,7 +129,12 @@ private class Point(
     var strength = 0.0
 }
 
-private class SongMap(private val features: Features, private val grid: BeatGrid, private val onsets: List<Onset>) {
+private class SongMap(
+    private val features: Features,
+    private val grid: BeatGrid,
+    private val onsets: List<Onset>,
+    private val tuning: ChartTuning,
+) {
 
     private val duration = features.durationSeconds
     private val beatsPerBar = grid.beatsPerBar
@@ -127,7 +156,7 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
     }
 
     fun level(difficulty: Difficulty, random: Random): Level {
-        val rules = rulesFor(difficulty)
+        val rules = rulesFor(difficulty).tuned(tuning)
         val unit = rowBeats(rules)
         val chosen = select(rules, unit)
         val holds = holds(chosen, rules, unit)
@@ -204,7 +233,7 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
         for (point in points) {
             point.melody = melodyAt(point.time)
             point.pitch = features.newNoteAt(point.time)
-            val melody = 0.8 * point.melody
+            val melody = tuning.melody * point.melody
             point.score = (max(point.onset, melody) + 0.25 * min(point.onset, melody)) * LEVEL_WEIGHT[point.level]
         }
         smoothAcrossBars()
@@ -234,7 +263,7 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
                 sum += score
                 count++
             }
-            smoothed[i] = if (count > 0) 0.65 * point.score + 0.35 * sum / count else point.score
+            smoothed[i] = if (count > 0) (1 - tuning.repeatBars) * point.score + tuning.repeatBars * sum / count else point.score
         }
         for ((i, point) in points.withIndex()) point.score = smoothed[i]
     }
@@ -258,29 +287,51 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
     private fun select(rules: Rules, unit: Double): List<Point> {
         val chosen = TreeMap<Double, Point>()
         val rows = beatsPerBar / unit
+        // Busy levels stay busy however sparse the song: at least this many tiles in a bar.
+        val least = min(rows, rules.minPerSecond * beatsPerBar * grid.beatSeconds).roundToInt()
         for ((bar, inBar) in points.groupBy { it.bar }.toSortedMap()) {
             val loud = loudness[bar]
             if (loud < 0) continue
             var budget = (rows * (rules.quietFill + (rules.loudFill - rules.quietFill) * loud.pow(0.8))).roundToInt()
-            val candidates = inBar.filter { point ->
-                allowed(point, unit) &&
-                    (point.strength >= rules.minStrength[point.level] || (rules.pulse && point.level <= 1 && loud > PULSE_LOUDNESS))
+            val places = inBar.filter { allowed(it, unit) }
+            val candidates = places.filter { point ->
+                point.strength >= rules.minStrength[point.level] || (rules.pulse && point.level <= 1 && loud > PULSE_LOUDNESS)
             }
             // Real attacks first, strongest first; a bare pulse on the beat only fills what's left.
             val ordered = candidates.sortedByDescending { point ->
                 if (point.strength >= rules.minStrength[point.level]) point.strength else -1.0 + 0.1 * (2 - point.level)
             }
+            var placed = 0
             for (point in ordered) {
                 if (budget <= 0) break
-                val before = chosen.floorEntry(point.position)?.value
-                val after = chosen.ceilingEntry(point.position)?.value
-                if (before != null && point.position - before.position < unit - EPSILON) continue
-                if (after != null && after.position - point.position < unit - EPSILON) continue
+                if (!fits(chosen, point, unit)) continue
                 chosen[point.position] = point
                 budget--
+                placed++
+            }
+            if (placed < least) {
+                // Places with some sound first, then beats before off-beats.
+                val extra = places.filter { it.position !in chosen }.sortedWith(
+                    compareBy<Point>({ if (it.strength >= FILL_MIN_STRENGTH) 0 else 1 }, { it.level }, { -it.strength }),
+                )
+                for (point in extra) {
+                    if (placed >= least) break
+                    if (!fits(chosen, point, unit)) continue
+                    chosen[point.position] = point
+                    placed++
+                }
             }
         }
         return chosen.values.toList()
+    }
+
+    /** Whether [point] is at least a row away from every tile in [chosen]. */
+    private fun fits(chosen: TreeMap<Double, Point>, point: Point, unit: Double): Boolean {
+        val before = chosen.floorEntry(point.position)?.value
+        val after = chosen.ceilingEntry(point.position)?.value
+        if (before != null && point.position - before.position < unit - EPSILON) return false
+        if (after != null && after.position - point.position < unit - EPSILON) return false
+        return true
     }
 
     /**
@@ -334,7 +385,7 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
             val newHere = if (pitched) anotherNoteAt(point, time, from, to) else strongOnsetBetween(from, to)
             if (newHere) return reached
             // It faded, or something new started between the steps.
-            if (averageDb(time - 0.02, time + 0.02) < attackDb - HOLD_DROP_DB) break
+            if (averageDb(time - 0.02, time + 0.02) < attackDb - tuning.holdFade) break
             if (!pitched && strongOnsetBetween(after, from)) break
             beats = reached
         }
@@ -422,20 +473,22 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
                 val last = previous[0]
                 var step = 1
                 var wanted: Int
-                if (!pitch.isNaN() && !previousPitch.isNaN() && point.time - previousPitchTime < PITCH_MEMORY_SECONDS) {
+                if (tuning.laneMelody > 0 && !pitch.isNaN() && !previousPitch.isNaN() && point.time - previousPitchTime < PITCH_MEMORY_SECONDS) {
                     val change = foldOctave(pitch, previousPitch) - previousPitch
                     wanted = if (change > 0.5f) 1 else if (change < -0.5f) -1 else 0
-                    if (abs(change) >= 5f) step = 2
+                    if (abs(change) >= JUMP_SEMITONES / max(tuning.jumps, 0.1)) step = 2
                 } else if (adjacent) {
                     wanted = if (random.nextDouble() < 0.75) direction else -direction
                 } else {
                     wanted = random.nextInt(3) - 1
-                    if (random.nextDouble() < 0.3) step = 2
+                    if (random.nextDouble() < 0.3 * tuning.jumps) step = 2
                 }
                 if (wanted > 0 && last == LANES - 1) wanted = -1
                 if (wanted < 0 && last == 0) wanted = 1
-                val target = melodyTarget(melody, pitch)
-                var options = (0 until LANES).filter { lane -> lane !in previous && (!adjacent || previous.all { (it + lane) % 2 == 1 }) }
+                val target = if (tuning.laneMelody > 0) melodyTarget(melody, pitch) else -1
+                var options = (0 until LANES).filter { lane ->
+                    lane !in previous && (!adjacent || !tuning.alternate || previous.all { (it + lane) % 2 == 1 })
+                }
                 if (options.isEmpty()) options = (0 until LANES).filter { it !in previous }
                 val lane = options.maxByOrNull { lane ->
                     val delta = lane - last
@@ -445,8 +498,8 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
                         else -> if (abs(delta) == 1) 1.0 else 0.0
                     }
                     score -= 0.5 * abs(abs(delta) - step)
-                    if (target >= 0) score -= 0.6 * abs(lane - target)
-                    score -= 0.35 * recent.count { it == lane }
+                    if (target >= 0) score -= 0.6 * tuning.laneMelody * abs(lane - target)
+                    score -= tuning.variety * recent.count { it == lane }
                     score + random.nextDouble() * 0.3
                 } ?: ((last + 1) % LANES)
                 if (lane != last) direction = if (lane > last) 1 else -1
@@ -503,13 +556,17 @@ private class SongMap(private val features: Features, private val grid: BeatGrid
         const val MAX_HOLD_BEATS = 4.0
         const val HOLD_MIN_MELODY = 0.25
         const val HOLD_MIN_ONSET = 0.3
-        const val HOLD_DROP_DB = 9.0
+
         const val HOLD_BREAKING_ONSET = 0.35f
         const val STEP_SLACK_SECONDS = 0.07
         const val OWN_ATTACK_SECONDS = 0.08
         const val OWN_NOTE_SECONDS = 0.2
         const val MELODY_WINDOW_SECONDS = 6.0
         const val PITCH_MEMORY_SECONDS = 2.5
+        /** A melody leap of this many semitones (at the default jumps) skips a lane. */
+        const val JUMP_SEMITONES = 5.0
+        /** Least strength for a place to count as sounding when filling a busy level. */
+        const val FILL_MIN_STRENGTH = 0.03
     }
 }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
+import io.github.eyalshimshi.opentiles.audio.PlaybackGain
 import io.github.eyalshimshi.opentiles.audio.SongPlayer
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.data.Song
@@ -62,6 +63,8 @@ class GameController(
         val lane: Int = 0,
         /** Song time when the combo last reached a milestone. */
         val milestoneAt: Double = Double.NEGATIVE_INFINITY,
+        /** Classic lives left. */
+        val lives: Int = 1,
     )
 
     val clock = BeatClock(chart.beats)
@@ -70,7 +73,13 @@ class GameController(
     /** Index of a beat that starts a bar. */
     val downbeat: Int = chart.downbeat
     val beatsPerBar: Int = chart.beatsPerBar.coerceAtLeast(1)
-    val session = GameSession(tiles, clock, tileBeats, classic = settings.classic && !demo)
+    val session = GameSession(tiles, clock, tileBeats, classic = settings.classic && !demo, lives = settings.lives)
+
+    /** Classic lives at the start; the heads-up display shows them when there is more than one. */
+    val lives: Int = if (settings.classic && !demo) session.livesLeft else 0
+
+    /** What the analysis heard, for X-ray in Watch demo; set once it has been read. */
+    var xray: Xray? = null
 
     /**
      * How many beats the board shows from top to bottom: [BOARD_ROWS] rows of one tile each (more
@@ -95,7 +104,7 @@ class GameController(
 
     private val phaseState = MutableStateFlow(Phase.LOADING)
     val phase: StateFlow<Phase> = phaseState.asStateFlow()
-    private val hudState = MutableStateFlow(Hud())
+    private val hudState = MutableStateFlow(Hud(lives = session.livesLeft))
     val hud: StateFlow<Hud> = hudState.asStateFlow()
 
     val failure: Failure? get() = session.failure
@@ -118,6 +127,7 @@ class GameController(
         uri = Uri.parse(song.uri),
         leadInMs = LEAD_IN_MS,
         clicksMs = if (demo || settings.clicks) clickTimes() else null,
+        gain = PlaybackGain.linear(song.loudnessDb, song.peakDb, settings.evenVolume, settings.volume),
         onReady = { onPlayerReady() },
         onProblem = { onPlayerProblem(it) },
     )
@@ -179,6 +189,7 @@ class GameController(
             if (demo) session.autoPlay(shown).lastOrNull()?.let { publish(it) }
             val events = session.update(player.positionMs(System.nanoTime()) - settings.offsetMs)
             if (events.isNotEmpty()) publish(events.last())
+            showLives()
             when {
                 session.failure != null -> fail()
                 session.isComplete && shown >= endMs -> finish()
@@ -200,6 +211,7 @@ class GameController(
         pointerLanes[pointer] = lane
         if (phaseState.value != Phase.PLAYING || demo) return
         session.press(lane, pointer, eventTime(eventUptimeMs), touchBeat, neighbor)?.let { publish(it) }
+        showLives()
         if (session.failure != null) fail()
     }
 
@@ -230,7 +242,12 @@ class GameController(
             judgedAt = event.timeMs,
             lane = tiles[event.index].lane,
             milestoneAt = if (milestone) event.timeMs else previous.milestoneAt,
+            lives = session.livesLeft,
         )
+    }
+
+    private fun showLives() {
+        if (hudState.value.lives != session.livesLeft) hudState.value = hudState.value.copy(lives = session.livesLeft)
     }
 
     /** One tick per beat that has tiles: at each tile's start. */

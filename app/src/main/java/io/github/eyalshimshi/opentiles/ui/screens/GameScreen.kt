@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,8 +72,10 @@ import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.game.Failure
 import io.github.eyalshimshi.opentiles.game.Judgement
 import io.github.eyalshimshi.opentiles.game.LANES
+import io.github.eyalshimshi.opentiles.game.lowerBound
 import io.github.eyalshimshi.opentiles.play.GameController
 import io.github.eyalshimshi.opentiles.play.GameController.Phase
+import io.github.eyalshimshi.opentiles.play.Xray
 import io.github.eyalshimshi.opentiles.ui.components.AppIcons
 import io.github.eyalshimshi.opentiles.ui.components.GlowText
 import io.github.eyalshimshi.opentiles.ui.components.NeonButton
@@ -101,7 +104,7 @@ private const val LANE_EDGE = 0.22f
 private const val FAIL_PANEL_DELAY_MS = 1100L
 
 @Composable
-fun GameScreen(controller: GameController, settings: AppSettings, onRestart: () -> Unit, onExit: () -> Unit) {
+fun GameScreen(controller: GameController, settings: AppSettings, onRestart: () -> Unit, onExit: () -> Unit, onXray: (Boolean) -> Unit) {
     val phase by controller.phase.collectAsStateWithLifecycle()
     val hud by controller.hud.collectAsStateWithLifecycle()
     val app = LocalNeon.current
@@ -143,13 +146,13 @@ fun GameScreen(controller: GameController, settings: AppSettings, onRestart: () 
                 .width(boardWidth)
                 .fillMaxHeight(),
         ) {
-            Board(controller, { frameNanos }, colors, settings.effects, Modifier.fillMaxSize())
+            Board(controller, { frameNanos }, colors, settings.effects, controller.demo && settings.xray, Modifier.fillMaxSize())
             JudgementText(hud, { controller.drawnMs }, colors, settings.effects)
             if (!controller.demo && (phase == Phase.LOADING || phase == Phase.READY)) {
                 StartTile(controller, phase == Phase.READY, colors)
             }
         }
-        Hud(controller, hud, colors, phase == Phase.PLAYING && !controller.demo) { frameNanos }
+        Hud(controller, hud, colors, phase == Phase.PLAYING && !controller.demo, settings.xray, onXray) { frameNanos }
         when (phase) {
             Phase.LOADING, Phase.READY -> ReadyHint(song.title, stringResource(sheetName(controller.sheet)), controller.demo, colors)
             Phase.PAUSED -> Overlay(stringResource(R.string.game_paused), null) {
@@ -162,7 +165,7 @@ fun GameScreen(controller: GameController, settings: AppSettings, onRestart: () 
                     title = stringResource(
                         if (controller.failure is Failure.WrongTap) R.string.game_failed_wrong_tile else R.string.game_failed_missed,
                     ),
-                    body = stringResource(R.string.game_failed_score, hud.score),
+                    body = stringResource(if (controller.lives > 1) R.string.game_failed_lives else R.string.game_failed_score, hud.score),
                     color = Neon.Danger,
                 ) {
                     NeonButton(stringResource(R.string.action_try_again), onRestart, Modifier.fillMaxWidth(), icon = AppIcons.Refresh)
@@ -193,7 +196,7 @@ internal class Ink(density: Float) {
 
 /** The lanes, the line and the tiles, redrawn every frame; touches go to the lanes. */
 @Composable
-private fun Board(controller: GameController, frameNanos: () -> Long, colors: BoardColors, effects: Boolean, modifier: Modifier) {
+private fun Board(controller: GameController, frameNanos: () -> Long, colors: BoardColors, effects: Boolean, xray: Boolean, modifier: Modifier) {
     val density = LocalDensity.current.density
     val ink = remember(density) { Ink(density) }
     val description = stringResource(R.string.game_board_description)
@@ -228,6 +231,8 @@ private fun Board(controller: GameController, frameNanos: () -> Long, colors: Bo
             },
     ) {
         drawBoard(controller, frameNanos(), colors, effects, ink)
+        val heard = controller.xray
+        if (xray && heard != null) drawXray(controller, heard, ink)
     }
 }
 
@@ -312,10 +317,68 @@ private fun DrawScope.drawBoard(controller: GameController, frameNanos: Long, co
         val cellTop = yOf(failure.beat + tileBeats / 2)
         drawRect(colors.miss.copy(alpha = 0.85f), Offset(failure.lane * laneWidth + ink.gap, cellTop), Size(laneWidth - 2 * ink.gap, cellBottom - cellTop))
     }
+    // A mistake that cost a life: its cell flashes red and fades.
+    val mistake = session.lastMistake
+    if (mistake != null && failure == null && nowMs - mistake.timeMs in 0.0..MISTAKE_FLASH_MS) {
+        val fade = (1 - (nowMs - mistake.timeMs) / MISTAKE_FLASH_MS).toFloat()
+        val cellBottom = yOf(mistake.beat - tileBeats / 2)
+        val cellTop = yOf(mistake.beat + tileBeats / 2)
+        drawRect(colors.miss, Offset(mistake.lane * laneWidth + ink.gap, cellTop), Size(laneWidth - 2 * ink.gap, cellBottom - cellTop), alpha = 0.8f * fade)
+    }
     // Streak milestones flash the board.
     val sinceMilestone = (nowMs - controller.hud.value.milestoneAt).toFloat()
     if (effects && sinceMilestone in 0f..MILESTONE_FLASH_MS) {
         drawRect(colors.flash.copy(alpha = 0.18f * (1f - sinceMilestone / MILESTONE_FLASH_MS)))
+    }
+}
+
+/**
+ * X-ray: what the analysis heard, scrolling with the tiles. Attacks are bars from the left edge,
+ * as long as they are strong (orange for kick drums and bass, yellow for snares, voices and most
+ * instruments, lime for hi-hats and cymbals); melody notes are white squares across the board by
+ * pitch (low on the left, high on the right), joined into the tune's contour.
+ */
+private fun DrawScope.drawXray(controller: GameController, xray: Xray, ink: Ink) {
+    val width = size.width
+    val height = size.height
+    val lineY = height * GameController.LINE_POSITION
+    val pxPerBeat = (height / controller.beatsOnBoard).toFloat()
+    val nowBeat = controller.drawnBeat
+    val clock = controller.clock
+    fun yOf(timeMs: Double): Float = lineY - ((clock.beatAt(timeMs) - nowBeat) * pxPerBeat).toFloat()
+    val fromMs = clock.timeOf(nowBeat - (height - lineY) / pxPerBeat)
+    val toMs = clock.timeOf(nowBeat + lineY / pxPerBeat)
+
+    var attack = lowerBound(xray.attackMs, fromMs)
+    while (attack < xray.attackMs.size && xray.attackMs[attack] <= toMs) {
+        val color = when (xray.attackBand[attack]) {
+            Xray.LOW -> XRAY_LOW
+            Xray.HIGH -> XRAY_HIGH
+            else -> XRAY_MID
+        }
+        val y = yOf(xray.attackMs[attack])
+        val length = width * XRAY_ATTACK_WIDTH * (0.25f + 0.75f * xray.attackStrength[attack])
+        drawRect(color, Offset(0f, y - ink.edge), Size(length, ink.edge * 2), alpha = 0.9f)
+        attack++
+    }
+
+    var note = lowerBound(xray.noteMs, fromMs)
+    var lastX = Float.NaN
+    var lastY = 0f
+    var lastMs = 0.0
+    while (note < xray.noteMs.size && xray.noteMs[note] <= toMs) {
+        val place = ((xray.notePitch[note] - XRAY_LOW_PITCH) / (XRAY_HIGH_PITCH - XRAY_LOW_PITCH)).coerceIn(0f, 1f)
+        val x = width * (0.08f + 0.84f * place)
+        val y = yOf(xray.noteMs[note])
+        if (!lastX.isNaN() && xray.noteMs[note] - lastMs < XRAY_JOIN_MS) {
+            drawLine(XRAY_MELODY.copy(alpha = 0.45f), Offset(lastX, lastY), Offset(x, y), strokeWidth = ink.thin * 1.5f)
+        }
+        val side = ink.particle * (0.8f + 0.8f * xray.noteStrength[note].coerceAtMost(1f))
+        drawRect(XRAY_MELODY, Offset(x - side / 2, y - side / 2), Size(side, side))
+        lastX = x
+        lastY = y
+        lastMs = xray.noteMs[note]
+        note++
     }
 }
 
@@ -434,6 +497,19 @@ private const val PULSE_BEATS = 0.3
 private const val FAIL_BLINK_MS = 1000.0
 private const val BLINK_STEP_MS = 125.0
 private const val MILESTONE_FLASH_MS = 450f
+private const val MISTAKE_FLASH_MS = 600.0
+private const val HEART = "♥"
+private val XRAY_LOW = Color(0xFFFF8A1F)
+private val XRAY_MID = Color(0xFFFFE14D)
+private val XRAY_HIGH = Color(0xFFB6FF1A)
+private val XRAY_MELODY = Color.White
+/** The longest attack bar, as a share of the board's width. */
+private const val XRAY_ATTACK_WIDTH = 0.22f
+/** Melody notes from A2 (left) to C6 (right). */
+private const val XRAY_LOW_PITCH = 45f
+private const val XRAY_HIGH_PITCH = 84f
+/** Notes closer than this are joined into a contour. */
+private const val XRAY_JOIN_MS = 600.0
 
 /** The tile that starts the song, on the line in the first tile's lane. */
 @Composable
@@ -498,7 +574,15 @@ private fun ReadyHint(title: String, difficulty: String, demo: Boolean, colors: 
 
 /** Pause button, the song's progress, the score and the combo. */
 @Composable
-private fun Hud(controller: GameController, hud: GameController.Hud, colors: BoardColors, canPause: Boolean, frame: () -> Long) {
+private fun Hud(
+    controller: GameController,
+    hud: GameController.Hud,
+    colors: BoardColors,
+    canPause: Boolean,
+    xrayOn: Boolean,
+    onXray: (Boolean) -> Unit,
+    frame: () -> Long,
+) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
@@ -514,6 +598,19 @@ private fun Hud(controller: GameController, hud: GameController.Hud, colors: Boa
                     color = colors.flash,
                     modifier = Modifier
                         .border(1.dp, colors.flash)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                val xrayLabel = stringResource(R.string.game_xray)
+                Text(
+                    text = xrayLabel.uppercase(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (xrayOn) colors.board else colors.textMuted,
+                    modifier = Modifier
+                        .background(if (xrayOn) colors.flash else Color.Transparent)
+                        .border(1.dp, if (xrayOn) colors.flash else colors.textMuted)
+                        .toggleable(value = xrayOn, role = Role.Switch, onValueChange = onXray)
+                        .semantics { contentDescription = xrayLabel }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             } else {
@@ -544,6 +641,47 @@ private fun Hud(controller: GameController, hud: GameController.Hud, colors: Boa
                 color = colors.textMuted,
             )
         }
+        if (controller.lives > 1) {
+            val description = stringResource(R.string.game_lives, hud.lives)
+            Row(Modifier.semantics { contentDescription = description }) {
+                for (life in 0 until controller.lives) {
+                    Text(
+                        text = HEART,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (life < hud.lives) Neon.Danger else colors.textMuted.copy(alpha = 0.35f),
+                    )
+                }
+            }
+        }
+        if (controller.demo && xrayOn && controller.xray != null) XrayLegend(colors)
+    }
+}
+
+/** What X-ray's colors mean. */
+@Composable
+private fun XrayLegend(colors: BoardColors) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 6.dp),
+    ) {
+        LegendItem(XRAY_MELODY, stringResource(R.string.xray_melody), colors)
+        LegendItem(XRAY_LOW, stringResource(R.string.xray_low), colors)
+        LegendItem(XRAY_MID, stringResource(R.string.xray_mid), colors)
+        LegendItem(XRAY_HIGH, stringResource(R.string.xray_high), colors)
+    }
+}
+
+@Composable
+private fun LegendItem(color: Color, label: String, colors: BoardColors) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(8.dp)
+                .background(color),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
     }
 }
 

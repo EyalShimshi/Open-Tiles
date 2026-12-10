@@ -45,8 +45,8 @@ class MonoCollector(sourceRate: Int, channels: Int, private val maxSeconds: Int)
     }
 }
 
-/** What the analysis made, and how it found the beat. */
-class AnalysisResult(val chart: Chart, val beatSource: String)
+/** What the analysis made, how it found the beat, and what it heard (kept for remaking the charts). */
+class AnalysisResult(val chart: Chart, val beatSource: String, val sounds: SongSounds)
 
 /**
  * The whole analysis of a song: sound features and attacks, the beat grid (Beat This! when its
@@ -58,10 +58,16 @@ object SongAnalysis {
     const val SIMPLE = "built-in tracker"
 
     /**
-     * Analyzes [audio]. [tracker] finds the beats (null: the built-in tracker). [onProgress] gets
-     * 0 to 1 and may throw [CancellationException] to stop.
+     * Analyzes [audio]. [tracker] finds the beats (null: the built-in tracker); [tuning] is Tile
+     * Lab's. [onProgress] gets 0 to 1 and may throw [CancellationException] to stop.
      */
-    fun analyze(audio: MonoAudio, tracker: BeatTracking?, seed: Long, onProgress: (Double) -> Unit): AnalysisResult {
+    fun analyze(
+        audio: MonoAudio,
+        tracker: BeatTracking?,
+        seed: Long,
+        tuning: ChartTuning = ChartTuning(),
+        onProgress: (Double) -> Unit,
+    ): AnalysisResult {
         val features = features(audio)
         val onsets = OnsetDetector.detect(features)
         onProgress(FEATURES_DONE)
@@ -84,9 +90,17 @@ object SongAnalysis {
         }
         onProgress(MODEL_DONE)
         val beats = grid ?: simpleGrid(features, onsets)
-        val chart = ChartGenerator.generate(features, beats, onsets, seed)
+        val chart = ChartGenerator.generate(features, beats, onsets, seed, tuning)
+        val sounds = SongSounds(
+            features = features,
+            grid = beats,
+            onsets = onsets,
+            loudnessDb = SongSounds.loudnessDb(features.energy),
+            peakDb = SongSounds.peakDb(audio.samples, audio.length),
+            beatSource = source,
+        )
         onProgress(1.0)
-        return AnalysisResult(chart, source)
+        return AnalysisResult(chart, source, sounds)
     }
 
     private fun features(audio: MonoAudio): Features {

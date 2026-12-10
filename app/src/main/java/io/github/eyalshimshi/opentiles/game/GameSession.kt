@@ -32,6 +32,9 @@ sealed interface Failure {
     data class WrongTap(val lane: Int, val beat: Double) : Failure
 }
 
+/** A Classic mistake that cost a life but didn't end the game: when, and where on the board. */
+data class Mistake(val timeMs: Double, val lane: Int, val beat: Double)
+
 data class GameResult(
     val score: Int,
     val accuracy: Double,
@@ -54,14 +57,17 @@ data class GameResult(
  * (within about a row's time). How close to the line it was decides the judgement.
  * - Forgiving (the default): any tile can be hit; a missed tile only breaks the combo.
  * - [classic]: plays like Piano Tiles. Only the lowest row can be hit, touching a later tile does
- *   nothing, and a tap on the empty board at or above that row, or a tile that gets away, ends
- *   the game.
+ *   nothing, and a tap on the empty board at or above that row, or a tile that gets away, is a
+ *   mistake. With one life (as in Piano Tiles) the first mistake ends the game; with more, each
+ *   takes a life and the song plays on.
  */
 class GameSession(
     val tiles: List<Tile>,
     clock: BeatClock,
     private val tileBeats: Double,
     private val classic: Boolean,
+    /** Mistakes a Classic game survives, plus one. */
+    lives: Int = 1,
 ) {
     /** When each tile reaches the line, and when a long tile ends. */
     val times = DoubleArray(tiles.size) { clock.timeOf(tiles[it].beat) }
@@ -91,6 +97,14 @@ class GameSession(
     var maxCombo = 0
         private set
     var failure: Failure? = null
+        private set
+
+    /** Classic lives left; the game is lost when the last one goes. */
+    var livesLeft: Int = lives.coerceAtLeast(1)
+        private set
+
+    /** The latest mistake that took a life without ending the game. */
+    var lastMistake: Mistake? = null
         private set
 
     val isComplete: Boolean get() = cursor >= tiles.size && holding.isEmpty()
@@ -147,7 +161,7 @@ class GameSession(
             judge(cursor, Judgement.MISS, timeMs)
             if (events == null) events = ArrayList(2)
             events.add(TileEvent(cursor, Judgement.MISS, timeMs))
-            if (classic) {
+            if (classic && loseLife(timeMs, tiles[cursor].lane, beats[cursor], wrongTap = false)) {
                 failure = Failure.Missed(cursor)
                 cursor++
                 break
@@ -219,8 +233,24 @@ class GameSession(
         }
         // Below that row the board is already cleared, and a tile further up just isn't due yet.
         if (touchBeat.isNaN() || touchBeat < rowBeat - slackBeats || tileUnder(lane, touchBeat)) return null
-        failure = Failure.WrongTap(lane, touchBeat)
+        if (loseLife(timeMs, lane, touchBeat, wrongTap = true)) failure = Failure.WrongTap(lane, touchBeat)
         return null
+    }
+
+    /**
+     * Takes a life for a Classic mistake; true when it was the last (the game is lost). Wrong taps
+     * right after a mistake (several fingers at once) cost no more.
+     */
+    private fun loseLife(timeMs: Double, lane: Int, beat: Double, wrongTap: Boolean): Boolean {
+        val previous = lastMistake
+        if (wrongTap && previous != null && timeMs - previous.timeMs < MISTAKE_GRACE_MS) return false
+        livesLeft--
+        if (livesLeft <= 0) {
+            livesLeft = 0
+            return true
+        }
+        lastMistake = Mistake(timeMs, lane, beat)
+        return false
     }
 
     private fun inTime(index: Int, timeMs: Double): Boolean = abs(timeMs - times[index]) <= windowMs
@@ -286,6 +316,8 @@ class GameSession(
         private const val TOUCH_SLACK = 0.25
         /** Tiles closer than this (in beats) are in the same row: a double. */
         private const val SAME_ROW = 1e-6
+        /** Wrong taps this soon after a mistake are part of it. */
+        private const val MISTAKE_GRACE_MS = 250.0
 
         fun starsFor(accuracy: Double): Int = when {
             accuracy >= 0.9 -> 3

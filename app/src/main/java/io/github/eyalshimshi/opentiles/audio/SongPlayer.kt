@@ -16,6 +16,7 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -30,6 +31,8 @@ class SongPlayer(
     private val leadInMs: Int,
     /** Song times (ms, increasing) to tick at, mixed into the song itself so they are never late. */
     private val clicksMs: DoubleArray? = null,
+    /** Linear gain on the music (even volume and the game's volume), not on the ticks. */
+    private val gain: Float = 1f,
     private val onReady: () -> Unit,
     private val onProblem: (Problem) -> Unit,
 ) {
@@ -146,6 +149,7 @@ class SongPlayer(
                 var songFrame = 0L
                 while (!released) {
                     val data = if (sourceChannels > 2) firstTwoChannels(chunk, sourceChannels) else chunk
+                    if (gain != 1f) applyGain(data)
                     if (tick != null && clicksMs != null) mixTicks(data, channels, songFrame, rate, clicksMs, tick)
                     write(data)
                     songFrame += data.size / channels
@@ -211,6 +215,12 @@ class SongPlayer(
     private fun firstTwoChannels(chunk: ShortArray, channels: Int): ShortArray {
         val frames = chunk.size / channels
         return ShortArray(frames * 2) { chunk[(it / 2) * channels + it % 2] }
+    }
+
+    private fun applyGain(data: ShortArray) {
+        for (i in data.indices) {
+            data[i] = (data[i] * gain).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        }
     }
 
     /** First tick that may still sound in the chunk being mixed (the chunks come in order). */

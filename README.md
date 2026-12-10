@@ -14,10 +14,11 @@ Free and open source (GPL-3.0-or-later). No ads, no accounts, no internet, no pe
   - songs with a steady tempo get a perfectly even beat grid, and tiles only ever sit on it;
   - tiles go where the music has notes and drum hits, more in loud parts, none in silence;
   - lanes follow the melody (higher notes to the right); long notes become hold tiles, big accents double tiles.
-- **Plays like the classics:** every tile is one row tall and rows are a fixed slice of the beat, so tiles stack when the notes are back to back. Easy, Normal and Hard.
-- **Play your way:** forgiving by default, or **Classic mode** with Piano Tiles' rules (tap the lowest tile first; a tile that gets away, or a tap on the empty board, ends the game). Slower or faster tiles.
+- **Plays like the classics:** every tile is one row tall and rows are a fixed slice of the beat, so tiles stack when the notes are back to back. Easy, Normal, Hard and Hardest; Hard and Hardest stay busy on every song.
+- **Play your way:** forgiving by default, or **Classic mode** with Piano Tiles' rules (tap the lowest tile first; a tile that gets away, or a tap on the empty board, ends the game), with 1 to 9 lives. Slower or faster tiles. Every song at about the same volume.
 - **Timing you can trust:** **Watch demo** plays a song by itself with a tick on every tile, mixed into the music, so you can hear that the tiles sit on the beat. **Calibrate timing** measures your headphones' delay as you tap along to a metronome.
 - **Tap Studio:** tap your own sheet of any song on a blank board while it plays (keep a finger down for a long tile), then play it like any level. **Share my taps** sends your sheets, with what the app made of each song, to help tune the tile maker ([TUNING.md](TUNING.md)).
+- **Tile Lab and X-ray:** every rule of the tile maker on a slider, tried out on a song in an instant and applied to all; Watch demo shows the drum hits and melody notes the app heard, so you can see what the tiles follow.
 - **Scores:** Perfect, Great and Good (3, 2 and 1 points), hold bonuses, streaks, 1 to 3 stars and your best per song and level.
 - **Neon look:** dark, glowing and sharp, in eight neon colors; boards in Neon, Classic (black on white) or the colors of the song's artwork. Effects can be turned off.
 - **English and Hebrew.**

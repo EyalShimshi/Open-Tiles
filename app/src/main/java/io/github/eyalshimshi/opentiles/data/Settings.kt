@@ -2,12 +2,14 @@ package io.github.eyalshimshi.opentiles.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import io.github.eyalshimshi.opentiles.analysis.ChartTuning
 import io.github.eyalshimshi.opentiles.game.Difficulty
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.serialization.json.Json
 
 /** How the game board looks. */
 enum class BoardStyle {
@@ -49,6 +51,16 @@ data class AppSettings(
     /** A tick on every tile's beat, mixed into the song. */
     val clicks: Boolean = false,
     val difficulty: Difficulty = Difficulty.NORMAL,
+    /** How the tile maker is tuned (Tile Lab). */
+    val tuning: ChartTuning = ChartTuning(),
+    /** Every song at about the same loudness. */
+    val evenVolume: Boolean = true,
+    /** The game's volume, 0 to 100%. */
+    val volume: Int = 100,
+    /** Watch demo shows what the analysis heard. */
+    val xray: Boolean = true,
+    /** Mistakes allowed in Classic mode: the game ends at the [lives]th. */
+    val lives: Int = 1,
 )
 
 fun Context.openTilesPreferences(): SharedPreferences =
@@ -66,7 +78,14 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val EFFECTS = "animations"
         const val CLICKS = "clicks"
         const val DIFFICULTY = "difficulty"
+        const val TUNING = "chart_tuning"
+        const val EVEN_VOLUME = "even_volume"
+        const val VOLUME = "volume"
+        const val XRAY = "xray"
+        const val LIVES = "lives"
     }
+
+    private val json = Json { ignoreUnknownKeys = true }
 
     val settings: Flow<AppSettings> = prefs
         .observe { p ->
@@ -79,9 +98,43 @@ class SettingsRepository(private val prefs: SharedPreferences) {
                 effects = p.getBoolean(Keys.EFFECTS, true),
                 clicks = p.getBoolean(Keys.CLICKS, false),
                 difficulty = p.getString(Keys.DIFFICULTY, null).toEnum(Difficulty.NORMAL),
+                tuning = readTuning(p),
+                evenVolume = p.getBoolean(Keys.EVEN_VOLUME, true),
+                volume = p.getInt(Keys.VOLUME, MAX_VOLUME).coerceIn(0, MAX_VOLUME),
+                xray = p.getBoolean(Keys.XRAY, true),
+                lives = p.getInt(Keys.LIVES, 1).coerceIn(1, MAX_LIVES),
             )
         }
         .distinctUntilChanged()
+
+    /** Tile Lab's tuning as it is now (read when a song is analyzed). */
+    fun currentTuning(): ChartTuning = readTuning(prefs)
+
+    fun setTuning(value: ChartTuning) {
+        val limited = value.limited()
+        if (limited.isDefault) {
+            prefs.edit().remove(Keys.TUNING).apply()
+        } else {
+            prefs.edit().putString(Keys.TUNING, json.encodeToString(ChartTuning.serializer(), limited)).apply()
+        }
+    }
+
+    fun setEvenVolume(value: Boolean) = putBoolean(Keys.EVEN_VOLUME, value)
+
+    fun setVolume(value: Int) {
+        prefs.edit().putInt(Keys.VOLUME, value.coerceIn(0, MAX_VOLUME)).apply()
+    }
+
+    fun setXray(value: Boolean) = putBoolean(Keys.XRAY, value)
+
+    fun setLives(value: Int) {
+        prefs.edit().putInt(Keys.LIVES, value.coerceIn(1, MAX_LIVES)).apply()
+    }
+
+    private fun readTuning(p: SharedPreferences): ChartTuning {
+        val text = p.getString(Keys.TUNING, null) ?: return ChartTuning()
+        return runCatching { json.decodeFromString(ChartTuning.serializer(), text).limited() }.getOrDefault(ChartTuning())
+    }
 
     fun setNeonColor(value: NeonColor) = putString(Keys.NEON_COLOR, value.name)
 
@@ -112,6 +165,8 @@ class SettingsRepository(private val prefs: SharedPreferences) {
     companion object {
         const val MIN_OFFSET_MS = -300
         const val MAX_OFFSET_MS = 300
+        const val MAX_VOLUME = 100
+        const val MAX_LIVES = 9
     }
 }
 

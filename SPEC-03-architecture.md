@@ -48,11 +48,11 @@ No DI framework, no annotation processing, no navigation library, no image libra
 
 | Package | Contents | Android-free? |
 |---|---|---|
-| `analysis` | Resampler, log-mel, Beat This! runner and peak picking, beat grid, features, onsets, the fallback tracker, chart generator, `SongAnalysis` | Yes: unit-tested on the JVM (ONNX Runtime has a JVM build) |
+| `analysis` | Resampler, log-mel, Beat This! runner and peak picking, beat grid, features, onsets, the fallback tracker, chart generator and its `ChartTuning`, `SongAnalysis`, the kept sounds (`SongSounds`, `SongSoundsFile`) | Yes: unit-tested on the JVM (ONNX Runtime has a JVM build) |
 | `game` | Chart model, `BeatClock`, game rules (`GameSession`), smoothing clock, `Sheet`, Tap Studio takes and `SheetMaker` | Yes |
-| `audio` | `PcmReader`, `SongAnalyzer`, `SongPlayer`; `DemoSong` (pure) | Partly |
+| `audio` | `PcmReader`, `SongAnalyzer`, `SongPlayer`; `DemoSong` and `PlaybackGain` (pure) | Partly |
 | `data` | Settings, library, chart and take storage, `SongLibrary`, artwork colors, the Tap Studio export | No |
-| `play` | `GameController`: one game; `StudioController`: one Tap Studio recording | No |
+| `play` | `GameController`: one game; `StudioController`: one Tap Studio recording; `Xray`: what the demo draws | No |
 | `ui` | View model, screens, components, theme | No |
 
 ## 4. Audio and the clock
@@ -67,6 +67,7 @@ The hard part of a rhythm game is that the picture and the sound must agree.
 - **Touches:** a touch's song time is the audio position now minus the touch event's age (`uptimeMillis`), so processing delays don't count against the player.
 - **Timing offset:** Settings → Timing shifts the song time for drawing and judging by −300…+300 ms, for audio delays Android doesn't report; **Calibrate timing** measures it (median of 16 taps to a metronome played through `SongPlayer`).
 - **Ticks:** for Watch demo and Tile ticks, `SongPlayer` mixes a 40 ms wood-block tick into the PCM at each tile's sample position before writing it, so ticks and music share one clock.
+- **Even volume:** `SongPlayer` multiplies the music (not the ticks) by `PlaybackGain.linear(loudness, peak, even, volume)` before writing it, clamped to 16 bits; loudness and peak come from the song's analysis (D-40).
 - **Audio focus:** `AUDIOFOCUS_GAIN` while playing; losing it (a call, another app) pauses the game. Leaving the app pauses it too.
 
 ## 5. Game loop and drawing
@@ -79,6 +80,8 @@ The hard part of a rhythm game is that the picture and the sound must agree.
 - Classic failure: the board eases back over 0.5 s to show the tile that got away, which blinks for 0.5 s.
 - **Tap Studio** (`StudioController`) uses the same player, clock, visual lead, offset and touch timing, but its board scrolls in plain time (2.6 s below a line at 25% of the height), because a recording has no rows yet. Each tap is a mark (start, lane, end); an open mark's end follows the song until the finger lifts. Marks are drawn newest-first back to the bottom of the board (long tiles up to 20 s back).
 - The game plays a `Sheet` (`Made(difficulty)` or `Mine`) with its `Level`; best scores are kept by the sheet's key (`EASY`… or `MINE`).
+- **Tile Lab:** `SongLibrary.remake(song, tuning)` reads the song's kept sounds and runs `ChartGenerator.generate` on `Dispatchers.Default` (a fraction of a second), then saves the chart; the view model waits 250 ms after the last slider change. `remakeAll` does it for every song, or analyzes again where no sounds were kept.
+- **X-ray:** when a demo starts, the view model reads the song's kept sounds and builds an `Xray` (attack times, strengths and bands; melody notes from the new-note pitch frames) for the board to draw over the tiles.
 
 ## 6. Storage
 
@@ -89,6 +92,8 @@ The hard part of a rhythm game is that the picture and the sound must agree.
 | Charts | `files/charts/<id>.json` | [SPEC-04 §8](SPEC-04-engine.md#8-chart-format) |
 | Shared songs | `files/songs/<id>.<ext>` | Copies of songs shared from other apps |
 | Tap Studio takes | `files/takes/<id>.json` | All takes of a song, oldest first, written atomically |
+| Kept sounds | `files/sounds/<id>.bin` | What the analysis heard (`SongSoundsFile` v1: the 10 frame-feature arrays as 32-bit floats, the beat grid, the attacks, loudness, peak, beat source); about 1 MB for 4 minutes; remade with the tiles |
+| Tile Lab tuning | SharedPreferences `chart_tuning` | `ChartTuning` as JSON; absent when it is the default |
 | Tap Studio export | `cache/exports/open-tiles-taps-….json` | The newest export only; shared through `FileProvider` ([TUNING.md](TUNING.md)) |
 | Metronome | `cache/metronome-v1.wav` | Generated for calibration |
 | Artwork | `files/artwork/<id>.jpg` | 256 px square JPEG |
@@ -110,7 +115,7 @@ Picked song files are never copied: the library keeps their content URI with a p
 ## 8. Permissions and security
 
 - **No permissions** in the manifest, no `INTERNET`. Crash reports and the source link open in the browser through intents.
-- **Sharing taps:** an unexported `FileProvider` (`<package>.files`) serves only `cache/exports/`; the share intent grants read access to that one file, to the app the player picks.
+- **Sharing taps:** an unexported `FileProvider` (`<package>.files`) serves only `cache/exports/`; the share intent grants read access to that one file, to the app the player picks. Tile Lab's settings file goes the same way.
 - The signing key is only in encrypted repository secrets ([SPEC-05 §4](SPEC-05-quality-release.md#4-signing)).
 - R8 shrinks and obfuscates release builds; serializers are called directly. One keep rule: `ai.onnxruntime.**` (its native code looks up Java names).
 

@@ -20,6 +20,7 @@ import io.github.eyalshimshi.opentiles.ui.components.CrashDialog
 import io.github.eyalshimshi.opentiles.ui.screens.CalibrationScreen
 import io.github.eyalshimshi.opentiles.ui.screens.GameScreen
 import io.github.eyalshimshi.opentiles.ui.screens.HomeScreen
+import io.github.eyalshimshi.opentiles.ui.screens.LabScreen
 import io.github.eyalshimshi.opentiles.ui.screens.ResultsScreen
 import io.github.eyalshimshi.opentiles.ui.screens.SettingsScreen
 import io.github.eyalshimshi.opentiles.ui.screens.StudioScreen
@@ -91,8 +92,28 @@ private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: Ap
             controller = screen.controller,
             settings = settings,
             onRestart = viewModel::playAgain,
-            onExit = viewModel::goHome,
+            onExit = viewModel::leaveGame,
+            onXray = viewModel::setXray,
         )
+        Screen.Lab -> {
+            val lab by viewModel.lab.collectAsStateWithLifecycle()
+            val songs by viewModel.songs.collectAsStateWithLifecycle()
+            LabScreen(
+                settings = settings,
+                lab = lab,
+                songs = songs.orEmpty(),
+                onBack = viewModel::openSettings,
+                onTuning = viewModel::setTuning,
+                onDifficulty = viewModel::setDifficulty,
+                onChooseSong = viewModel::chooseLabSong,
+                onDemo = { lab.song?.let { viewModel.play(it, demo = true) } },
+                onPlay = { lab.song?.let { viewModel.play(it) } },
+                onAnalyze = viewModel::analyzeLabSong,
+                onApplyAll = viewModel::applyTuningToAll,
+                onReset = viewModel::resetTuning,
+                onShare = viewModel::shareTuning,
+            )
+        }
         is Screen.Studio -> StudioScreen(
             controller = screen.controller,
             settings = settings,

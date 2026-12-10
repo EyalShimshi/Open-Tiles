@@ -87,6 +87,23 @@ class GameSessionTest {
     }
 
     @Test
+    fun classicLivesLetTheGamePlayOnUntilTheyRunOut() {
+        val session = GameSession(tiles, clock, tileBeats = 0.5, classic = true, lives = 3)
+        session.press(3, 1, 1000.0, touchBeat = 2.0)
+        session.press(2, 2, 1100.0, touchBeat = 2.0)
+        assertNull("a mistake costs a life, not the game", session.failure)
+        assertEquals("a second finger right after is the same mistake", 2, session.livesLeft)
+        assertEquals(3, session.lastMistake?.lane)
+        session.update(1250.0)
+        assertNull("the tile that got away costs another", session.failure)
+        assertEquals(1, session.livesLeft)
+        assertEquals("and play goes on", Judgement.PERFECT, session.press(1, 3, 1500.0)?.judgement)
+        session.update(2250.0)
+        assertEquals("the last life ends it", Failure.Missed(2), session.failure)
+        assertEquals(0, session.livesLeft)
+    }
+
+    @Test
     fun holdsGiveABonusWhenHeldToTheEnd() {
         val hold = listOf(Tile(2.0, 0, hold = 2.0))
         val held = session(classic = false, of = hold)

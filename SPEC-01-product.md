@@ -74,7 +74,7 @@ Home lists the songs, newest first, with artwork (or a monogram), artist and len
 - Until the user adds a song, an invitation card explains how.
 
 ### F-04 Difficulty (P0)
-Easy, Normal and Hard in a segmented control above the list; the choice is remembered.
+Easy, Normal, Hard and (v0.3) Hardest in a segmented control above the list; the choice is remembered. Hard and Hardest keep a least number of tiles per second on any song (D-39).
 
 ### F-05 Play (P0)
 The game screen shows four lanes, falling tiles and the line (75% down); a Start tile starts the song.
@@ -103,7 +103,7 @@ A synthesized "Ode to Joy" (public-domain melody) with bass and drums is in the 
 Artwork, title, artist, BPM, how long the tiles took, the number of Tap Studio recordings, best scores per level (and for My sheet); Play, Watch demo (F-19), Tap Studio (F-21), Play my sheet and Share my taps (F-22, F-23, once recorded), Make tiles again, Remove from Open Tiles (the file stays on the phone; a shared song's copy and its recordings are deleted). The dialog scrolls on small screens.
 
 ### F-12 Settings (P0)
-Game: Classic mode, tile speed (slower, normal, faster), tile ticks (F-20). Timing: offset (±300 ms) and Calibrate timing (F-15). Look: board (Neon, Classic, Song), neon color (8), effects. Tuning: Share my Tap Studio sheets (F-23). About: version, privacy line, source code, report a problem, credits, disclaimer.
+Game: Classic mode and its lives (F-28), tile speed (slower, normal, faster), tile ticks (F-20). Sound: even volume and game volume (F-27). Timing: offset (±300 ms) and Calibrate timing (F-15). Look: board (Neon, Classic, Song), neon color (8), effects. Tuning: Tile Lab (F-24), Share my Tap Studio sheets (F-23). About: version, privacy line, source code, report a problem, credits, disclaimer.
 
 ### F-13 Crash catcher (P0)
 After a crash, the next launch offers Copy details, Report on GitHub (a pre-filled issue) and Close. Nothing is sent automatically.
@@ -141,6 +141,25 @@ The newest recording, made playable by SheetMaker ([SPEC-04 §11](SPEC-04-engine
 
 ### F-23 Share my taps (P0 for round 3, done in v0.3)
 One JSON file (format in [TUNING.md](TUNING.md)) with the recordings of one song (song dialog, after saving) or of every song (Settings → Tuning), through Android's share sheet. No audio; nothing is sent unless the player picks where it goes.
+
+### F-24 Tile Lab (P0 for round 3, done in v0.3)
+Settings → Tuning → Tile Lab: every rule of the tile maker on a control (D-37), tried on one song.
+- The song (latest played, or chosen from the list) is remade a quarter second after a slider stops, from its kept sounds; the chosen level's tiles, tiles per second, long tiles, doubles and row length show at once. Watch demo and Play use the remade tiles and come back to the Lab.
+- Groups: what the tiles follow (melody vs. drums, quiet notes, off-beat notes, repeated bars alike, steady pulse); how many (tiles, loud vs. quiet parts, row length); long tiles and doubles (long tiles, ringing, doubles); lanes (follow the melody, jumps, variety, alternate thumbs).
+- The tuning is kept and used for every song analyzed from then on; **Apply to all songs** remakes the others; **Back to the defaults**; **Share these settings** (a JSON file, [TUNING.md](TUNING.md)).
+- A song analyzed before v0.3 has no kept sounds: the Lab offers to make its tiles again once.
+
+### F-25 X-ray (P1, done in v0.3)
+Watch demo shows the attacks (three bands) and melody notes the analysis heard, scrolling with the tiles, with a legend; a toggle in the demo's heads-up display, on by default (D-38).
+
+### F-26 Hardest (P1, done in v0.3, #4)
+A fourth level: rows aimed at 165 ms (16th notes up to about 110 BPM), almost every row filled in loud bars, more doubles; at least 4 tiles per second in every bar that isn't near-silent. Hard gets at least 2.5 (D-39).
+
+### F-27 Even volume (P1, done in v0.3, #5)
+Songs play at about the same loudness (D-40); a game volume slider (0–100%). Settings → Sound.
+
+### F-28 Lives (P1, done in v0.3, #2)
+Classic mode: 1 to 9 lives (default 1, Piano Tiles' rule); a mistake takes one and the song plays on; hearts show what's left (D-41).
 
 ## 7. Non-functional requirements
 

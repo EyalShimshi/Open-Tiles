@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.OpenableColumns
 import io.github.eyalshimshi.opentiles.BuildConfig
 import io.github.eyalshimshi.opentiles.analysis.ChartGenerator
+import io.github.eyalshimshi.opentiles.analysis.ChartTuning
 import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.game.Level
 import io.github.eyalshimshi.opentiles.game.Take
@@ -55,7 +56,18 @@ class ExportedSong(
     val takes: List<Take>,
 )
 
-/** Writes Tap Studio recordings to a file in the cache, to share. */
+/** Tile Lab's settings as a file, to share with whoever tunes the tile maker. */
+@Serializable
+class TuningExport(
+    val format: String,
+    val formatVersion: Int,
+    val app: String,
+    val chartVersion: Int,
+    val exportedAt: Long,
+    val tuning: ChartTuning,
+)
+
+/** Writes Tap Studio recordings (and Tile Lab's settings) to a file in the cache, to share. */
 class TapExporter(
     context: Context,
     private val repository: LibraryRepository,
@@ -95,14 +107,33 @@ class TapExporter(
             offsetMs = offsetMs,
             songs = exported,
         )
-        val directory = File(context.cacheDir, EXPORT_DIRECTORY).apply { mkdirs() }
-        // Only the newest file is kept: older ones were shared already or not wanted.
-        directory.listFiles()?.forEach { it.delete() }
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(Date())
         val slug = if (exported.size == 1) slug(exported[0].title) else ""
-        val name = if (slug.isEmpty()) "open-tiles-taps-$stamp.json" else "open-tiles-taps-$slug-$stamp.json"
-        File(directory, name).apply { writeText(json.encodeToString(TapExport.serializer(), export)) }
+        val name = if (slug.isEmpty()) "open-tiles-taps-${stamp()}.json" else "open-tiles-taps-$slug-${stamp()}.json"
+        freshFile(name).apply { writeText(json.encodeToString(TapExport.serializer(), export)) }
     }
+
+    /** Writes Tile Lab's [tuning] to a file. */
+    suspend fun exportTuning(tuning: ChartTuning): File = withContext(Dispatchers.IO) {
+        val export = TuningExport(
+            format = TUNING_FORMAT,
+            formatVersion = FORMAT_VERSION,
+            app = BuildConfig.VERSION_NAME,
+            chartVersion = ChartGenerator.VERSION,
+            exportedAt = System.currentTimeMillis(),
+            tuning = tuning,
+        )
+        freshFile("open-tiles-tuning-${stamp()}.json").apply { writeText(json.encodeToString(TuningExport.serializer(), export)) }
+    }
+
+    /** A file named [name] in the shared folder, which keeps only the newest file. */
+    private fun freshFile(name: String): File {
+        val directory = File(context.cacheDir, EXPORT_DIRECTORY).apply { mkdirs() }
+        // Older files were shared already or not wanted.
+        directory.listFiles()?.forEach { it.delete() }
+        return File(directory, name)
+    }
+
+    private fun stamp(): String = SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(Date())
 
     private fun fileName(uri: Uri): String? = try {
         if (uri.scheme == "file") {
@@ -127,6 +158,7 @@ class TapExporter(
 
     companion object {
         const val FORMAT = "open-tiles-taps"
+        const val TUNING_FORMAT = "open-tiles-tuning"
         const val FORMAT_VERSION = 1
         /** The cache folder shared through the file provider (res/xml/file_paths.xml). */
         const val EXPORT_DIRECTORY = "exports"

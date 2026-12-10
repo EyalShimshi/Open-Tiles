@@ -6,9 +6,10 @@ How a song becomes charts. Code: `app/src/main/java/io/github/eyalshimshi/openti
 Android side (decoding) is `audio/SongAnalyzer.kt`; the model export is `tools/beat_model/`.
 
 Version 2 replaces v1's engine after the owner found v0.1's beat wrong and its tiles of mixed
-lengths (D-21…D-27). `ChartGenerator.VERSION` is 5 (2: build 3; 3: build 4, before holds could
-ring over drums; 4: build 5, before lanes after a hold were freed), so older charts are remade on
-the first launch.
+lengths (D-21…D-27). `ChartGenerator.VERSION` is 6 (2: build 3; 3: build 4, before holds could
+ring over drums; 4: build 5, before lanes after a hold were freed; 5: builds 6–7, before Hardest
+and the floor on Hard), so older charts are remade on the first launch. Every rule below can be
+scaled in Tile Lab (§12); the numbers here are its defaults.
 
 ## 1. Goals
 
@@ -147,20 +148,25 @@ the end are dropped.
 
 ### 7.3 Rows and selection per level
 
-| | Easy | Normal | Hard |
-|---|---|---|---|
-| Target row length | 420 ms | 280 ms | 215 ms |
-| Row length | the grid step (2, 1, ½, ¼ beat; ⅓ when swung) nearest the target on a log scale |||
-| Least strength: downbeat / beat / half / finer | 0.10 / 0.12 / 0.45 / – | 0.08 / 0.10 / 0.28 / 0.60 | 0.06 / 0.08 / 0.18 / 0.35 |
-| Rows filled, quiet → loud bar | 40% → 85% | 35% → 75% | 50% → 92% |
-| Pulse on beats of loud bars (loudness > 0.3) | yes | yes | no |
-| Holds, at most | 22% | 16% | 12% |
-| Doubles | none | 3%, ≥ 4 beats apart | 7%, ≥ 2 beats apart |
+| | Easy | Normal | Hard | Hardest |
+|---|---|---|---|---|
+| Target row length | 420 ms | 280 ms | 215 ms | 165 ms |
+| Row length | the grid step (2, 1, ½, ¼ beat; ⅓ when swung) nearest the target on a log scale ||||
+| Least strength: downbeat / beat / half / finer | 0.10 / 0.12 / 0.45 / – | 0.08 / 0.10 / 0.28 / 0.60 | 0.06 / 0.08 / 0.18 / 0.35 | 0.04 / 0.05 / 0.12 / 0.22 |
+| Rows filled, quiet → loud bar | 40% → 85% | 35% → 75% | 50% → 92% | 65% → 100% |
+| Least tiles per second (bars that aren't near-silent) | – | – | 2.5 | 4 |
+| Pulse on beats of loud bars (loudness > 0.3) | yes | yes | no | no |
+| Holds, at most | 22% | 16% | 12% | 10% |
+| Doubles | none | 3%, ≥ 4 beats apart | 7%, ≥ 2 beats apart | 10%, ≥ 1 beat apart |
 
 Allowed positions follow the row length: 2 beats → every other beat from a downbeat; 1 → beats;
 ½ → beats and half beats (or swung eighths); finer → every step. Per bar, the budget is
 rows × fill(loudness^0.8); candidates with real strength go first (strongest first), the pulse
-only fills what's left. **Two tiles are never closer than one row.**
+only fills what's left. **Two tiles are never closer than one row.** On Hard and Hardest, a bar
+with fewer tiles than its least (tiles per second × bar length, at most every row) is filled on
+its allowed positions: those with some sound (strength ≥ 0.03) first, then beats before
+off-beats, then the stronger (D-39). The demo's drums and the `hardStaysBusyOnASparseSong` test
+(a click every 1.2 s) show it.
 
 ### 7.4 Holds
 
@@ -263,7 +269,36 @@ already removed), lane, and how long the finger stayed down (D-33). `SheetMaker`
 `TapSheetTest` checks each rule (steady late taps, eighths, doubles, long tiles and their cut,
 taps too close, triplets, nothing playable) and that every sheet stays playable.
 
-## 12. References
+## 12. Tile Lab tuning
+
+`ChartTuning` (D-37), kept in the settings and passed to `ChartGenerator.generate`; values are
+limited to the ranges below. Its defaults are the rules above.
+
+| Control | Default (range) | What it changes |
+|---|---|---|
+| Melody vs. drums | 0.8 (0–2) | A grid position's score is max(attack, m × melody) + 0.25 × min(…); m is this |
+| Quiet notes | ×1 (0.25–3) | Every level's least strength is divided by it |
+| Off-beat notes | ×1 (0.25–3) | Least strength of half and finer positions is divided by it too |
+| Repeated bars alike | 35% (0–80%) | The blend with the same position in neighbouring bars of similar loudness |
+| Steady pulse | on | Easy and Normal's pulse on the beats of loud bars |
+| Tiles | ×1 (0.3–2) | Both fills (at most every row) and the least tiles per second |
+| Loud vs. quiet parts | ×1 (0–2) | The fills' spread around their middle (0: every bar the same) |
+| Row length | ×1 (0.5–2) | Every level's target row length |
+| Long tiles | ×1 (0–3) | Every level's share of holds (at most 60%) |
+| Ringing | 9 dB (2–20) | How far the level may fall and the sound still ring on (§7.4) |
+| Doubles | ×1 (0–4) | Every level's share of doubles (at most 50%; Easy has none) |
+| Follow the melody | ×1 (0–2) | 0: lanes ignore the melody; otherwise the pull toward the melody's lane is 0.6 × this |
+| Jumps | ×1 (0–3) | Melody leaps of 5 / this semitones skip a lane; otherwise lanes skip with 30% × this |
+| Variety | 0.35 (0–1.5) | The penalty per use of a lane in the last three tiles |
+| Alternate thumbs | on | Back-to-back rows alternate odd and even lanes (§7.6) |
+
+The analysis keeps what it heard (`SongSounds`: the frame features, the grid, the attacks,
+loudness and peak) in `files/sounds/<id>.bin`, so Tile Lab remakes a song without decoding it:
+`SongLibrary.remake` reads them and generates again. `tileLabSettingsDoWhatTheySay` checks that
+half the density gives fewer tiles on every level, that no long tiles and no doubles means none,
+and that every setting keeps the charts playable.
+
+## 13. References
 
 - F. Foscarin, J. Schlüter, G. Widmer, "Beat this! Accurate beat tracking without DBN
   postprocessing", ISMIR 2024; github.com/CPJKU/beat_this (MIT).

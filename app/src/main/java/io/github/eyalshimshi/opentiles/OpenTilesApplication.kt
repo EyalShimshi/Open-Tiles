@@ -25,7 +25,14 @@ class AppContainer(private val application: Application) {
     /** Beat This!, loaded the first time a song is analyzed; null if it can't run here. */
     private val beatModel: BeatTracking? by lazy { loadBeatModel() }
 
-    val library = SongLibrary(application, repository, takes, scope) { beatModel }
+    val library = SongLibrary(
+        context = application,
+        repository = repository,
+        takes = takes,
+        scope = scope,
+        beatTracker = { beatModel },
+        tuning = { settings.currentTuning() },
+    )
 
     /** Tap Studio recordings as a file to share, for tuning the tile maker. */
     val exporter = TapExporter(application, repository, takes)

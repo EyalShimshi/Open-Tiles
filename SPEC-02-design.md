@@ -103,6 +103,9 @@ flowchart TD
     H -->|gear| ST[Settings]
     ST -->|Calibrate timing| C[Calibration]
     ST -->|Share my Tap Studio sheets| SH
+    ST -->|Tile Lab| L[Tile Lab]
+    L -->|Watch demo / Play| G
+    G -->|back| L
     G -->|song ends| R[Results]
     R -->|Calibrate timing| C
     G -->|pause| PA[Paused]
@@ -152,7 +155,9 @@ than the screen. Messages appear as a glowing panel at the bottom for 2.8 s.
 
 - **Ready:** title (glow), level, the hint ("…Never tap the empty board."), and a **START** tile
   on the line in the first tile's lane.
-- **Demo:** a framed DEMO badge instead of pause; starts by itself; the hint explains the ticks.
+- **Demo:** a framed DEMO badge instead of pause, and an **X-RAY** toggle next to it (filled when on); starts by itself; the hint explains the ticks.
+- **X-ray** (demo, when on): bars from the left edge at each attack, as long as it is strong, orange (kick and bass), yellow (snare, voices, most instruments) or lime (hats and cymbals); white squares across the board at each melody note, low pitches left and high right, joined into a contour; a legend under the progress bar.
+- **Lives** (Classic with more than one): a row of hearts under the score, lost ones dim; a mistake's cell flashes red for 0.6 s.
 - **Paused / Failed / Error:** a glowing panel (red for Failed and Error) over the dimmed board.
 - Judgement text (PERFECT neon, GREAT partner, GOOD white, MISS red) pops above the line.
 - On wide screens the board keeps a phone-like width (62% of the height), centered.
@@ -180,6 +185,10 @@ than the screen. Messages appear as a glowing panel at the bottom for 2.8 s.
 - **Saved** (at the end of the song or on Save and stop): "SHEET SAVED", taps and held-down
   counts; **PLAY MY SHEET**, **RECORD AGAIN**, **SHARE MY TAPS**, **BACK TO SONGS**.
 
+### Tile Lab
+
+A settings-style screen (top bar with back): a short explanation; **Try it on** (the song's title, tap to choose another; the level choice EASY / NORMAL / HARD / HARDEST; one line of numbers: tiles, per second, long, doubles, row length; **WATCH DEMO** and **PLAY**); then four groups of slider rows (name, value on the right, what it does, the slider) and switch rows; at the end **APPLY TO ALL SONGS** (filled), **BACK TO THE DEFAULTS** (enabled when changed) and **SHARE THESE SETTINGS** (partner color), and a line saying whether the tile maker's own settings or the player's are on.
+
 ### Results
 
 Artwork, title (glow), level; three gold stars popping in; NEW BEST in a gold frame; the score in
@@ -189,12 +198,13 @@ were 30 ms+ off on average (20+ hits), a line saying so and **CALIBRATE TIMING**
 
 ### Settings
 
-1. **Game:** Classic mode; tile speed (Slower / Normal / Faster); tile ticks.
-2. **Timing:** offset slider (−300…+300 ms, 5 ms steps) and **CALIBRATE TIMING**.
-3. **Look:** board (Neon / Classic / Song); neon color (8 square swatches, the chosen one glowing);
+1. **Game:** Classic mode (and, while it is on, a Lives slider 1–9); tile speed (Slower / Normal / Faster); tile ticks.
+2. **Sound:** even volume; game volume slider (0–100%, 5% steps).
+3. **Timing:** offset slider (−300…+300 ms, 5 ms steps) and **CALIBRATE TIMING**.
+4. **Look:** board (Neon / Classic / Song); neon color (8 square swatches, the chosen one glowing);
    effects.
-4. **Tuning:** Share my Tap Studio sheets (how many songs are recorded; until then, how to record).
-5. **About:** version + privacy, source code + license, report a problem, credits; the disclaimer.
+5. **Tuning:** Tile Lab (says when the player's own tuning is on); Share my Tap Studio sheets (how many songs are recorded; until then, how to record).
+6. **About:** version + privacy, source code + license, report a problem, credits; the disclaimer.
 
 ### Calibration
 

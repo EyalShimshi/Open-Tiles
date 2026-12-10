@@ -343,6 +343,7 @@ fun difficultyName(difficulty: Difficulty): Int = when (difficulty) {
     Difficulty.EASY -> R.string.difficulty_easy
     Difficulty.NORMAL -> R.string.difficulty_normal
     Difficulty.HARD -> R.string.difficulty_hard
+    Difficulty.HARDEST -> R.string.difficulty_hardest
 }
 
 /** The name of what a game plays: a difficulty, or "My sheet". */

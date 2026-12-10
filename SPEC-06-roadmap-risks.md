@@ -8,8 +8,8 @@
 |---|---|---|
 | **M1 — v0.1** | The full loop: add a song, charts, play, results; settings, board styles, demo song, English + Hebrew, CI with emulator smoke test | Done (builds 1–2) |
 | **M2 — Feel (v0.2)** | Piano Tiles rows and rules; Beat This! beat grid; persistence-weighted onsets; neon look; demo mode with ticks; tap-along calibration; share / open-with | Done (builds 3–6) |
-| **M3a — Your sheets (v0.3, round 3)** | Tap Studio, Play my sheet, Share my taps (update A); X-ray, Lab sliders, music scanner, auto-removal of deleted songs, even volume, lives in Classic, Hardest (update B) | **This round** |
-| **M3b — Lead engine (round 4)** | Tiles that follow the lead (vocal syllables, the hook), a notch harder than the owner's own tapping; built and scored on his Tap Studio sheets (D-32) | Next round |
+| **M3a — Your sheets (v0.3, round 3)** | Tap Studio, Play my sheet, Share my taps (update A, build 7); Tile Lab, X-ray, Hardest, even volume, lives in Classic (update B); music scanner and auto-removal of deleted songs (update C) | **This round** |
+| **M3b — Lead engine (round 4)** | Tiles that follow the lead (vocal syllables, the hook), a notch harder than the owner's own tapping; built and scored on his Tap Studio sheets (D-32); candidate pipeline and its licence question in [SPEC-07](SPEC-07-lead-research.md) | Next round |
 | **M2b — Tune** | Repeated sections with identical patterns (chroma self-similarity); haptics option; `final0` if beats are missed | After the lead engine |
 | **M3 — Piano mode** | Taps play the melody on a piano sound; note transcription (shares the lead engine's notes) | Later |
 | **M4 — Polish** | Settings → Performance; search; speed laps and crowns (PT2-style); tablets and foldables pass | Later |
