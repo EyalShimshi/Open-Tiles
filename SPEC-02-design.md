@@ -201,7 +201,7 @@ flowchart TD
 │ [ EASY | NORMAL | HARD | HARDEST ]│
 │ [ + ADD A SONG ]  (filled, glow) │
 │ [ FIND SONGS ON THIS PHONE ]     │  outline
-│ [ CALIBRATE TIMING (NOW -94 MS) ]│  outline, partner color (round 6)
+│ [ CALIBRATE TIMING (-94 MS) ]    │  outline, partner color (round 6)
 │ ▭ PLAY YOUR OWN MUSIC  (partner) │  ← until the first own song
 │ ── SONGS                         │
 │ ⧄[▣] Song title          ★★☆     │  panel rows, cut corners

@@ -173,7 +173,7 @@
     <string name="action_play_again">לשחק שוב</string>
     <string name="action_choose_song">בחירת שיר אחר</string>
     <string name="action_calibrate">כיול התזמון</string>
-    <string name="action_calibrate_now">כיול התזמון (עכשיו %1$s)</string>
+    <string name="action_calibrate_now">כיול התזמון (%1$s)</string>
 
     <!-- Settings -->
     <string name="settings_title">הגדרות</string>

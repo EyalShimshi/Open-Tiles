@@ -159,8 +159,8 @@ echo "Waiting for the demo song's tiles"
 deadline=$((SECONDS + 150))
 while true; do
   check_no_crash "while making the demo song's tiles"
-  screen=$(dump_screen)
-  if echo "$screen" | grep -q 'text="Ode to Joy"' && ! echo "$screen" | grep -q 'Making tiles'; then break; fi
+  # The app logs when the tiles are made (the song's row may be below the small screen's edge).
+  if adb logcat -d -s OpenTiles:I | grep -q 'Tiles for Ode to Joy made in'; then break; fi
   if [ "$SECONDS" -ge "$deadline" ]; then
     collect_diagnostics
     fail "The demo song's tiles weren't ready within 150 seconds" decoded.txt
