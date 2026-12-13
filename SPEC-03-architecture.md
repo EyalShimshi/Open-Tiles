@@ -38,7 +38,7 @@ Versions copied from Shidur's CI-tested build (BUILD-PLAYBOOK.md §4), except mi
 | androidx.lifecycle (runtime-compose, viewmodel-compose) | 2.11.0 |
 | kotlinx-coroutines-android | 1.11.0 |
 | kotlinx-serialization-json | 1.11.0 |
-| com.microsoft.onnxruntime:onnxruntime-android (and the JVM build for tests) | 1.28.0 (pinned: later versions add telemetry and INTERNET) |
+| com.microsoft.onnxruntime:onnxruntime-android (and the JVM build for tests) | 1.28.0 (pinned: later versions add telemetry) |
 | JUnit | 4.13.2 |
 | Model export (CI only) | Python 3.12, torch 2.5.1 CPU, beat_this `b95c8ab`, onnx 1.17.0 ([tools/beat_model](tools/beat_model/requirements.txt)) |
 
@@ -48,12 +48,12 @@ No DI framework, no annotation processing, no navigation library, no image libra
 
 | Package | Contents | Android-free? |
 |---|---|---|
-| `analysis` | Resampler, log-mel, Beat This! runner and peak picking, beat grid, features, onsets, the fallback tracker, chart generator and its `ChartTuning`, `SongAnalysis`, the kept sounds (`SongSounds`, `SongSoundsFile`) | Yes: unit-tested on the JVM (ONNX Runtime has a JVM build) |
-| `game` | Chart model, `BeatClock`, game rules (`GameSession`), smoothing clock, `Sheet`, Tap Studio takes and `SheetMaker` | Yes |
+| `analysis` | Resampler, log-mel, Beat This! runner and peak picking, beat grid, features, onsets, the fallback tracker, chart generator and its `ChartTuning`, the song's parts (`SectionFinder`) and what the tile maker made of it (`SongInsight`, for X-ray), `SongAnalysis`, the kept sounds (`SongSounds`, `SongSoundsFile`) | Yes: unit-tested on the JVM (ONNX Runtime has a JVM build) |
+| `game` | Chart model, `BeatClock`, game rules (`GameSession`), level ratings (`rate`), smoothing clock, `Sheet`, Tap Studio takes and `SheetMaker` | Yes |
 | `audio` | `PcmReader`, `SongAnalyzer`, `SongPlayer`; `DemoSong` and `PlaybackGain` (pure) | Partly |
-| `data` | Settings, library, chart and take storage, `SongLibrary`, artwork colors, the Tap Studio export | No |
+| `data` | Settings, library, chart and take storage, `SongLibrary`, artwork colors, the Tap Studio export; the music scanner with its folders and search (`MusicScanner`, `MusicFolders`, `FuzzySearch`: pure); the app's own updates (`UpdateRules`: pure; `AppUpdates`) | No (the pure files are unit-tested) |
 | `play` | `GameController`: one game; `StudioController`: one Tap Studio recording; `Xray`: what the demo draws | No |
-| `ui` | View model, screens, components, theme | No |
+| `ui` | View model, screens, components, theme and the designs (`Design`, `Designs`, fonts), the board skins (`ui/board`: `BoardSkin`, `BoardPainter`) | No |
 
 ## 4. Audio and the clock
 
@@ -74,14 +74,14 @@ The hard part of a rhythm game is that the picture and the sound must agree.
 
 - `GameController` lives in the view model, so a rotation doesn't stop the music. It owns the player, the `GameSession` and the clock.
 - Every frame: update the clock → (demo: `GameSession.autoPlay`) → `GameSession.update` (misses, completed holds) → finish or fail → the `Canvas` redraws. Only the board redraws per frame; the HUD recomposes when the score changes; judgement text pops and fades in a graphics layer.
-- **The board scrolls along the beat grid:** `BeatClock` maps song time to a beat position (linear between beats); a tile at beat *b* is `(b − now) × pixels per beat` above the line, with pixels per beat = board height ÷ (4.25 rows × row beats). So tiles on the grid touch exactly, and each reaches the line on its beat even when the tempo moves.
+- **The board scrolls by time, at one speed** (round 5, D-52): a row lasts the level's row (in beats) × the song's median beat length, and a tile is drawn `(time of its beat − now) ÷ row length` rows above the line (`BeatClock` gives the time of a beat position). Each tile still reaches the line exactly on its beat; where the grid bends a little, gaps between tiles stretch or shrink instead of the board changing speed.
 - Visible tiles are found with a binary search on tile beats; a frame draws only those, plus the scrolling beat lines.
 - Touches: one `pointerInput` handler reads every pointer's down and up, so several fingers work. The lane is the x position ÷ the lane width (within 22% of a lane's edge, the next lane counts too); the touch's beat position (from its y) lets Classic mode tell a tile from the empty board.
 - Classic failure: the board eases back over 0.5 s to show the tile that got away, which blinks for 0.5 s.
 - **Tap Studio** (`StudioController`) uses the same player, clock, visual lead, offset and touch timing, but its board scrolls in plain time (2.6 s below a line at 25% of the height), because a recording has no rows yet. Each tap is a mark (start, lane, end); an open mark's end follows the song until the finger lifts. Marks are drawn newest-first back to the bottom of the board (long tiles up to 20 s back).
 - The game plays a `Sheet` (`Made(difficulty)` or `Mine`) with its `Level`; best scores are kept by the sheet's key (`EASY`… or `MINE`).
 - **Tile Lab:** `SongLibrary.remake(song, tuning)` reads the song's kept sounds and runs `ChartGenerator.generate` on `Dispatchers.Default` (a fraction of a second), then saves the chart; the view model waits 250 ms after the last slider change. `remakeAll` does it for every song, or analyzes again where no sounds were kept.
-- **X-ray:** when a demo starts, the view model reads the song's kept sounds and builds an `Xray` (attack times, strengths and bands; melody notes from the new-note pitch frames) for the board to draw over the tiles.
+- **X-ray:** when a demo starts, the view model reads the song's kept sounds and builds an `Xray` (attack times, strengths and bands; melody notes from the new-note pitch frames; and `ChartGenerator.insight`: bars, parts, intensity and why each tile is there) for the board to draw over the tiles.
 
 ## 6. Storage
 
@@ -92,8 +92,9 @@ The hard part of a rhythm game is that the picture and the sound must agree.
 | Charts | `files/charts/<id>.json` | [SPEC-04 §8](SPEC-04-engine.md#8-chart-format) |
 | Shared songs | `files/songs/<id>.<ext>` | Copies of songs shared from other apps |
 | Tap Studio takes | `files/takes/<id>.json` | All takes of a song, oldest first, written atomically |
-| Kept sounds | `files/sounds/<id>.bin` | What the analysis heard (`SongSoundsFile` v1: the 10 frame-feature arrays as 32-bit floats, the beat grid, the attacks, loudness, peak, beat source); about 1 MB for 4 minutes; remade with the tiles |
+| Kept sounds | `files/sounds/<id>.bin` | What the analysis heard (`SongSoundsFile` v2: the 10 frame-feature arrays as 32-bit floats, the beat grid, the tracker's raw beats and downbeats, the attacks, loudness, peak, beat source; the grid is rebuilt from the raw beats when read, so grid fixes reach kept songs; a v1 file reads as nothing and the song is analyzed again); about 1 MB for 4 minutes; remade with the tiles |
 | Tile Lab tuning | SharedPreferences `chart_tuning` | `ChartTuning` as JSON; absent when it is the default |
+| Update check | SharedPreferences `updates` | When GitHub last answered, the last failed check, the newer release found (build, version, APK link and size, page), the build put off with *Later* (D-51) |
 | Tap Studio export | `cache/exports/open-tiles-taps-….json` | The newest export only; shared through `FileProvider` ([TUNING.md](TUNING.md)) |
 | Metronome | `cache/metronome-v1.wav` | Generated for calibration |
 | Artwork | `files/artwork/<id>.jpg` | 256 px square JPEG |
@@ -114,7 +115,8 @@ Picked song files are never copied: the library keeps their content URI with a p
 
 ## 8. Permissions and security
 
-- **Two permissions**, no `INTERNET`: `VIBRATE` (a normal permission granted at install, for vibrating on hits, D-48) and `READ_MEDIA_AUDIO` (Android 13+) or `READ_EXTERNAL_STORAGE` (`maxSdkVersion` 32), requested at run time only when the music scanner opens (D-43). `MusicScanner` queries `MediaStore.Audio` (music, 10 s or more) and adds the content URIs it returns; those can't take a persistable grant, so they stay readable through the permission. Crash reports and the source link open in the browser through intents.
+- **Three permissions:** `VIBRATE` (a normal permission granted at install, for vibrating on hits, D-48); `INTERNET` (granted at install), for the update check only (D-51); and `READ_MEDIA_AUDIO` (Android 13+) or `READ_EXTERNAL_STORAGE` (`maxSdkVersion` 32), requested at run time only when the music scanner opens (D-43). `MusicScanner` queries `MediaStore.Audio` (music, 10 s or more) with each file's folder (`RELATIVE_PATH` on Android 10+, else the parent of `DATA`; `BUCKET_DISPLAY_NAME` as a fallback) and adds the content URIs it returns; those can't take a persistable grant, so they stay readable through the permission. Crash reports and the source link open in the browser through intents.
+- **The update check** (`AppUpdates`, `UpdateRules`): at most once a day as the app comes to the screen (`MainActivity.onResume` → `MainViewModel.onAppResumed`), an hour after a check that got no answer, or on demand; off with *Check for updates automatically*. One GET of `https://api.github.com/repos/EyalShimshi/Open-Tiles/releases?per_page=20` with `HttpURLConnection` on `Dispatchers.IO` (15 s to connect, 20 s to read, at most 4 MB read; the user agent is `OpenTiles/<version>`, not Android's, which names the phone's model); any failure is just "no answer". A release is offered only if its APK is under `https://github.com/EyalShimshi/Open-Tiles/releases/download/`, is named as the workflow names it, and is 1 byte–150 MB. *Update* opens that link (or the release page) with `ACTION_VIEW` in a browser. The app has no `REQUEST_INSTALL_PACKAGES`, no APK `FileProvider`, no `PackageInstaller`: a unit test and CI (`aapt2 dump permissions`) keep it so. `UpdateRules.SELF_UPDATE = false` (a Google Play build) turns it all off.
 - **Deleted songs:** `SongLibrary.removeDeleted` (on start and on resume, at most every 30 s) opens each picked song's file; `FileNotFoundException` means gone unless the URI's volume (an external-storage document's or a media-store volume) isn't mounted; `SecurityException` doesn't count (D-44).
 - **Sharing taps:** an unexported `FileProvider` (`<package>.files`) serves only `cache/exports/`; the share intent grants read access to that one file, to the app the player picks. Tile Lab's settings file goes the same way.
 - The signing key is only in encrypted repository secrets ([SPEC-05 §4](SPEC-05-quality-release.md#4-signing)).

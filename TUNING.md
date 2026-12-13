@@ -35,15 +35,17 @@ or uploaded. (Taps can go into the repository as test data later, if you want.)
 
 ## 3. What happens with them
 
-On the PC, [tools/tap-lab](tools/tap-lab/README.md) analyzes each song exactly as the phone does
-(the app's feature extractor and attack detector, ported line by line), makes every level with the
-tile maker (mirrored from the app's code) and scores it against your taps: the notes you tapped
-(after taking off your own lateness for that song), how busy each part is, long tiles, doubles and
-how the lanes move. Changes are tried there first, then ported to the app.
+On the PC, [tools/tap-lab](tools/tap-lab/README.md) runs the app's own analysis and tile maker on
+each song (a unit test, `TapLabHarness`, with the same Beat This! model) and scores every level:
+how hard it plays, its longest runs, long tiles, slides and doubles, and how well Hard matches your
+taps (the notes you tapped, after taking off your own lateness for that song). Changes are tried
+there first, on all the songs at once.
 
 ```
 pip install -r tools/tap-lab/requirements.txt
-python tools/tap-lab/compare.py
+python tools/tap-lab/decode.py
+(run TapLabHarness with Gradle; see tools/tap-lab/README.md)
+python tools/tap-lab/report.py
 ```
 
 ## 4. What the first four sheets showed (round 4)
@@ -63,6 +65,16 @@ version in [HOW-IT-WORKS §10](HOW-IT-WORKS.md#10-what-your-taps-taught-it-round
   the tiles keep the audio's timing.
 
 Tile maker version 7 follows these, with Hard as your natural tapping.
+
+## 5. Round 5: Heart Afire, and every song equally hard
+
+A fifth sheet, *Heart Afire* (Defqwop, 100 BPM, at −94 ms like the others), "a general idea of how
+it should feel". Version 8 then evened the levels out across songs, as you asked: Hard plays at
+about the same effort on every song (2.2–2.6 tiles a second on the tap-lab songs), even where your
+own taps were much busier (*Washing Machine Heart*, 3.4 a second). Hard matches your taps with
+F 0.60–0.80 (Heart Afire 0.70; [SPEC-04 §13.6](SPEC-04-engine.md#136-round-5-heart-afire-and-version-8)).
+Two takes of the same song would still show which of your taps are stable and which are the
+"amorphic" part.
 
 ## File format
 
@@ -129,7 +141,8 @@ Tile maker version 7 follows these, with Hard as your natural tapping.
 | `loudnessDb` | The song's gated loudness (even volume, SPEC.md D-40) |
 
 The file has no audio. The app writes it to its cache and hands it only to the app picked in the
-share sheet; Open Tiles itself still has no internet permission.
+share sheet; Open Tiles itself never sends it anywhere (its only use of the internet is the update
+check, SPEC.md D-51).
 
 ## Tile Lab settings
 

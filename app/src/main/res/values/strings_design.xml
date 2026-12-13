@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings → Design, and the design gallery -->
+    <string name="settings_design">Design</string>
+    <string name="settings_design_summary">%1$s. Tap to try the other %2$d.</string>
+    <string name="design_title">Design</string>
+    <string name="design_intro">Tap a design to use it: the whole app changes at once. The previews play like the game.</string>
+    <string name="design_now">Now: %1$s</string>
+    <string name="design_in_use">In use</string>
+    <string name="design_card">%1$s, %2$s</string>
+
+    <!-- Families -->
+    <string name="family_neon">Neon</string>
+    <string name="family_synthwave">Synthwave</string>
+    <string name="family_arcade">Retro arcade</string>
+    <string name="family_piano">Classic piano</string>
+    <string name="family_minimal">Minimal</string>
+    <string name="family_light">Light</string>
+    <string name="family_luxury">Luxury</string>
+    <string name="family_nature">Nature and pastel</string>
+    <string name="family_terminal">Terminal</string>
+    <string name="family_glass">Frosted glass</string>
+    <string name="family_rounded">Rounded</string>
+    <string name="family_comic">Comic</string>
+
+    <!-- Designs: a name and one line each (Neon and Classic use the board names) -->
+    <string name="design_album_art">Album art</string>
+    <string name="design_laser">Laser</string>
+    <string name="design_laser_summary">Red laser frames on black, cut in two by every hit.</string>
+    <string name="design_ice">Ice</string>
+    <string name="design_ice_summary">Frosted tiles in falling snow that shatter like ice.</string>
+    <string name="design_synthwave">Synthwave</string>
+    <string name="design_synthwave_summary">A striped sunset over a racing grid, in hot pink and cyan.</string>
+    <string name="design_vaporwave">Vaporwave</string>
+    <string name="design_vaporwave_summary">Pastel pink and mint at dusk, with a horizon grid and sparkles.</string>
+    <string name="design_night_drive">Night drive</string>
+    <string name="design_night_drive_summary">Orange chrome tiles under the stars, racing toward the horizon.</string>
+    <string name="design_arcade">Arcade</string>
+    <string name="design_arcade_summary">Pixel tiles in four colors, a starfield and 8-bit bursts.</string>
+    <string name="design_handheld">Handheld</string>
+    <string name="design_handheld_summary">Four shades of green on a pocket game\'s screen.</string>
+    <string name="design_grand_piano">Grand piano</string>
+    <string name="design_grand_piano_summary">Ivory keys on black lacquer, a red felt line and golden ripples.</string>
+    <string name="design_ivory">Ivory</string>
+    <string name="design_ivory_summary">Ebony keys on ivory, calm and bright.</string>
+    <string name="design_mono">Mono</string>
+    <string name="design_mono_summary">Flat black and white, nothing more.</string>
+    <string name="design_swiss">Swiss</string>
+    <string name="design_swiss_summary">White paper, black tiles and one red line, on a strict grid.</string>
+    <string name="design_flat">Flat</string>
+    <string name="design_flat_summary">Bold flat colors, each lane its own.</string>
+    <string name="design_paper">Paper</string>
+    <string name="design_paper_summary">Hand-inked tiles on ruled paper that splat when you hit them.</string>
+    <string name="design_daylight">Daylight</string>
+    <string name="design_daylight_summary">Sky blue and white, with clouds drifting by.</string>
+    <string name="design_gilded">Black and gold</string>
+    <string name="design_gilded_summary">Gold-foil tiles on black, a double gold line and sparkles.</string>
+    <string name="design_velvet">Velvet</string>
+    <string name="design_velvet_summary">Rose gold on deep velvet, soft lights and golden confetti.</string>
+    <string name="design_forest">Forest</string>
+    <string name="design_forest_summary">Leaf-green tiles in the dark woods, with fireflies.</string>
+    <string name="design_ocean">Ocean</string>
+    <string name="design_ocean_summary">Aqua glass tiles deep underwater that pop into bubbles.</string>
+    <string name="design_pastel">Pastel</string>
+    <string name="design_pastel_summary">Cotton-candy colors on a soft gradient, with confetti.</string>
+    <string name="design_terminal">Terminal</string>
+    <string name="design_terminal_summary">Green on black, falling code and glitches.</string>
+    <string name="design_amber">Amber</string>
+    <string name="design_amber_summary">An old amber monitor with scanlines and blocky bursts.</string>
+    <string name="design_glass">Frosted glass</string>
+    <string name="design_glass_summary">See-through tiles over soft colored lights.</string>
+    <string name="design_aurora">Aurora</string>
+    <string name="design_aurora_summary">Northern lights waving behind glassy tiles.</string>
+    <string name="design_bubblegum">Bubblegum</string>
+    <string name="design_bubblegum_summary">Pink and purple bubbles on polka dots, with round buttons.</string>
+    <string name="design_soda">Soda</string>
+    <string name="design_soda_summary">Fizzy cyan and lemon, round and bubbly.</string>
+    <string name="design_comic">Comic</string>
+    <string name="design_comic_summary">Thick outlines, printed dots and POW!</string>
+    <string name="design_pop_art">Pop art</string>
+    <string name="design_pop_art_summary">Primary colors on big printed dots, with paint splats.</string>
+</resources>

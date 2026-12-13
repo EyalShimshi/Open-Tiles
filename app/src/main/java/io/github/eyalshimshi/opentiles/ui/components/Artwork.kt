@@ -26,20 +26,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.eyalshimshi.opentiles.data.Song
 import io.github.eyalshimshi.opentiles.ui.theme.DisplayFont
-import io.github.eyalshimshi.opentiles.ui.theme.LocalNeon
 import io.github.eyalshimshi.opentiles.ui.theme.Neon
-import io.github.eyalshimshi.opentiles.ui.theme.artworkPalette
+import io.github.eyalshimshi.opentiles.ui.theme.songPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * A song's artwork as a sharp square with a neon edge: the picture from the file's tags, or its
- * monogram on the song's color when there is none.
+ * A song's artwork as a square with an edge in the song's color: the picture from the file's tags,
+ * or its monogram on the song's color when there is none.
  */
 @Composable
 fun SongArtwork(song: Song, artwork: File?, size: Dp, modifier: Modifier = Modifier) {
-    val palette = artworkPalette(song.seedColor, LocalNeon.current)
+    val palette = songPalette(song.seedColor)
     val bitmap by produceState<ImageBitmap?>(null, artwork) {
         value = if (artwork == null) {
             null

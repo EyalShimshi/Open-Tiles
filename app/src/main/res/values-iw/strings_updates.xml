@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Open Tiles' own updates from GitHub (D-51) -->
+    <string name="update_card_title">יצאה גרסה חדשה: Open Tiles \u2068%1$s\u2069</string>
+    <string name="update_card_body">הדפדפן יוריד אותה מ-GitHub. פותחים את הקובץ, ואנדרואיד יתקין אותה במקום הגרסה הזו.</string>
+    <string name="update_now">עדכון</string>
+    <string name="update_later">אחר כך</string>
+    <string name="update_build_name">מספר %1$d</string>
+    <string name="update_just_now">הרגע</string>
+    <string name="settings_update_check">בדיקת עדכונים</string>
+    <string name="settings_update_to">עדכון לגרסה \u2068%1$s\u2069</string>
+    <string name="settings_update_checking">בודקים ב-GitHub…</string>
+    <string name="settings_update_latest">זו הגרסה החדשה ביותר · נבדק %1$s</string>
+    <string name="settings_update_never">אפשר להקיש כדי לבדוק ב-GitHub עכשיו.</string>
+    <string name="settings_update_failed">GitHub לא ענה. אפשר להקיש כדי לנסות שוב.</string>
+    <string name="settings_update_available">הקשה תוריד אותה מ-GitHub בדפדפן, ואחר כך פותחים את הקובץ. אם אנדרואיד מסרב לעדכן, צריך להסיר קודם את Open Tiles.</string>
+    <string name="settings_update_auto">בדיקת עדכונים אוטומטית</string>
+    <string name="settings_update_auto_summary">פעם ביום Open Tiles שואלת את GitHub אם יצאה גרסה חדשה. שום מידע אישי לא נשלח, ושום דבר לא יורד עד שמקישים על עדכון. כשהאפשרות כבויה, Open Tiles מתחברת לאינטרנט רק כשמקישים על בדיקת עדכונים.</string>
+    <string name="about_privacy_updates">בלי חשבונות ובלי פרסומות. האינטרנט משמש רק לבדיקת עדכונים ב-GitHub; השירים לא יוצאים מהטלפון.</string>
+
+    <!-- The music scanner's folders and search -->
+    <string name="scan_other_audio">קבצי שמע אחרים</string>
+    <string name="scan_folder_top">אחסון הטלפון</string>
+    <plurals name="scan_folder_songs">
+        <item quantity="one">שיר אחד</item>
+        <item quantity="two">שני שירים</item>
+        <item quantity="other">%1$d שירים</item>
+    </plurals>
+    <string name="scan_folder_open">פתוחה</string>
+    <string name="scan_folder_closed">סגורה</string>
+    <string name="scan_folder_select_all">בחירת כל השירים ב-\u2068%1$s\u2069</string>
+    <string name="scan_no_matches">אין שירים שמתאימים לחיפוש.</string>
+</resources>

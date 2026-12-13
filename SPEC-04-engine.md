@@ -1,4 +1,4 @@
-# SPEC-04 — Tile engine (chart version 7)
+# SPEC-04 — Tile engine (chart version 8)
 
 [← Spec index](SPEC.md) · Plain-language version: [HOW-IT-WORKS.md](HOW-IT-WORKS.md)
 
@@ -6,9 +6,10 @@ How a song becomes charts. Code: `app/src/main/java/io/github/eyalshimshi/openti
 Android side (decoding) is `audio/SongAnalyzer.kt`; the model export is `tools/beat_model/`.
 
 Version 2 replaces v1's engine after the owner found v0.1's beat wrong and its tiles of mixed
-lengths (D-21…D-27). `ChartGenerator.VERSION` is 6 (2: build 3; 3: build 4, before holds could
+lengths (D-21…D-27). `ChartGenerator.VERSION` is 8 (2: build 3; 3: build 4, before holds could
 ring over drums; 4: build 5, before lanes after a hold were freed; 5: builds 6–7, before Hardest
-and the floor on Hard), so older charts are remade on the first launch. Every rule below can be
+and the floor on Hard; 6: up to build 10; 7: build 11, before even levels, song parts and
+slides), so older charts are remade on the first launch. Every rule below can be
 scaled in Tile Lab (§12); the numbers here are its defaults.
 
 ## 1. Goals
@@ -85,13 +86,26 @@ The unit tests compare against the original Python code on a synthetic 40 s band
 1. **Clean:** drop a beat closer than 40% of the typical beat length to the previous one.
 2. **Fill gaps:** a gap of about *n* local beat lengths (n ≥ 2, at least 1.6×) gets *n − 1* even
    beats.
-3. **Steady songs:** fit beat time = a + b·(beat number) robustly (3 rounds dropping residuals
-   beyond max(35 ms, 3 × 1.4826 × median residual)). If at least 85% of beats are within that and
-   their RMS is ≤ 20 ms, **the grid is that line**: perfectly even, every small error averaged
-   out.
-4. **Songs whose tempo moves:** each beat from a straight fit through it and 3 neighbours on each
-   side (follows a ritardando within about 10 ms; the test checks < 15 ms).
-5. **Onto the attacks:** Beat This! is trained with a shift-tolerant loss (predictions up to 3
+3. **One tempo for the whole song (round 5, D-52):** the tracker sometimes follows half or double
+   the tempo for a while: round 5 found Crazy Frog's first 10 s at 227 ms beats and the rest at
+   434 ms, and *רבות הדרכים* switching between 448 and 895 ms part by part, which made the board
+   change speed in the middle of the song. So:
+   - **The song's beat length:** among the gaps from 0.25 to 1.5 s, the one the most time is spent
+     at, counting gaps within 8% of it and of twice it (half-time parts), preferring 80–175 BPM
+     (others count 0.75); then the median of the gaps within 8% of it.
+   - **Every beat gets a number on that tempo**, walking out both ways from the longest run of
+     beats a beat apart: a beat about a whole number of beats after the last numbered one (within
+     a quarter beat) gets that number; one in between (double time) is left out.
+4. **Steady songs:** fit beat time = a + b·(beat number) robustly (3 rounds dropping residuals
+   beyond max(35 ms, 3 × 1.4826 × median residual)). If at least 85% of the numbered beats are
+   within that and their RMS is ≤ 20 ms, **the grid is that line** from the first number to the
+   last: perfectly even, every small error averaged out.
+5. **Songs whose tempo moves:** the numbered beats with the missing numbers filled in between,
+   each beat then from a straight fit through it and 3 neighbours on each side (follows a
+   ritardando within about 10 ms; the test checks < 15 ms). *Crazy Frog* is one: its video's
+   sound effects shift the music's phase a few times, so the grid follows it part by part, at one
+   tempo (424–447 ms beats).
+6. **Onto the attacks:** Beat This! is trained with a shift-tolerant loss (predictions up to 3
    frames, 60 ms, off cost nothing), and build 3 measured its grids a steady **14–19 ms** off the
    true drum hits of two synthetic songs. So the whole grid moves by the strength-weighted median of
    (attack time − nearest beat) over attacks of strength ≥ 0.3 within 60 ms (or ⅕ beat) of a beat,
@@ -99,10 +113,15 @@ The unit tests compare against the original Python code on a synthetic 40 s band
    beats and their median spread is ≤ 25 ms. Otherwise the grid stays as the model put it. Build
    4 measured the result: +1.2 ms on average (−0.6 to +3.0) against the true beats, down from
    +18.7 ms; the demo song's grid sits +1 to +6 ms from its drums.
-6. **Extend** with the edge beats' length to cover the whole song.
-7. **Bars:** with ≥ 4 model downbeats, beats per bar is 3 if the median downbeat spacing is ≤ 3,
+7. **Extend** with the edge beats' length to cover the whole song.
+8. **Bars:** with ≥ 4 model downbeats, beats per bar is 3 if the median downbeat spacing is ≤ 3,
    else 4, and the downbeat phase is the most common beat index modulo that. Without downbeats
    (fallback tracker): 4/4, phase by bass onsets.
+
+The tracker's own beats are kept with the song's analysis (`SongSounds`, file version 2), and the
+grid is made again from them whenever the analysis is read: a better grid builder reaches every
+song without decoding it again. Files of version 1 (before round 5) have no tracker beats, so those
+songs are analyzed again once.
 
 ## 6. Sounds between the beats
 
@@ -124,8 +143,12 @@ persistence), so clicks and crackle count little.
 
 ## 7. Chart generation
 
-`ChartGenerator`, chart version 7 (round 4). §13 says what changed from version 6 and why; the
-tap lab (`tools/tap-lab/engine_v7.py`) mirrors this code line by line.
+`ChartGenerator`, chart version 8 (round 5). Version 7 (round 4) was fitted to the owner's Tap
+Studio sheets (§13). Version 8 makes every song's levels equally hard (§7.7), shapes them by the
+song's parts (§7.8), adds slides and changes repetition and what follows a long tile (§7.9), and
+takes the lessons that fit from Magic Tiles 3 videos (§14). `TapLabHarness` (a unit test that
+skips unless asked, [tools/tap-lab](tools/tap-lab/README.md)) runs this exact code on the owner's
+songs.
 
 ### 7.1 Grid points
 
@@ -163,28 +186,39 @@ the end are dropped.
 | | Easy | Normal | Hard | Hardest |
 |---|---|---|---|---|
 | Target row length | 420 ms | 280 ms | 215 ms | 190 ms |
-| Row length | the grid step (2, 1, ½, ¼ beat; ⅓ when swung) nearest the target on a log scale ||||
+| Accepted row lengths (the scroll speed) | 330–750 ms | 230–480 ms | 190–380 ms | 165–340 ms |
+| Row length | the grid step (2, 1, ½, ¼ beat; ⅓ when swung) nearest the target on a log scale; outside the accepted lengths a step counts 6 × its log distance more ||||
 | Least strength: downbeat / beat / half / finer | 0.14 / 0.20 / – / – | 0.14 / 0.17 / 0.60 / 1.1 | 0.14 / 0.17 / 0.42 / 0.77 | 0.07 / 0.085 / 0.21 / 0.35 |
 | Rows that may get a tile, calmest → most intense bar | 10% → 85% | 8% → 70% | 9% → 90% | 25% → 100% |
-| Least tiles per second (bars that aren't near-silent) | – | – | – | 3 |
+| Least tiles per second (bars that aren't near-silent) | – | – | – | 2.5 |
+| Effort per second on every song (§7.7) | 1.05 | 1.6 | 2.3 | 3.0 |
+| Most effort in any 4 s, per second (§7.7) | 2.0 | 3.0 | 4.2 | 5.2 |
+| Longest run of back-to-back rows, at 215 ms rows (§7.7) | 3 | 4 | 6 | 8 |
 | Pulse on beats of loud bars (Tile Lab switch, off by default) | yes | yes | no | no |
 | Holds, at most (§7.4) | 22% | 16% | 15% | 10% |
 | Legato (§7.4) | 0.5 | 0.6 | 0.7 | 0.4 |
 | Doubles | none | 3%, ≥ 4 beats apart | 7%, ≥ 2 beats apart | 10%, ≥ 1 beat apart |
+| Slides (§7.9) | no | yes | yes | yes |
+
+The scroll speed is one row per row length for the whole song: the grid has one tempo (§5) and
+the game scrolls by time, not by beats, so a song never speeds up or slows down (owner, round 5).
 
 Allowed positions follow the row length: 2 beats → every other beat from a downbeat; 1 → beats;
 ½ → beats and half beats (or swung eighths); finer → every step. Bar by bar:
 
-1. **Same rhythm:** if one of the last 16 bars has the same position scores (cosine ≥ 0.98, same
-   positions) and an intensity within 0.2, the bar takes that bar's positions, when they all fit.
-2. Otherwise the budget is rows × (calm + (busy − calm) × intensity^1.15); in a driving song busy
-   is raised by 0.1 × drive (at most 1) and the half-beat least strength lowered by 60% × drive.
-   Candidates with real strength go first (strongest first); the pulse, when on, fills what's
-   left.
+1. **Same rhythm:** if one of the last 16 bars has the same position scores (cosine ≥ 0.985, same
+   positions) and an intensity within 0.2, the bar takes that bar's positions, when they all fit;
+   a chain of copies stops after 2, so the next one is chosen afresh.
+2. Otherwise the budget is rows × (calm + (busy − calm) × intensity^1.15) × the part's factor
+   (§7.8) × the level's scale (§7.7); in a driving song busy is raised by 0.1 × drive (at most 1)
+   and the half-beat least strength lowered by 60% × drive. Every least strength is divided by
+   √scale. Candidates with real strength go first (strongest first); the pulse, when on, fills
+   what's left.
 3. **Anchor:** a bar that got nothing gets its strongest place with sound (beats first).
-4. **Hardest** keeps a least number of tiles per bar (3 a second × bar length, at most every row),
-   filled on allowed positions: those with some sound (strength ≥ 0.03) first, then beats before
-   off-beats, then the stronger (D-39, D-47).
+4. **Hardest** keeps a least number of tiles per bar (2.5 a second × bar length, at most every
+   row), filled on allowed positions: those with some sound (strength ≥ 0.03) first, then beats
+   before off-beats, then the stronger (D-39, D-47).
+5. **Limits** (§7.7): runs and crowded stretches are thinned.
 
 **Two tiles are never closer than one row.**
 
@@ -202,42 +236,125 @@ where the next tile starts, as long tiles do in Piano Tiles. Above the level's s
 holds win.
 
 **Legato** (version 7): then, with chance legato × sustain per tile (seeded), a tile that isn't a
-hold, on a half beat or coarser, whose attack persists (≥ 0.5) in a bar of intensity ≤ 0.85,
+hold, on a beat (version 8; version 7 allowed half beats), whose attack persists (≥ 0.5) in a bar
+of intensity ≤ 0.85,
 **swallows the following tiles weaker than 70% of its strength** (up to 4 beats) when its level
 stays within 9 dB for at least a beat and two rows: it becomes a hold of whole rows up to the next
 tile it didn't swallow. Every tile draws its chance, so one choice doesn't shift the others.
+
+**Slides and what follows a long tile** are in §7.9; the song's last tile in §7.10.
 
 ### 7.5 Doubles
 
 Candidates: non-hold tiles on downbeats and beats with an attack. Accent = onset × (1 + 0.5 bass)
 × (1 + 0.5 treble); on downbeats × 1.15, × 1.5 more when the bar's intensity is ≥ 0.2 above the
-one before, and × 1.3 more when the bar has at most two tiles. The share is the level's × (1 +
-drive). The strongest win, spaced by the level's minimum. The two tiles are **two lanes apart**
-(0 + 2 or 1 + 3, as in Piano Tiles and Magic Tiles), never sharing a lane with the row before.
+one before, and × 1.3 more when the bar has at most two tiles. Version 8: × 3 on the first
+downbeat of a drop or of the climax (§7.8), and × 1.3 anywhere in the climax. The share is the
+level's × (1 + drive). The strongest win, spaced by the level's minimum. The two tiles are **two
+lanes apart** (0 + 2 or 1 + 3, as in Piano Tiles and Magic Tiles), never sharing a lane with the
+row before.
 
 ### 7.6 Lanes: the route
 
 Bar by bar:
 
 1. **Bars that repeat:** a bar's signature is, for each tile, its position in the bar, whether it
-   is a double, how many rows it is held, and its pitch against the bar's first pitch (semitones,
-   octave-folded). A bar of two or more tiles whose signature an earlier bar had takes that bar's
-   lanes (a bar without any pitch may take them mirrored, lane → 3 − lane), when its first row
-   may follow the row before (rule 3).
+   is a double or a slide, how many rows it is held, and its pitch against the bar's first pitch
+   (semitones, octave-folded). A bar of two or more tiles whose signature an earlier bar had takes
+   that bar's lanes, when its first row may follow the row before (rule 3), as §7.9 says.
 2. Otherwise each tile in turn:
+   - **Slides** go to the lane paired with their long tile's (§7.9).
    - **Doubles:** a pair (0 + 2 or 1 + 3) sharing no lane with the previous row (seeded choice).
    - **With a melody** pitch and the previous one within 2.5 s: up → right, down → left, the same
      → a neighbouring lane; a leap of 5 or more semitones (÷ jumps) may skip a lane; the pitch's
      place in the range of the last 6 s pulls toward a lane (range at least 5 semitones).
-   - **Without one:** keep the current direction with 70% in a run of back-to-back rows, 60%
-     otherwise; outside runs skip a lane with 30% × jumps. The direction turns at the edges.
+   - **Without one:** keep the current direction with 70% in a run of back-to-back rows (90% in
+     a build-up, §7.8), 60% otherwise; outside runs skip a lane with 30% × jumps. The direction
+     turns at the edges.
+   - **Right at a long tile's end:** one, two or three lanes away about equally often, on the
+     other hand (§7.9).
    - Score per lane: right direction +2 (wrong −2, staying −0.5); without a direction a neighbour
      +1, the same lane +0.3; −0.6 per lane of step mismatch; −1 for a jump across the board;
      −0.6 × laneMelody per lane from the melody's lane; −variety per use in the last 4 tiles;
      plus up to 0.3 of seeded noise.
 3. **Back-to-back rows** (less than half a row apart, a hold counting to its end) never share a
-   lane and, with *alternate*, switch between odd and even lanes (Magic Tiles 3's rule). After a
-   pause the previous lane may come again with 45%.
+   lane and, with *alternate*, switch between odd and even lanes (Magic Tiles 3's rule; not
+   required right after a long tile). After a pause the previous lane may come again with 45%.
+
+### 7.7 Even levels, the rating and the limits
+
+Round 5: "all songs on Hard should feel the same skill level", and "no full speed AND many notes
+stuck together". Three parts:
+
+- **Effort** (`game/Rating.kt`, `rate`): tiles per second of playing, a double counting 1.5; a
+  pause longer than 4 s counts as 1 s, so a quiet intro doesn't make a song look easy. The
+  **peak** is the most effort in any 4 s, per second.
+- **Even levels** (Tile Lab switch, on): each level is first drafted as §7.3 says. If its effort
+  is more than 12% from the level's target (table in §7.3), the draft is made again with every
+  bar's budget × *scale* (and least strengths ÷ √scale), the scale found by halving the range
+  0.3–3 ten times (log scale) toward the margin's nearest edge. The song keeps its shape: quiet
+  bars stay quieter than loud ones; only the overall amount moves.
+- **Limits** (always on): a run of back-to-back rows is at most runRows × (row ms ÷ 215)² rows
+  (2–32: shorter when the rows are faster), and no 4 s holds more than peak × 4 ÷ (1 + 0.5 ×
+  the expected share of doubles) tiles. Above either, the weakest tile in the run or window goes
+  (strength × 1.6 / 1.3 / 1.0 / 0.8 for downbeat / beat / half / finer), until none is over.
+- **Rating:** each song keeps each level's effort and **stars** (0–5 in halves: steps at 0.8, 1.4,
+  2.1, 2.9 and 3.8 a second, plus up to half a star when the peak is more than 1.6 × the mean).
+  The song dialog shows them on every level, played or not.
+
+On the six tap-lab songs Easy now plays 0.9–1.25 a second, Normal 1.7–1.8, Hard 2.2–2.6 and
+Hardest 2.8–3.4 (they were 1.6–3.5 a second on Hard before). Crazy Frog's *Axel F* (the owner's
+example of a song that got impossible) keeps rows of 218 ms on Hard with runs of at most 3.
+
+### 7.8 Song parts: build-ups, drops and the climax
+
+`SectionFinder` (`analysis/Sections.kt`) splits the song into parts from what its bars sound like:
+
+1. Each bar gets nine features (loudness, activity, the bass and treble share of its attacks, its
+   share of strong attacks, melody, and the low, middle and high band levels), standardized over
+   the song.
+2. **Novelty:** for every bar line, the distance between the mean of the 4 bars before and the 4
+   after; peaks at least 4 bars apart become part boundaries, a line on the 4-bar phrase grid
+   counting 1.2 ×.
+3. **Roles** from each part's energy (mean intensity): the **climax** is the most intense parts
+   (within 0.08 of the top, at least 0.65, the top 0.08 above the median part), at most half of
+   the song for the first and 40% together; a **drop** is a part at least 0.55 and 0.15 above the
+   part before; **intro** and **outro** the first and last part when 0.08 below the median; a
+   **break** a near-silent part or a dip of 0.15 below both neighbours; the rest **groove** (at
+   least the median) or **calm**. The last 8 bars or fewer before a drop or climax at least 0.1
+   more intense are a **build-up** when they rise (0.05 from their first half to their second, or
+   a jump of 0.25 into the drop).
+4. **Shape:** every bar's budget × its part's factor: intro 0.85, calm 0.9, groove 1, drop 1.15,
+   climax 1.25, break 0.8, outro 0.85; a build-up ramps from 0.85 to 1.35 toward the drop,
+   making off-beats (× 0.5 least strength) and finer notes (× 0.6) easier toward its end, and
+   keeping run directions (stairs that climb). Tile Lab's *Song shape* scales every factor's
+   distance from 1 (0: off, 2: double).
+5. The first downbeat of a drop or of the climax is an accent for doubles (§7.5).
+
+X-ray shows the parts with their roles, the bar intensity and why each tile is there.
+
+### 7.9 Repetition, slides and what follows a long tile
+
+- **Repeated bars** (owner: "slightly less repetitive"): a copied bar keeps its lanes exactly when
+  its source is at most 3 bars back (Magic Tiles 3 repeats lanes at 1–2 bars, §14), and is
+  shifted a lane (or, with no tune, mirrored) when 4 or more bars back; the same lanes for at
+  most 3 bars running. Rhythm copies need a cosine of 0.985 (was 0.98) and chain at most twice.
+- **Slides** (Normal, Hard, Hardest): a single tap that starts right where a long tile ends
+  (within half a row) becomes a slide when the tune steps there by 0.5–2.5 semitones (a glide),
+  and otherwise with 40% (20% right after another slide). A slide is in the lane paired with
+  the long tile's: 0 ↔ 1 or 2 ↔ 3, never across the middle (owner: lanes 2 and 3 are different
+  hands). The player keeps the finger down and slides it over (`GameSession`); a slide may itself
+  be held. On the tap-lab songs about 40–50% of the taps at a long tile's end are slides.
+- **The other taps right at a long tile's end** go to the other hand: neither the long tile's
+  lane nor its pair (owner: "a single note right after a long note, one lane to the side, is a
+  tad annoying"). Without slides (Easy), a long tile that would end right at the next tile ends a
+  row earlier if it stays two rows long; so does one ending right at a double.
+
+### 7.10 The song's start and end
+
+The first tile is where the music starts (the anchor, §7.3). The **last tile** becomes a long
+tile when its sound rings on (at least a beat and two rows, at most 4 beats, whole rows), as
+Magic Tiles 3 ends its songs (§14).
 
 ## 8. Chart format
 
@@ -259,14 +376,17 @@ Bar by bar:
 ## 9. Evaluation
 
 - **Unit tests** (CI; values printed in the run's summary, "What the analysis tests measured"):
-  resampler, log-mel shape, model windows, peak picking, grid (steady, ritardando, waltz), onsets
-  on click tracks (median ≤ 12 ms), Beat This! parity with Python, the demo song end to end with
-  the model and with the fallback (tempo, grid on the drums, every chart rule: one row apart, no
-  repeated lane, doubles two apart, holds ≥ 2 rows), determinism, pitch-to-lane correlation,
-  Hardest busy on a sparse song, and quiet passages sparse against loud ones (Hard: the loud part
-  at least twice as busy).
-- **The owner's sheets:** `tools/tap-lab/compare.py` runs the same rules (mirrored in Python) on
-  the songs in `tuning/` and scores every level against his taps (§13).
+  resampler, log-mel shape, model windows, peak picking, grid (steady, ritardando, waltz, one
+  tempo when the tracker doubles it), onsets on click tracks (median ≤ 12 ms), Beat This! parity
+  with Python, the demo song end to end with the model and with the fallback (tempo, grid on the
+  drums, every chart rule: one row apart, no repeated lane, doubles two apart, holds ≥ 2 rows,
+  slides alone in their row at a long tile's end in the paired lane, none on Easy),
+  determinism, pitch-to-lane correlation, Hardest busy on a sparse song, quiet passages sparse
+  against loud ones, every level within its effort margin on different songs, fast songs with
+  short runs and no crowded stretch, and a drop found after a build-up.
+- **The owner's sheets:** `TapLabHarness` runs the app's own analysis and tile maker on the songs
+  in `tuning/` and writes what they made; `tools/tap-lab/report.py` rates every level and scores
+  Hard against his taps (§13, [tools/tap-lab](tools/tap-lab/README.md)).
 - **The emulator smoke test** logs how long the demo's tiles took and whether the beats came from
   Beat This!.
 - **The owner's ears**, with **Watch demo** (ticks mixed into the song at every tile) and
@@ -274,10 +394,13 @@ Bar by bar:
 
 ## 10. Later
 
-- **More Tap Studio sheets** (two takes per song): 	ools/tap-lab/compare.py scores the tile maker
-  against them (§13). The ballad's density followed whether she sang, which a vocal detector would
-  hear; none was clearly better yet (D-46, SPEC-07).
-- Song structure (chroma self-similarity) for identical patterns in repeated sections.
+- **More Tap Studio sheets** (two takes per song): `TapLabHarness` and `report.py` score the tile
+  maker against them (§13). The ballad's density followed whether she sang, which a vocal
+  detector would hear; none was clearly better yet (D-46, SPEC-07).
+- **A Magic Tiles 3–style stream** (§14): tiles on nearly every beat, off-beats by the lead
+  part, density by subdivision rather than loudness. It contradicts the owner's own taps, so it
+  would be an option (a mode or a Tile Lab switch), not the default.
+- A lead-part detector (source separation or a vocal/lead-onset model) for the off-beats (§14).
 - Per-section meter and swing.
 - `final0` (80 MB) if `small0` misses beats on real songs; a foreground service if long analyses
   get killed in the background.
@@ -316,9 +439,12 @@ limited to the ranges below. Its defaults are the rules above.
 | Melody vs. drums | 0.8 (0–2) | A grid position's score is max(attack, m × melody) + 0.25 × min(…); m is this |
 | Quiet notes | ×1 (0.25–3) | Every level's least strength is divided by it |
 | Off-beat notes | ×1 (0.25–3) | Least strength of half and finer positions is divided by it too |
-| Repeated bars alike | 80% (0–95%) | The blend with the same position in neighbouring bars of similar loudness; 0 also turns off the same rhythm and lanes for bars that repeat (§7.3, §7.6) |
+| Repeated bars alike | 70% (0–95%) | The blend with the same position in neighbouring bars of similar loudness; 0 also turns off the same rhythm and lanes for bars that repeat (§7.3, §7.9). 80% before version 8 |
 | Steady pulse | off | Easy and Normal's pulse on the beats of loud bars (on before version 7) |
-| Tiles | ×1 (0.3–2) | Both fills (at most every row), the least tiles per second, and every least strength ÷ its square root |
+| Tiles | ×1 (0.3–2) | Every level's target effort, its peak and its longest run (§7.7), Hardest's least tiles per second; with *Even levels* off, every bar's budget instead (and every least strength ÷ its square root) |
+| Even levels | on | Every song's levels brought to the same effort (§7.7); off: each song as busy as it sounds |
+| Song shape | ×1 (0–2) | How far each part's factor is from 1 (§7.8); 0: build-ups, drops and the climax don't change how busy a bar is |
+| Slides | on | Slides on Normal and harder (§7.9) |
 | Loud vs. quiet parts | ×1 (0–2) | The fills' spread around their middle (0: every bar the same), and how much strength is judged against the whole song (0.75 × this, at most 1; 0: only the 12 s around) |
 | Row length | ×1 (0.5–2) | Every level's target row length |
 | Long tiles | ×1 (0–3) | Every level's share of holds (at most 60%) and its legato (at most 1) |
@@ -340,7 +466,9 @@ and that every setting keeps the charts playable.
 Round 4 rebuilt the selection, holds, doubles and lanes on the owner's own sheets (D-32: "what I
 would naturally tap my fingers on the table while listening to the song, but ever so slightly
 harder"). He made **Hard his natural tapping** (D-45). The scripts are in
-[tools/tap-lab](tools/tap-lab/README.md).
+[tools/tap-lab](tools/tap-lab/README.md); round 4's Python port of the app (`appfeatures.py`,
+`engine_v7.py`, `compare.py`) was replaced in round 5 by `TapLabHarness`, which runs the app's own
+code.
 
 ### 13.1 Data and method
 
@@ -434,7 +562,55 @@ sheets (two takes per song show which taps are stable) and `compare.py` will tel
 next. Density per bar in the ballad followed whether she was singing (correlation 0.44 with the
 vocal model's voicing), which the app can't hear yet.
 
-## 14. References
+### 13.6 Round 5: Heart Afire and version 8
+
+The owner added a fifth sheet, *Heart Afire* (100 BPM, recorded at −94 ms like the others), "a
+general idea of how it should feel, not a strict way". He also asked for the same skill level on
+every song, so version 8 trades some of version 7's fit for even levels: a song he tapped busier
+than the others (Mitski) now gets the same effort as the rest.
+
+| | Spector | Salomon | Golden | Mitski | Heart Afire |
+|---|---|---|---|---|---|
+| His taps per second | 1.63 | 2.25 | 1.95 | 3.43 | 2.54 |
+| Hard effort per second, version 8 (§7.7) | 2.21 | 2.37 | 2.29 | 2.51 | 2.30 |
+| F at ±100 ms against his taps, version 8 | 0.68 | 0.63 | 0.60 | 0.80 | 0.70 |
+| Parts found (§7.8) | groove, calm, break | intro, drops, build-ups, climax | intro, build-ups, climaxes, break, drop, outro | groove, calm | calm, build-up, climax, groove |
+
+(F against the taps in time; the effort counts doubles 1.5 and caps pauses, his taps count once.)
+He held 16% of his Heart Afire taps for 0.3 s or more (5% for 0.6 s). The tile maker hears the
+song ringing (sustain 1.0) and makes long tiles of about 9% of Hard's rows; about 40% of them
+end in a slide.
+
+## 14. Lessons from Magic Tiles 3 videos (round 5)
+
+The owner gave eight TikTok gameplay clips of another piano game (about a minute each) and asked
+what its charts pick from the music. The game is almost certainly **Magic Tiles 3** (Amanotes):
+hand-made charts, one per song. Each clip's chart was rebuilt on the PC from the video frames
+(tiles tracked in a scroll-stabilised view, timed against the audio, the audio split into drums,
+bass, lead and vocals with Demucs), then compared row by row with the music. Only these
+conclusions are kept: the clips and the rebuilt charts are another game's work and stay off the
+repository (`tuning/videos/` is ignored).
+
+| # | What Magic Tiles 3 does | Confidence | Open Tiles |
+|---|---|---|---|
+| 1 | A fixed row grid; a tile is a row; rows of 0.14–0.25 s (eighths, or sixteenths in slow songs) | very high | Same (§7.3); Hard and Hardest rows are 190–380 / 165–340 ms |
+| 2 | Near-continuous streams: 98% of beats (median) get a tile, quiet parts included | very high | **Not taken.** The owner's taps breathe with the song and he asked for density to follow build-ups and the climax; Hardest keeps 2.5 a second at least. A possible option (§10) |
+| 3 | Off-beats follow the **lead part** (instrument hook or voice), never the bass, rarely the drums | high | Partly: melody notes already count (0.8 × melody); a lead-part detector is in §10 |
+| 4 | Back-to-back rows never share a lane (0 of 1,302); ±1 70%, ±2 15%, ±3 15%; odd/even alternation 84% | very high | Same rules (§7.6) |
+| 5 | Doubles only 0 + 2 / 1 + 3, 89% on beats, on accents, about 7% of rows, more in loud parts | very high | Same; version 8 adds accents at drops and the climax (§7.5) |
+| 6 | Long tiles mostly one beat, on the beat; the next tile starts exactly at the end 88%, in another lane, ±1/±2/±3 equally; nothing starts during one | high | Taps at a long tile's end now jump one to three lanes, to the other hand or as a slide (§7.9) |
+| 7 | Density changes by subdivision (eighths ↔ sixteenths) and by holds, not loudness; builds where the arrangement builds | medium-high | Build-ups ramp and favour off-beats toward the drop (§7.8) |
+| 8 | Lanes repeat exactly at 1–2 bars and are mirrored at 4–8 bars | medium | Same since version 8 (§7.9) |
+| 9 | The first tile on the first note; a long tile (often a double) on the last note | medium-low | Anchor tile; the last tile rings on when the sound does (§7.10) |
+| 10 | Speed steps up 2–2.6% every 25–30 s, the music sped up with it | high | **Not taken:** it's a game mode, and the owner wants one speed per song |
+| 11 | Slides are rare (12 in 8 clips), on long notes, in openings and loud parts | low | Open Tiles' slides are simpler (paired lanes) and more frequent, as the owner asked (§7.9) |
+
+The biggest difference is the **density**: Magic Tiles 3's charts are 2.7–5.9 tiles a second,
+above Open Tiles' Hardest (2.8–3.4), and keep the stream through quiet parts. The owner's own
+taps (1.6–3.4 a second, sparse in quiet parts) and his round 5 requests point the other way, so
+the defaults follow him.
+
+## 15. References
 
 - F. Foscarin, J. Schlüter, G. Widmer, "Beat this! Accurate beat tracking without DBN
   postprocessing", ISMIR 2024; github.com/CPJKU/beat_this (MIT).

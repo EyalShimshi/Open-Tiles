@@ -81,6 +81,16 @@ object BeatGridBuilder {
     private const val STEADY_RMS = 0.020
     private const val STEADY_SHARE = 0.85
 
+    /** Beat lengths considered for the song's tempo, those preferred, and how much others count. */
+    private const val MIN_PERIOD = 0.25
+    private const val MAX_PERIOD = 1.5
+    private val PREFERRED_BPM = 80.0..175.0
+    private const val OUTSIDE_BPM_WEIGHT = 0.75
+
+    /** A gap within this share of the beat length is one beat; a beat within this share of a beat from the grid gets a number. */
+    private const val PERIOD_TOLERANCE = 0.08
+    private const val INDEX_TOLERANCE = 0.25
+
     /** How late the onset detector finds a sharp attack (AnalysisTest measures 5.3 ms on click tracks). */
     private const val DETECTOR_LAG = 0.005
     private const val ALIGN_REACH = 0.06
@@ -103,11 +113,17 @@ object BeatGridBuilder {
         var beats = clean(rawBeats.sorted().toDoubleArray())
         if (beats.size < MIN_BEATS) return null
         beats = fillGaps(beats)
-        val steadyFit = steadyFit(beats)
+        // The tracker may follow half or double the tempo for a while (an intro, a half-time
+        // verse): every beat is placed on the one tempo most of the song agrees on (§5).
+        val period = dominantPeriod(beats)
+        val indexed = indexBeats(beats, period)
+        val steadyFit = steadyFit(indexed.first, indexed.second)
         beats = if (steadyFit != null) {
-            DoubleArray(beats.size) { steadyFit.first + steadyFit.second * it }
+            val first = indexed.second.first()
+            val last = indexed.second.last()
+            DoubleArray(last - first + 1) { steadyFit.first + steadyFit.second * (first + it) }
         } else {
-            smoothed(beats)
+            smoothed(onTempo(indexed.first, indexed.second))
         }
         beats = shiftToAttacks(beats, onsets)
         val extended = extend(beats, duration)
@@ -145,24 +161,107 @@ object BeatGridBuilder {
     }
 
     /**
-     * (first beat, beat length) when one tempo explains the beats: a robust straight-line fit of
-     * beat time against beat number, with most beats within a few ms of it. Null otherwise.
+     * The beat length most of the song agrees on: the gap length that the most time is spent at,
+     * counting gaps of twice it too (half-time parts) and preferring 80 to 175 BPM.
      */
-    internal fun steadyFit(beats: DoubleArray): Pair<Double, Double>? {
-        var fit = fitLine(beats, 0, beats.size - 1, null)
+    internal fun dominantPeriod(beats: DoubleArray): Double {
+        val gaps = DoubleArray(beats.size - 1) { beats[it + 1] - beats[it] }
+        var best = median(gaps)
+        var bestScore = -1.0
+        for (candidate in gaps) {
+            if (candidate < MIN_PERIOD || candidate > MAX_PERIOD) continue
+            var covered = 0.0
+            for (gap in gaps) {
+                val ratio = gap / candidate
+                if (abs(ratio - 1) < PERIOD_TOLERANCE || abs(ratio - 2) < 2 * PERIOD_TOLERANCE) covered += gap
+            }
+            val bpm = 60 / candidate
+            val score = covered * (if (bpm in PREFERRED_BPM) 1.0 else OUTSIDE_BPM_WEIGHT)
+            if (score > bestScore) {
+                bestScore = score
+                best = candidate
+            }
+        }
+        val close = gaps.filter { abs(it / best - 1) < PERIOD_TOLERANCE }.toDoubleArray()
+        return if (close.isEmpty()) best else median(close)
+    }
+
+    /**
+     * Each beat's number on a grid of [period]: walking out both ways from the longest run of beats
+     * a period apart, a beat about a whole number of periods after the last one counted gets that
+     * number; one in between (a tracker following double the tempo) is left out. Returns the beats
+     * kept and their numbers (increasing).
+     */
+    internal fun indexBeats(beats: DoubleArray, period: Double): Pair<DoubleArray, IntArray> {
+        val n = beats.size
+        var bestStart = 0
+        var bestLength = 0
+        var runStart = 0
+        for (i in 1 until n) {
+            if (abs((beats[i] - beats[i - 1]) / period - 1) >= PERIOD_TOLERANCE) runStart = i
+            if (i - runStart > bestLength) {
+                bestLength = i - runStart
+                bestStart = runStart
+            }
+        }
+        val numbers = arrayOfNulls<Int>(n)
+        numbers[bestStart] = 0
+        var anchor = bestStart
+        for (i in bestStart + 1 until n) {
+            val steps = (beats[i] - beats[anchor]) / period
+            val whole = Math.round(steps).toInt()
+            if (whole >= 1 && abs(steps - whole) < INDEX_TOLERANCE) {
+                numbers[i] = numbers[anchor]!! + whole
+                anchor = i
+            }
+        }
+        anchor = bestStart
+        for (i in bestStart - 1 downTo 0) {
+            val steps = (beats[anchor] - beats[i]) / period
+            val whole = Math.round(steps).toInt()
+            if (whole >= 1 && abs(steps - whole) < INDEX_TOLERANCE) {
+                numbers[i] = numbers[anchor]!! - whole
+                anchor = i
+            }
+        }
+        val kept = (0 until n).filter { numbers[it] != null }
+        val base = numbers[kept.first()]!!
+        return Pair(DoubleArray(kept.size) { beats[kept[it]] }, IntArray(kept.size) { numbers[kept[it]]!! - base })
+    }
+
+    /** The [beats] numbered [numbers] with the numbers that are missing filled in between their neighbours. */
+    private fun onTempo(beats: DoubleArray, numbers: IntArray): DoubleArray {
+        val out = ArrayList<Double>(numbers.last() + 1)
+        for (i in beats.indices) {
+            if (i > 0) {
+                val missing = numbers[i] - numbers[i - 1]
+                for (k in 1 until missing) out.add(beats[i - 1] + (beats[i] - beats[i - 1]) * k / missing)
+            }
+            out.add(beats[i])
+        }
+        return out.toDoubleArray()
+    }
+
+    /**
+     * (time of beat number 0, beat length) when one tempo explains the beats: a robust straight-line
+     * fit of beat time against beat [numbers] (consecutive when not given), with most beats within a
+     * few ms of it. Null otherwise.
+     */
+    internal fun steadyFit(beats: DoubleArray, numbers: IntArray = IntArray(beats.size) { it }): Pair<Double, Double>? {
+        var fit = fitNumbered(beats, numbers, null)
         var inliers = BooleanArray(beats.size) { true }
         repeat(3) {
-            val residuals = DoubleArray(beats.size) { abs(beats[it] - (fit.first + fit.second * it)) }
+            val residuals = DoubleArray(beats.size) { abs(beats[it] - (fit.first + fit.second * numbers[it])) }
             val spread = 1.4826 * median(residuals)
             val limit = max(0.035, 3 * spread)
             inliers = BooleanArray(beats.size) { residuals[it] <= limit }
-            fit = fitLine(beats, 0, beats.size - 1, inliers)
+            fit = fitNumbered(beats, numbers, inliers)
         }
         var squares = 0.0
         var count = 0
         for (i in beats.indices) {
             if (!inliers[i]) continue
-            val residual = beats[i] - (fit.first + fit.second * i)
+            val residual = beats[i] - (fit.first + fit.second * numbers[i])
             squares += residual * residual
             count++
         }
@@ -273,6 +372,28 @@ object BeatGridBuilder {
             if (values[middle] <= time) low = middle else high = middle
         }
         return if (abs(values[high] - time) < abs(values[low] - time)) high else low
+    }
+
+    /** Least-squares line (value at number 0, slope per number) through [values] against their [numbers], optionally only [use]d ones. */
+    private fun fitNumbered(values: DoubleArray, numbers: IntArray, use: BooleanArray?): Pair<Double, Double> {
+        var count = 0
+        var sx = 0.0
+        var sy = 0.0
+        var sxx = 0.0
+        var sxy = 0.0
+        for (i in values.indices) {
+            if (use != null && !use[i]) continue
+            val x = numbers[i].toDouble()
+            count++
+            sx += x
+            sy += values[i]
+            sxx += x * x
+            sxy += x * values[i]
+        }
+        if (count < 2) return Pair(values[0] - 0.5 * numbers[0], 0.5)
+        val denominator = count * sxx - sx * sx
+        val slope = if (abs(denominator) < 1e-12) 0.5 else (count * sxy - sx * sy) / denominator
+        return Pair((sy - slope * sx) / count, slope)
     }
 
     /** Least-squares line (value at [from], slope per index) through [values] from..to, optionally only [use]d ones. */

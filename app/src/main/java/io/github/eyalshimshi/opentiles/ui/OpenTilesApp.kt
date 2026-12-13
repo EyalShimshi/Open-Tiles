@@ -22,6 +22,7 @@ import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.ui.components.CrashDialog
 import io.github.eyalshimshi.opentiles.ui.screens.CalibrationScreen
+import io.github.eyalshimshi.opentiles.ui.screens.DesignScreen
 import io.github.eyalshimshi.opentiles.ui.screens.GameScreen
 import io.github.eyalshimshi.opentiles.ui.screens.HomeScreen
 import io.github.eyalshimshi.opentiles.ui.screens.LabScreen
@@ -86,6 +87,7 @@ private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: Ap
             val songs by viewModel.songs.collectAsStateWithLifecycle()
             val progress by viewModel.progress.collectAsStateWithLifecycle()
             val message by viewModel.message.collectAsStateWithLifecycle()
+            val update by viewModel.updateCard.collectAsStateWithLifecycle()
             HomeScreen(
                 songs = songs,
                 progress = progress,
@@ -104,9 +106,17 @@ private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: Ap
                 onRemove = viewModel::removeSong,
                 onDifficulty = viewModel::setDifficulty,
                 onSettings = viewModel::openSettings,
+                update = update,
+                onUpdateLater = viewModel::updateLater,
             )
         }
         Screen.Settings -> SettingsScreen(settings, viewModel, onBack = viewModel::goHome, onCalibrate = viewModel::openCalibration)
+        Screen.Designs -> DesignScreen(
+            settings = settings,
+            onBack = viewModel::openSettings,
+            onDesign = viewModel::setDesign,
+            onNeonColor = viewModel::setNeonColor,
+        )
         is Screen.Calibration -> CalibrationScreen(
             currentOffset = settings.offsetMs,
             onUse = viewModel::setOffset,

@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import io.github.eyalshimshi.opentiles.analysis.BeatThisModel
 import io.github.eyalshimshi.opentiles.analysis.BeatTracking
+import io.github.eyalshimshi.opentiles.data.AppUpdates
 import io.github.eyalshimshi.opentiles.data.LibraryRepository
 import io.github.eyalshimshi.opentiles.data.SettingsRepository
 import io.github.eyalshimshi.opentiles.data.SongLibrary
@@ -40,6 +41,9 @@ class AppContainer(private val application: Application) {
 
     /** The phone's vibrator, for a tap you can feel on every tile hit; set up the first time it's needed. */
     val haptics by lazy { Haptics(application) }
+
+    /** Open Tiles' own updates from GitHub (D-51): a daily check that can be turned off; nothing is installed by the app. */
+    val updates = AppUpdates(application, scope, autoCheck = { settings.autoUpdateCheck() })
 
     suspend fun loadChart(songId: String) = repository.loadChart(songId)
 

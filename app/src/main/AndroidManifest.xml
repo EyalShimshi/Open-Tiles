@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing goes online. Songs come through the system file picker, are shared to the app, or
+<!-- Songs never go online. They come through the system file picker, are shared to the app, or
      (with the one permission, asked only when the music scanner is opened) are found in the
      phone's music. Tap Studio files leave only through the share sheet, to the app the player
-     picks. -->
+     picks. The only network use is the daily update check (D-51). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- The music scanner reads the phone's audio files: Android 13 and newer... -->
@@ -14,6 +14,11 @@
     <!-- A light vibration on every tile hit (Settings: Vibrate on hits). Granted on install, never
          asked for. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Only to ask GitHub, once a day, whether a newer Open Tiles is out (Settings: Check for
+         updates automatically; off, the app never goes online by itself). Granted on install.
+         Never add REQUEST_INSTALL_PACKAGES or an APK download: Update opens the browser, and an
+         app that installs apps itself is flagged by Play Protect (MAINTAINING.md). -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".OpenTilesApplication"

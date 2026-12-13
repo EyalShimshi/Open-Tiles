@@ -296,8 +296,8 @@ check_no_crash "while watching the demo with X-ray"
 screenshot xray
 adb shell input keyevent KEYCODE_BACK
 wait_for_text "TILE LAB" 10 "Leaving the demo didn't go back to Tile Lab"
-# Tile Lab is a long page: 15 controls with their explanations above its buttons.
-tap_scrolling_to "APPLY TO ALL SONGS" "Tile Lab showed no Apply to all songs button" 16
+# Tile Lab is a long page: 18 controls with their explanations above its buttons.
+tap_scrolling_to "APPLY TO ALL SONGS" "Tile Lab showed no Apply to all songs button" 22
 sleep 3
 check_no_crash "while remaking every song's tiles"
 screenshot lab
@@ -319,5 +319,43 @@ adb shell input keyevent KEYCODE_BACK
 sleep 2
 check_no_crash "after the music scanner"
 
-echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, and opened the music scanner."
-echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, and opened the music scanner." >> "$summary"
+# Like tap_scrolling_to, but only says whether $1 was found (at most $2 swipes).
+try_scrolling_to() {
+  local attempt
+  for ((attempt = 1; attempt <= $2; attempt++)); do
+    if tap_text "$1"; then return 0; fi
+    check_no_crash "while looking for \"$1\""
+    adb shell input swipe $((screen_width / 2)) $((screen_height * 7 / 10)) $((screen_width / 2)) $((screen_height * 3 / 10)) 600
+    sleep 1
+  done
+  return 1
+}
+
+# The gallery's previews keep moving, which can keep the screen dump from working: a design that
+# can't be reached is a warning, not a failure.
+echo "Trying another design"
+tap_when_shown "Settings" 10 "The home screen showed no Settings button"
+sleep 2
+if try_scrolling_to "Design" 10; then
+  sleep 3
+  check_no_crash "in the design gallery"
+  screenshot designs
+  if try_scrolling_to "Arcade" 12; then
+    sleep 2
+    check_no_crash "after choosing the Arcade design"
+    screenshot design-arcade
+  else
+    warn "The design gallery showed no Arcade design"
+  fi
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+else
+  warn "The settings showed no Design row"
+fi
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+check_no_crash "after the design gallery"
+screenshot home-design
+
+echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, opened the music scanner and tried another design."
+echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, opened the music scanner and tried another design." >> "$summary"

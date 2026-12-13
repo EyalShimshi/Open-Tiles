@@ -144,6 +144,33 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Open Tiles never downloads or installs apps itself (D-51): an app that can is what Play
+      # Protect takes for malware that drops other apps. The permissions go on the Summary page, and
+      # the version name into the pre-release's notes, where the app's update check reads it.
+      - name: Check the APK's permissions
+        id: permissions
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          aapt2=$(ls "$sdk"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$aapt2" ]; then
+            echo "::error::aapt2 isn't in $sdk/build-tools, so the APK's permissions can't be checked."
+            exit 1
+          fi
+          "$aapt2" dump permissions "$apk" > permissions.txt
+          version=$("$aapt2" dump badging "$apk" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p" | head -n 1 || true)
+          echo "version_name=$version" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Permissions in the APK (version $version)"
+            echo '```'
+            grep -E '^uses-permission' permissions.txt | sed -E "s/^uses-permission: name='([^']*)'/\1/" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if grep -q 'INSTALL_PACKAGES' permissions.txt; then
+            echo "::error::The APK asks to install apps (REQUEST_INSTALL_PACKAGES). Open Tiles must never download or install updates itself: Play Protect flags apps that do (MAINTAINING.md, D-51)."
+            exit 1
+          fi
+
       - name: Rename the APK
         run: |
           cp app/build/outputs/apk/release/app-release.apk "open-tiles-${{ github.run_number }}.apk"
@@ -200,7 +227,7 @@ jobs:
             open-tiles-${{ github.run_number }}.apk
             mapping-${{ github.run_number }}.zip
           body: |
-            Development build ${{ github.run_number }} of commit ${{ github.sha }}.
+            Development build ${{ github.run_number }} (version ${{ steps.permissions.outputs.version_name }}) of commit ${{ github.sha }}.
             Install: open this page on your phone and tap `open-tiles-${{ github.run_number }}.apk`, or run
             `adb install -r open-tiles-${{ github.run_number }}.apk` on a computer.
             `mapping-${{ github.run_number }}.zip` decodes crash reports from this build.

@@ -6,10 +6,10 @@ Notes for the owner and future maintainers: how builds are made and released, th
 
 - **Every push to `main`** runs **Actions → Build APK**:
   1. the **beat model**: restored from the Actions cache, or exported again when `tools/beat_model/` changed (below);
-  2. a release build, shrunk and obfuscated by R8;
+  2. a release build, shrunk and obfuscated by R8, and **a check of its permissions** (with `aapt2`): the build fails if the APK asks to install apps (`REQUEST_INSTALL_PACKAGES`, see *Updates inside the app*), and the Summary page lists every permission;
   3. on failure, the error lines in a box on the run's Summary page;
   4. a smoke test on an Android 14 emulator (320 × 640, so it scrolls to buttons below the fold): open the app, wait for the demo song's tiles (it warns if the beats didn't come from the model), watch the demo for 8 seconds, press START, play for 15 seconds, go to the home screen, come back, resume and play on to the results, then open Settings and start the timing calibration;
-  5. a **pre-release** named `build-<run number>` with `open-tiles-<run number>.apk` and `mapping-<run number>.zip`;
+  5. a **pre-release** named `build-<run number>` with `open-tiles-<run number>.apk` and `mapping-<run number>.zip`; its notes start "Development build N (version 0.x.N)", which the app's update check reads;
   6. the unit tests, with any failures, and **what the analysis tests measured** (tempo, beat errors, timings), on the Summary page.
 - **Documentation-only pushes** (`*.md`, `LICENSE`) don't build.
 - **Official releases:** push a tag such as `v0.2.0`. The release is named after the tag and needs the signing key.
@@ -29,7 +29,7 @@ Every build must be signed with the same key, or Android refuses to install it o
 5. Delete the artifact from the run's page (it also expires after a day).
 6. Run **Actions → Build APK → Run workflow**, or push, to get a build signed with the key.
 
-Builds made before the key existed are signed with throwaway keys: uninstall such a build once before installing a signed one.
+Builds made before the key existed are signed with throwaway keys: uninstall such a build once before installing a signed one. The same goes for the app's own update offers: Android installs an update only over an app signed with the same key, so until the key exists, an update offered in the app may be refused ("App not installed") and needs an uninstall first (the app's update row says so briefly).
 
 **Developer verification:** from 2027 Google requires sideloaded apps on certified phones to be registered. Before sharing widely, register the package `io.github.eyalshimshi.opentiles` and the key's SHA-256 fingerprint in the [Android Developer Console](https://developer.android.com/developer-verification/guides/open-source-app-registration). The key workflow prints the fingerprint in its log.
 
@@ -43,7 +43,19 @@ Builds made before the key existed are signed with throwaway keys: uninstall suc
 
 - **On the phone:** open the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases), open the newest build and tap its `.apk`. Allow installing from the browser when asked; if Play Protect asks, choose *Install anyway*.
 - **Updates with Obtainium:** add `https://github.com/EyalShimshi/Open-Tiles` and turn on *Include prereleases*.
+- **Updates inside the app:** the app offers newer builds itself (next section).
 - **From a computer** (needs Android's platform tools): `adb install -r open-tiles-<n>.apk`.
+
+## Updates inside the app
+
+Open Tiles offers its own new builds (D-51), the way Stips+ does, in a way Play Protect doesn't take for malware.
+
+- **How it works:** at most once a day, as the app comes to the screen (an hour later after a check that got no answer), `AppUpdates` asks GitHub's API for the newest 20 releases, pre-releases included (`UpdateRules.RELEASES_URL`; one request with `java.net.HttpURLConnection`, no library; GitHub allows 60 an hour). A newer build shows as a card on Home (*Update* / *Later*; Later waits for the next build) and in **Settings → About**, which also has *Check for updates* (on demand) and the switch *Check for updates automatically* (on by default; off, the app never goes online by itself). The request carries only the app's version as its user agent.
+- **What it relies on:** the workflow's names. Development builds: tag `build-<run>` with `open-tiles-<run>.apk`, and notes starting "Development build N (version 0.x.N)". Official releases: tag `vX.Y.Z` with `open-tiles-vX.Y.Z.apk` and `mapping-<run>.zip` (the run number is the `versionCode`, so the app compares run numbers). Only files under `https://github.com/EyalShimshi/Open-Tiles/releases/download/`, at most 150 MB, are offered. Change these together with `UpdateRules.kt` and `UpdateRulesTest`.
+- **Update opens the APK's link in the browser** (`Intent.ACTION_VIEW`), which downloads it; opening the file hands it to Android's installer, as for the first install. Android installs it only over an app signed with the same key (see *Signing key*).
+- **Never make the app download or install APKs itself:** no `REQUEST_INSTALL_PACKAGES`, no `FileProvider` for an APK, no `PackageInstaller`, no `DownloadManager`. Stips+ had exactly that in two builds and Play Protect called it harmful: an app that installs apps it downloaded looks like a "dropper". CI's *Check the APK's permissions* and `UpdateRulesTest.theAppNeverAsksToInstallApps` fail if any of it comes in. The only other `FileProvider` serves Tap Studio files from `cache/exports/`.
+- **Play Protect:** if it ever flags a build, check what that build added (`git diff build-<old>..build-<new> -- app/src/main/AndroidManifest.xml`; the run's Summary lists the APK's permissions). To ask Google to review it: upload the APK to [VirusTotal](https://www.virustotal.com), copy its SHA-256 and fill in the [Play Protect appeal form](https://support.google.com/googleplay/android-developer/contact/protectappeals) with the package name, the hash and a short explanation (open source, the repository's link).
+- **Google Play and F-Droid:** set `UpdateRules.SELF_UPDATE = false` for a Google Play build (Play updates apps itself, and its policy doesn't allow apps to update themselves any other way); it removes the checks, the card and the Settings rows. F-Droid also updates apps itself and flags apps that go online: a build for it should set it to false too (and then `INTERNET` can be dropped from the manifest).
 
 ## Crash reports
 
@@ -74,7 +86,7 @@ The owner's own sheets are the target for the tile maker (SPEC.md D-32 to D-34; 
 - **The export checks itself:** the checkpoint's SHA-256, ONNX Runtime against PyTorch at two lengths (fails above 1e-3), and it writes reference data from the original Python code (log-mel, logits, beats of a synthetic 40 s band) that `BeatModelTest` compares the Kotlin code with.
 - **To re-export,** change anything in `tools/beat_model/` (even a comment). To use the bigger `final0` (80 MB, slightly more accurate): set `CHECKPOINT` and `CHECKPOINT_SHA256` in `export.py` (`final0`: `8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331`), the asset name in `export.py`, `AppContainer` and `build.yml`, and raise `ChartGenerator.VERSION`.
 - **If the authors' download disappears,** the cached model keeps builds working; keep a copy of the checkpoint (its SHA-256 is in `export.py`).
-- **ONNX Runtime is pinned to 1.28.0** in `gradle/libs.versions.toml`: from 1.29.0 the Android library adds telemetry classes and the INTERNET permission. Before upgrading, check the new AAR's manifest (no permissions, no providers). The app's only permission is reading music for the scanner (D-43); keep it that way, and never add INTERNET.
+- **ONNX Runtime is pinned to 1.28.0** in `gradle/libs.versions.toml`: from 1.29.0 the Android library adds telemetry classes and the INTERNET permission. Before upgrading, check the new AAR's manifest (no permissions, no providers) and that nothing in it sends data. The app's permissions are reading music for the scanner (D-43), vibration (D-48) and the internet for the update check only (D-51); nothing else may go online.
 - **Licenses:** Beat This! and ONNX Runtime are MIT, Audiowide is OFL (`licenses/`); all are credited in the README and in Settings → About.
 
 ## Spotify and other services

@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
+import io.github.eyalshimshi.opentiles.analysis.ChartGenerator
+import io.github.eyalshimshi.opentiles.analysis.SongSounds
 import io.github.eyalshimshi.opentiles.audio.PlaybackGain
 import io.github.eyalshimshi.opentiles.audio.SongPlayer
 import io.github.eyalshimshi.opentiles.data.AppSettings
@@ -21,6 +23,7 @@ import io.github.eyalshimshi.opentiles.game.SmoothClock
 import io.github.eyalshimshi.opentiles.game.Tile
 import io.github.eyalshimshi.opentiles.game.TileEvent
 import io.github.eyalshimshi.opentiles.game.lowerBound
+import io.github.eyalshimshi.opentiles.game.rate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,9 +36,8 @@ import kotlin.math.max
  * One game: the song's player, the rules and the clock the board is drawn with. Lives in the
  * view model, so a rotation doesn't stop the music. Use it from the main thread.
  *
- * The board scrolls along the beat grid rather than plain time: a tile [Tile.beat] beats ahead
- * sits that many beat lengths above the line, so tiles on the grid touch like the rows of a
- * piano-tiles board and every tile reaches the line exactly on its beat, even when the tempo moves.
+ * The board scrolls at one steady speed in time ([msOnBoard]): every tile reaches the line exactly
+ * at its time on the beat grid, and tiles on the grid touch like the rows of a piano-tiles board.
  */
 class GameController(
     context: Context,
@@ -44,7 +46,7 @@ class GameController(
     /** What is played: a level Open Tiles made, or the player's own sheet... */
     val sheet: Sheet,
     /** ...and its tiles. */
-    level: Level,
+    private val level: Level,
     private val settings: AppSettings,
     /** The game plays itself, with a tick on every tile: to see and hear that tiles sit on the music. */
     val demo: Boolean,
@@ -82,6 +84,9 @@ class GameController(
         var top = 0f
         var bottom = 0f
 
+        /** The bonus points of a long tile held to its end. */
+        var bonus = 0
+
         /** When, on the frame clock ([System.nanoTime]). */
         var nanos = 0L
     }
@@ -111,25 +116,36 @@ class GameController(
     /** Classic lives at the start; the heads-up display shows them when there is more than one. */
     val lives: Int = if (settings.classic && !demo) session.livesLeft else 0
 
-    /** What the analysis heard, for X-ray in Watch demo; set once it has been read. */
+    /** What the analysis heard and what the tile maker made of it, for X-ray in Watch demo; set once it has been made ([xrayOf]). */
     var xray: Xray? = null
 
-    /**
-     * How many beats the board shows from top to bottom: [BOARD_ROWS] rows of one tile each (more
-     * at a slower speed setting), so tiles are always about a quarter of the board tall, as in
-     * Piano Tiles, and the board moves one row per row's worth of music.
-     */
-    val beatsOnBoard: Double = BOARD_ROWS * settings.speed.factor * tileBeats
+    /** The song's tempo, for X-ray. */
+    val bpm: Double = chart.bpm
+    private val chartBeats = chart.beats
 
-    private val beats = DoubleArray(tiles.size) { tiles[it].beat }
-    private val longestBeats = max(tileBeats, tiles.maxOfOrNull { it.hold } ?: 0.0)
+    /**
+     * The board scrolls at one speed through the whole song, in time: a row's worth of music at
+     * the song's typical tempo ([msPerRow]) is one row tall, and the board shows [BOARD_ROWS] rows
+     * from top to bottom (more at a slower speed setting), so tiles are about a quarter of the
+     * board tall, as in Piano Tiles. A tile reaches the line at its time; where the beat grid
+     * bends, tiles stretch or shrink instead of the board changing speed.
+     */
+    val msPerRow: Double = tileBeats * clock.medianBeatMs
+
+    /** How many ms of the song the board shows from top to bottom. */
+    val msOnBoard: Double = BOARD_ROWS * settings.speed.factor * msPerRow
+
+    /** When each tile's top edge passes the line: its end for a long tile, a row after its time for a tap tile. */
+    val tileEndMs = DoubleArray(tiles.size) { clock.timeOf(tiles[it].beat + max(tileBeats, tiles[it].hold)) }
+    private val longestMs = tiles.indices.maxOfOrNull { tileEndMs[it] - session.times[it] } ?: msPerRow
     private val lastEndMs = session.ends.maxOrNull() ?: 0.0
     private val endMs = lastEndMs + END_MARGIN_MS
 
     val songLengthMs: Double = max(chart.durationMs.toDouble(), lastEndMs)
 
-    /** The lane of the first tile, where the Start tile sits. */
+    /** The lane of the first tile, where the Start tile sits, and how long (in ms) that tile is. */
     val startLane: Int = tiles.firstOrNull()?.lane ?: 1
+    val startTileMs: Double = if (tiles.isEmpty()) msPerRow else clock.timeOf(tiles[0].beat + tileBeats) - session.times[0]
 
     /** Lanes with a finger on them, for the board's press highlight. */
     val lanePressed = BooleanArray(LANES)
@@ -170,11 +186,17 @@ class GameController(
     private var frameNanos = DEFAULT_FRAME_NANOS
     private var closed = false
     private var failNanos = 0L
-    private var failBeat = 0.0
+    private var failMs = 0.0
 
-    /** The song time and beat position the board was last drawn at. */
+    /** The song time the board was last drawn at. */
     var drawnMs = -LEAD_IN_MS.toDouble()
         private set
+
+    /** Where the board is scrolled to, as a song time: [drawnMs], except while it slides back after a Classic failure. */
+    var boardMs = drawnMs
+        private set
+
+    /** The beat position at [boardMs]. */
     var drawnBeat = clock.beatAt(drawnMs)
         private set
 
@@ -229,10 +251,11 @@ class GameController(
         val phase = phaseState.value
         if (phase == Phase.FAILED) {
             // As in Piano Tiles, the board slides back to show the tile that got away.
-            val target = (session.failure as? Failure.Missed)?.let { tiles[it.index].beat } ?: failBeat
+            val target = (session.failure as? Failure.Missed)?.let { session.times[it.index] } ?: failMs
             val progress = ((frameTimeNanos - failNanos) / 1e6 / SCROLL_BACK_MS).coerceIn(0.0, 1.0)
             val eased = 1 - (1 - progress) * (1 - progress) * (1 - progress)
-            drawnBeat = failBeat + (target - failBeat) * eased
+            boardMs = failMs + (target - failMs) * eased
+            drawnBeat = clock.beatAt(boardMs)
             return drawnMs
         }
         val playing = phase == Phase.PLAYING
@@ -240,6 +263,7 @@ class GameController(
         val lead = VISUAL_LEAD_FRAMES * frameNanos / 1_000_000.0
         val shown = smoother.update(frameTimeNanos, player.positionMs(frameTimeNanos) - settings.offsetMs + lead, playing)
         drawnMs = shown
+        boardMs = shown
         drawnBeat = clock.beatAt(shown)
         if (playing) {
             if (demo) {
@@ -271,26 +295,52 @@ class GameController(
     fun msSinceFailure(frameTimeNanos: Long): Double = if (failNanos == 0L) 0.0 else (frameTimeNanos - failNanos) / 1e6
 
     /**
-     * A finger went down in [lane] at [eventUptimeMs] (the touch event's own time), on the board
-     * at beat position [touchBeat] and at ([x], [y]) as shares of the board's width and height;
-     * [neighbor] is the lane next to the finger if it is near the lane's edge, else -1. A hit or a
-     * mistake is felt at once, while the finger is still on the glass.
+     * A finger went down in [lane] at [eventUptimeMs] (the touch event's own time), at ([x], [y])
+     * as shares of the board's width and height; [neighbor] is the lane next to the finger if it is
+     * near the lane's edge, else -1. A hit or a mistake is felt at once, while the finger is still
+     * on the glass.
      */
-    fun press(lane: Int, neighbor: Int, pointer: Long, eventUptimeMs: Long, touchBeat: Double, x: Float, y: Float) {
+    fun press(lane: Int, neighbor: Int, pointer: Long, eventUptimeMs: Long, x: Float, y: Float) {
         lanePressed[lane] = true
         pointerLanes[pointer] = lane
         if (phaseState.value != Phase.PLAYING || demo) return
-        val livesBefore = session.livesLeft
-        val event = session.press(lane, pointer, eventTime(eventUptimeMs), touchBeat, neighbor)
+        val wrongBefore = session.wrongTaps
+        val timeMs = eventTime(eventUptimeMs)
+        val event = session.press(lane, pointer, timeMs, touchBeat(y), neighbor)
         val now = System.nanoTime()
         if (event != null) {
             haptics?.hit(event.judgement)
             struck(event, x, y, now)
             publish(event)
-        } else if (session.livesLeft < livesBefore) {
+        } else if (session.wrongTaps > wrongBefore) {
             mistake(now)
+            publishMiss(timeMs, lane)
         }
         showLives()
+        if (session.failure != null) fail()
+    }
+
+    /**
+     * A finger that is down moved to [lane] at ([x], [y]): from a long tile into its slide tile,
+     * that is a press of the slide tile.
+     */
+    fun move(pointer: Long, lane: Int, eventUptimeMs: Long, x: Float, y: Float) {
+        val previous = pointerLanes[pointer] ?: return
+        if (previous == lane) return
+        pointerLanes[pointer] = lane
+        lanePressed[previous] = pointerLanes.containsValue(previous)
+        lanePressed[lane] = true
+        if (phaseState.value != Phase.PLAYING || demo) return
+        val event = session.move(pointer, lane, eventTime(eventUptimeMs), touchBeat(y))
+        val now = System.nanoTime()
+        val finished = endHolds(now)
+        if (event != null) {
+            haptics?.hit(event.judgement)
+            struck(event, x, y, now)
+            publish(event)
+        } else if (finished) {
+            haptics?.finish()
+        }
         if (session.failure != null) fail()
     }
 
@@ -303,8 +353,28 @@ class GameController(
         hudState.value = hudState.value.copy(score = session.score)
     }
 
-    /** Index of the first tile that can still be on screen when the board is at [fromBeat]. */
-    fun firstVisible(fromBeat: Double): Int = lowerBound(beats, fromBeat - longestBeats)
+    /** Index of the first tile that can still be on screen when the board's bottom edge is at song time [fromMs]. */
+    fun firstVisible(fromMs: Double): Int = lowerBound(session.times, fromMs - longestMs)
+
+    /**
+     * Makes X-ray from the song's kept sounds: what the analysis heard, and what the tile maker made
+     * of it (with the same seed as the song's tiles and the current tuning). Slow: it runs the
+     * tile maker again, so call it off the main thread.
+     */
+    fun xrayOf(sounds: SongSounds): Xray {
+        val insight = try {
+            ChartGenerator.insight(sounds.features, sounds.grid, sounds.onsets, song.id.hashCode().toLong(), settings.tuning)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "No X-ray insight for this song", e)
+            null
+        }
+        val difficulty = (sheet as? Sheet.Made)?.difficulty
+        val reasons = if (insight != null && difficulty != null) insight.reasons(difficulty) else emptyList()
+        return Xray(sounds, insight, reasons, tiles, rate(level, chartBeats))
+    }
+
+    /** The beat position on the board at [y] (a share of its height from the top). */
+    private fun touchBeat(y: Float): Double = clock.beatAt(boardMs + (LINE_POSITION - y) * msOnBoard)
 
     /** The song time of a touch: the audio position now, minus how long ago the touch happened. */
     private fun eventTime(eventUptimeMs: Long): Double {
@@ -340,13 +410,14 @@ class GameController(
         strike.x = if (x < 0f) (tile.lane + 0.5f) / LANES else x
         strike.y = y
         // Where the board showed the tile when it was hit.
-        strike.top = shareOfHeight(tile.beat + tileBeats)
-        strike.bottom = shareOfHeight(tile.beat)
+        strike.top = shareOfHeight(clock.timeOf(tile.beat + tileBeats))
+        strike.bottom = shareOfHeight(session.times[index])
+        strike.bonus = if (kind == Strike.Kind.END) session.holdBonus(index) else 0
         strike.nanos = nanos
     }
 
-    /** Where beat position [beat] was last drawn, as a share of the board's height from the top. */
-    private fun shareOfHeight(beat: Double): Float = (LINE_POSITION - (beat - drawnBeat) / beatsOnBoard).toFloat()
+    /** Where song time [timeMs] was last drawn, as a share of the board's height from the top. */
+    private fun shareOfHeight(timeMs: Double): Float = (LINE_POSITION - (timeMs - boardMs) / msOnBoard).toFloat()
 
     /**
      * Lets go of the long tiles that are no longer held; one held to its end shatters on the line
@@ -386,10 +457,22 @@ class GameController(
         return ticked
     }
 
-    /** A tile got away, or a tap cost a life: the board shakes, and the phone buzzes. */
+    /** A tile got away, or a tap on the empty board was a mistake: the board shakes, and the phone buzzes. */
     private fun mistake(nanos: Long) {
         mistakeNanos = nanos
         haptics?.mistake()
+    }
+
+    /** A tap on the empty board at [timeMs] in [lane]: shown as a miss. */
+    private fun publishMiss(timeMs: Double, lane: Int) {
+        hudState.value = hudState.value.copy(
+            score = session.score,
+            combo = session.combo,
+            judgement = Judgement.MISS,
+            judgedAt = timeMs,
+            lane = lane,
+            lives = session.livesLeft,
+        )
     }
 
     private fun publish(event: TileEvent) {
@@ -431,7 +514,7 @@ class GameController(
         if (phaseState.value != Phase.PLAYING) return
         player.pause()
         failNanos = System.nanoTime()
-        failBeat = drawnBeat
+        failMs = boardMs
         phaseState.value = Phase.FAILED
         releaseFingers()
     }

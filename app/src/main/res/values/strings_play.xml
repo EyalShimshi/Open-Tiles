@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The game screen's words (round 5): X-ray's song summary, parts and tile reasons. -->
+<resources>
+    <string name="xray_bpm">%1$d BPM</string>
+    <string name="xray_drives">Drives</string>
+    <string name="xray_rings">Rings</string>
+    <string name="xray_rating">%1$s★ · %2$s tiles/s · peak %3$s</string>
+    <string name="xray_section_intro">Intro</string>
+    <string name="xray_section_calm">Calm</string>
+    <string name="xray_section_groove">Groove</string>
+    <string name="xray_section_build_up">Build-up</string>
+    <string name="xray_section_drop">Drop</string>
+    <string name="xray_section_climax">Climax</string>
+    <string name="xray_section_break">Break</string>
+    <string name="xray_section_outro">Outro</string>
+    <string name="xray_reason_attack">Attack</string>
+    <string name="xray_reason_melody">Melody</string>
+    <string name="xray_reason_repeat">Repeat</string>
+    <string name="xray_reason_anchor">Anchor</string>
+    <string name="xray_reason_fill">Fill</string>
+    <string name="xray_reason_build">Build-up</string>
+</resources>

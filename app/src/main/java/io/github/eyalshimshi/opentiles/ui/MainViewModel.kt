@@ -11,12 +11,13 @@ import io.github.eyalshimshi.opentiles.OpenTilesApplication
 import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.analysis.ChartTuning
 import io.github.eyalshimshi.opentiles.data.AppSettings
-import io.github.eyalshimshi.opentiles.data.BoardStyle
+import io.github.eyalshimshi.opentiles.data.AppUpdates
 import io.github.eyalshimshi.opentiles.data.FoundSong
 import io.github.eyalshimshi.opentiles.data.MusicScanner
 import io.github.eyalshimshi.opentiles.data.NeonColor
 import io.github.eyalshimshi.opentiles.data.Song
 import io.github.eyalshimshi.opentiles.data.TileSpeed
+import io.github.eyalshimshi.opentiles.data.UpdateRules
 import io.github.eyalshimshi.opentiles.game.BeatClock
 import io.github.eyalshimshi.opentiles.game.Chart
 import io.github.eyalshimshi.opentiles.game.Difficulty
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,6 +56,8 @@ sealed interface Screen {
     data object Lab : Screen
     /** The music scanner: songs on the phone, to add several at once. */
     data object Scan : Screen
+    /** The design gallery (Settings → Design). */
+    data object Designs : Screen
 }
 
 /** What the music scanner found. */
@@ -108,6 +112,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val labState = MutableStateFlow(LabState())
     val lab: StateFlow<LabState> = labState.asStateFlow()
     private var labJob: Job? = null
+
+    /** Open Tiles' own updates (D-51): what the last check found. */
+    val updates: StateFlow<AppUpdates.State> = container.updates.state
+
+    /** Home's update card: a newer build, unless it was put off ("Later") or automatic checks are off. */
+    val updateCard: StateFlow<UpdateRules.Release?> = combine(container.updates.state, settings) { state, current ->
+        state.available?.takeIf { UpdateRules.SELF_UPDATE && state.showCard && current?.autoUpdateCheck != false }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Where a Watch demo returns to (Tile Lab, or home). */
     private var demoReturn: Screen = Screen.Home
@@ -236,6 +248,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         screenState.value = Screen.Settings
     }
 
+    fun openDesigns() {
+        screenState.value = Screen.Designs
+    }
+
     fun openCalibration() {
         val from = screenState.value
         closeGame()
@@ -332,8 +348,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    /** The app came back: songs may have been deleted from the phone meanwhile. */
-    fun onAppResumed() = library.removeDeleted()
+    /** The app came back: songs may have been deleted from the phone meanwhile, and a day may have gone by since the update check. */
+    fun onAppResumed() {
+        library.removeDeleted()
+        container.updates.checkIfDue()
+    }
 
     /** The app went to the background: never let a game or a recording run on unseen. */
     fun onAppPaused() {
@@ -355,7 +374,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setDifficulty(value: Difficulty) = container.settings.setDifficulty(value)
     fun setNeonColor(value: NeonColor) = container.settings.setNeonColor(value)
-    fun setBoardStyle(value: BoardStyle) = container.settings.setBoardStyle(value)
+    fun setDesign(id: String) = container.settings.setDesign(id)
     fun setClassic(value: Boolean) = container.settings.setClassic(value)
     fun setSpeed(value: TileSpeed) = container.settings.setSpeed(value)
     fun setOffset(value: Int) = container.settings.setOffset(value)
@@ -366,6 +385,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setXray(value: Boolean) = container.settings.setXray(value)
     fun setLives(value: Int) = container.settings.setLives(value)
     fun setVibration(value: Boolean) = container.settings.setVibration(value)
+
+    fun setAutoUpdateCheck(value: Boolean) {
+        container.settings.setAutoUpdateCheck(value)
+        if (value) container.updates.checkIfDue()
+    }
+
+    /** Settings → About → Check for updates: asks GitHub now. */
+    fun checkForUpdates() = container.updates.checkNow()
+
+    /** Home's update card waits for the next build. */
+    fun updateLater() = container.updates.later()
 
     /** Whether the phone can vibrate: Settings offers Vibrate on hits only then. */
     val canVibrate: Boolean get() = container.haptics.available
@@ -415,7 +445,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // X-ray: what the analysis heard, drawn over the board.
             viewModelScope.launch {
                 val sounds = library.sounds(song) ?: return@launch
-                controller.xray = withContext(Dispatchers.Default) { Xray(sounds) }
+                controller.xray = withContext(Dispatchers.Default) { controller.xrayOf(sounds) }
             }
         }
     }

@@ -47,6 +47,11 @@ over, so the app always works.
 Detected beats wobble by a few milliseconds and sometimes skip or double one. So:
 
 - Skipped beats are filled in and doubled ones removed.
+- **One tempo for the whole song** (round 5). The network sometimes follows double time for a
+  while (Crazy Frog's intro: a beat every 227 ms instead of 435) or half time in a part. Open Tiles
+  finds the song's main beat length (the gap between beats that explains the most beats, at once
+  and doubled, preferring 80–175 BPM), numbers the beats by it, and drops the in-between ones.
+  So the board scrolls at **one speed from start to end**; only how many tiles come changes.
 - **Most songs keep one tempo** (the drummer plays to a click). If a straight line explains the
   beats well (beat number against time, within about 20 ms), Open Tiles uses that perfectly even
   grid. All the small errors average out and the grid lands on the true beat within a few ms.
@@ -82,6 +87,11 @@ the owner's own **Tap Studio** sheets: what he drums on the table to a song, "ev
 harder". **Hard is that natural tapping**; Hardest is a notch harder; Normal and Easy keep fewer
 of the same kinds of tiles. Section 10 says what the sheets showed.
 
+Version 8 (round 5) adds what he and his friends asked for after playing it: **every song equally
+hard on the same level**, **one speed per song**, **no impossible stretches**, tiles that follow
+the song's **build-ups, drops and climax**, **slides**, a little less repetition, and the lessons
+from eight Magic Tiles 3 videos (section 11).
+
 ### Rows
 
 Like Piano Tiles and Magic Tiles, **every tap tile is exactly one row tall**, and rows are a fixed
@@ -96,6 +106,10 @@ row length from the song's tempo:
 | Hard | 0.22 s | two rows per beat; four in slow songs |
 | Hardest | 0.19 s | two rows per beat; four in songs slower than about 110 BPM |
 
+Each level also has limits on its row length (Hard: 0.19–0.38 s), so a fast song never gets a
+board that races. The row length, and so the board's speed, **stays the same for the whole
+song**.
+
 ### Where tiles may go: the beat is the judge
 
 A tile can only sit **on the beat grid**: on a beat, half a beat, or a quarter of a beat (or the
@@ -109,7 +123,7 @@ Every grid position gets a score:
 1. The strongest attack within a few ms of it (by its lasting sound), and any melody note
    starting there.
 2. Downbeats count most, then beats, then off-beats.
-3. **Bars that sound alike share their scores** (80% of each position's score comes from the same
+3. **Bars that sound alike share their scores** (70% of each position's score comes from the same
    position in neighbouring bars of similar loudness), so a repeated pattern gives a repeated
    rhythm, the way the owner tapped the same pattern bar after bar.
 4. The score is judged **mostly against the whole song** (75%) and a little against the seconds
@@ -127,17 +141,52 @@ came straight from the sheets:
 
 - **Every bar with sound gets at least one tile**, on its strongest beat. In quiet intros the owner
   tapped just the first beat of each bar (often with both thumbs).
-- **A bar that sounds just like a recent one** (one of the last 16, 98% alike, about as intense)
-  **gets exactly the same rhythm.**
+- **A bar that sounds just like a recent one** (one of the last 16, 98.5% alike, about as intense)
+  **gets exactly the same rhythm**, but not more than twice in a row, so long repeats change a
+  little.
 - **Songs that drive** (when three quarters of the eighth notes of the loud bars have a strong
   attack, like a steady indie-rock beat) fill their eighth notes: the owner tapped every eighth
   note of *Washing Machine Heart*, with doubles on the beats.
 
-**Hardest stays hard:** at least 3 tiles a second in every bar that isn't near-silent, filled on
+**Hardest stays hard:** at least 2.5 tiles a second in every bar that isn't near-silent, filled on
 the beat grid where the song is sparse ("Hard always hard", GitHub #4, now on Hardest, since Hard
 follows the song the way a player taps it).
 
 Two tiles are never closer than one row.
+
+### The song's parts: build-ups, drops and the climax
+
+Open Tiles listens for where the song changes: each bar is described by its loudness, how busy
+it is, how much bass, treble and melody it has, and a part starts where the four bars after a
+bar line sound different from the four before. Then each part gets a role from how intense it is:
+**intro**, **calm**, **groove**, **build-up** (the bars rising into a drop), **drop** (a sudden
+jump up), **climax** (the most intense parts, if they stand out), **break** and **outro**.
+
+The tiles follow that story: intros and breaks a bit sparser, drops fuller, the climax the
+fullest (25% more tiles than a groove). A build-up grows from sparse to busy toward the drop, with
+more off-beat notes at its end and runs that climb in one direction, and the drop's first beat is
+a double.
+
+### Every song equally hard
+
+Before, Hard on one song could be twice as busy as Hard on another. Now every level has an
+**effort** target: tiles per second of playing, a double counting one and a half (two fingers),
+long pauses not counting. Hard aims for 2.3 a second, Hardest 3, Normal 1.6 and Easy 1.05. Each
+level is made as above; if it lands more than 12% away from its target, all its bars get more (or
+fewer) tiles in the same proportion and it's made again, until it fits. The song keeps its shape
+(quiet parts stay quieter than the chorus); only the overall amount changes.
+
+Two limits then keep every stretch playable, so a fast part is never fast **and** crowded:
+
+- **Runs:** back-to-back tiles (no gap) in a row at most 6 on Hard at rows of 0.215 s, fewer when
+  the rows are faster (runs shrink with the square of the speed), more when they're slower.
+- **Busy stretches:** no 4 seconds hold more than 4.2 tiles a second's worth on Hard.
+
+Where either would be broken, the weakest tiles go first. On *Axel F* (the song that used to get
+impossible), Hard's runs are now 3 tiles at most.
+
+The song dialog shows each level's rating: **stars** (0–5) and tiles a second, the same measure
+on every song.
 
 ### Long tiles
 
@@ -148,22 +197,33 @@ Two tiles are never closer than one row.
 - **Ballads:** when a song's sound hardly fades within a beat (ringing chords, as in *Kol
   HaDvarim HaYafim Be'emet*), a note that rings may **swallow the weaker tiles under it** and
   become a long tile: the owner held half his taps in that song. Only notes that ring themselves
-  (not a drum hit over a held synth pad), and not in the song's most intense bars, where the
-  groove matters more.
+  (not a drum hit over a held synth pad), on a beat, and not in the song's most intense bars,
+  where the groove matters more.
+- **Slides** (Normal and harder, round 5): when a tap comes right where a long tile ends, about
+  half the time (always when the tune steps there by a note or two) it becomes a **slide**: keep
+  your finger down and slide it into the lane beside it. Slides only go between lanes 1 and 2 or
+  3 and 4, never across the middle, where the other hand plays.
+- **Any other tap right at a long tile's end goes to the other hand's lanes** (round 5: a quick
+  tap one lane beside the held finger was awkward). Magic Tiles 3 does the same: after a long
+  tile it jumps one, two or three lanes.
+- **The song's last note** becomes a long tile when it rings on, as Magic Tiles ends its songs.
 
 ### Doubles
 
 A **double** is two tiles in one row, two lanes apart (lanes 1 and 3, or 2 and 4: the pairs the owner
-used most). It goes on the strongest accents on beats, on the first beat of a sparse bar, and on
-the first beat of a bar that jumps in intensity; songs that drive get twice as many. None on Easy.
+used most). It goes on the strongest accents on beats, on the first beat of a sparse bar, on the
+first beat of a bar that jumps in intensity, and on the first beat of a drop or the climax; songs
+that drive get twice as many, and the climax a few more. None on Easy.
 
 ### Lanes: a route you can read
 
 The old lanes went up and down with the melody or zigzagged at random, so they rarely formed
 anything a hand could learn. Version 7 makes a route:
 
-- **A bar whose rhythm, doubles, long tiles and tune repeat an earlier bar gets that bar's lanes
-  again** (a bar without a tune may get them mirrored). Repeated music, repeated patterns.
+- **A bar whose rhythm, doubles, long tiles, slides and tune repeat an earlier bar gets that bar's
+  lanes again**: exactly the same when it's one to three bars later, shifted a lane (or mirrored)
+  when it's further away, and never the same lanes more than three bars running (round 5:
+  "slightly less repetitive"). Magic Tiles 3 does just that.
 - Otherwise each tile steps from the last one: **up and down with the melody** when there is one
   (higher notes to the right, within the range the tune spans over the last few seconds); without
   one, **on in the same direction or back**: staircases and trills through quick runs, mostly one
@@ -187,13 +247,21 @@ hear the beat:
 - Your taps are timed by the moment your finger touched the glass, not by when the app noticed.
 - **Calibrate timing** (Settings) plays a metronome; you tap along and Open Tiles measures your
   headphones' delay plus your own habit, and corrects for both.
+- The board scrolls **by time, at one speed** for the whole song (round 5), so tiles never bunch
+  up or stretch when the beat grid bends a little.
+- **Tapping an empty lane is a mistake** in every mode (round 5): in the forgiving mode it breaks
+  the combo and counts as a miss; in Classic it costs a life. In the forgiving mode a tap just
+  before a tile reaches its window is ignored, not counted.
+- **Long tiles** light up a row above your finger, like Magic Tiles, and flash with rings when
+  you hold them to the end.
 
 ## 7. Tuning it yourself: Tile Lab
 
 Settings → Tuning → **Tile Lab** puts every rule above on a slider: how much the tiles follow the
-melody or the drums, how quiet a note may be, how many off-beat notes, how busy loud parts are
-against quiet ones, the row length, long tiles, doubles, and how the lanes move. Defaults are the
-rules described here.
+melody or the drums, how quiet a note may be, how many off-beat notes, how busy every level is,
+whether every song's levels are evened out, how much the song's parts shape it, how busy loud
+parts are against quiet ones, the row length, long tiles, slides, doubles, and how the lanes
+move. Defaults are the rules described here.
 
 To make that instant, the analysis keeps what it heard in each song (its sound features, beat
 grid and attacks, about 1 MB a song). Moving a slider remakes the song shown in a fraction of a
@@ -215,12 +283,21 @@ it off and sets the game's volume.
   chart is right; if the tiles look early or late against the ticks, it's the screen delay, and
   calibration fixes it.
 - **Tile ticks** (Settings) adds the same ticks while you play.
-- **X-ray** (in Watch demo, on by default) draws what the analysis heard, scrolling with the tiles:
-  a bar from the left edge at every attack (orange for kick drums and bass, yellow for snares,
-  voices and most instruments, lime for hi-hats and cymbals), longer for stronger ones, and a
-  white square at every melody note, low notes on the left and high ones on the right, joined
-  into the tune's shape. Tiles that line up with the white squares follow the melody; tiles on
-  the bars follow the drums.
+- **X-ray** (in Watch demo, on by default) draws what the analysis heard and what the tile maker
+  made of it, scrolling with the tiles:
+  - a bar from the left edge at every attack (orange for kick drums and bass, yellow for snares,
+    voices and most instruments, lime for hi-hats and cymbals), longer for stronger ones, and a
+    white square at every melody note, low notes on the left and high ones on the right, joined
+    into the tune's shape. Tiles that line up with the white squares follow the melody; tiles on
+    the bars follow the drums;
+  - faint beat lines and brighter bar lines, every fourth bar numbered;
+  - on the right edge, the song's **parts** in colour (intro, calm, groove, build-up, drop,
+    climax, break, outro), named where each starts, and a meter of each bar's intensity;
+  - on every tile, a letter saying **why it is there**: A an attack, M a melody note, R a
+    repeated bar, N the bar's anchor (its one tile), F a fill (Hardest keeping busy), B a
+    build-up;
+  - at the top, the BPM, whether the song *drives* or *rings*, and the level's rating (stars,
+    tiles a second, peak), with a legend.
 - **Tap Studio** (long-press a song) lets you tap your own sheet and play it ([TUNING.md](TUNING.md)).
 
 ## 10. What your taps taught it (round 4)
@@ -256,6 +333,38 @@ How Hard compares with his sheets (the old Hard is the level the app had made wh
 New Hard agrees with his taps about as well as the old one did (an F-score of 0.59–0.97 against
 0.61–0.91, where 1 would be exactly his notes), with far fewer tiles where he didn't tap: in the
 calmest bars of the three songs that have them, about 3–4 tiles a bar instead of 6–7 (his: 1–3).
+
+**Round 5** added a fifth sheet, *Heart Afire* (Defqwop), and the levels were evened out across
+songs (section 5). Version 8's Hard matches his taps with F 0.60–0.80 on the five songs (Heart
+Afire 0.70). Mitski's song dropped from 0.97 to 0.80 on purpose: he tapped it at 3.4 a second,
+far busier than the others, and Hard is now equally hard on every song.
+
+## 11. What Magic Tiles 3 taught it (round 5)
+
+The owner shared eight TikTok clips of Magic Tiles 3, whose charts are made by hand. Each clip's
+chart was rebuilt from the video on a PC and compared, row by row, with the music split into
+drums, bass, lead instruments and voice. (The clips and the rebuilt charts stay on that PC: they
+are another game's work. SPEC-04 §14 has the numbers.)
+
+What Magic Tiles 3 does, and what Open Tiles took from it:
+
+- **A fixed row grid, one tile per row, rows of 0.14–0.25 s.** Open Tiles already did this.
+- **Back-to-back tiles never share a lane** (not once in 1,302 pairs); mostly the next lane,
+  sometimes two or three away; odd and even lanes alternate. Already the same.
+- **Doubles only on lanes 1+3 or 2+4, on the beat, on accents.** Already the same; now also at
+  drops and the climax.
+- **After a long tile the next tile starts right at its end, one, two or three lanes away**, and
+  nothing starts during a long tile. Taken: taps at a long tile's end now jump to the other hand
+  or slide.
+- **Repeats:** the same lanes one or two bars later, mirrored four to eight bars later. Taken.
+- **The last note is a long tile.** Taken.
+- **Tiles follow the lead part** (the hook or the voice), never the bass, rarely the drums.
+  Partly there (melody notes count); a better lead detector is a next step.
+- **Streams:** nearly every beat has a tile, even in quiet parts, at 2.7–5.9 tiles a second.
+  **Not taken:** the owner's own taps get sparse in calm parts, and he asked for density that
+  follows the song's build-ups and climax. It could become an option.
+- **The whole song speeds up 2–2.6% every half minute.** Not taken: that's a game mode, and the
+  owner wants one speed per song.
 
 ## Why not Spotify?
 

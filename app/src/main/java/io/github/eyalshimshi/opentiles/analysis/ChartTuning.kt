@@ -17,9 +17,15 @@ data class ChartTuning(
     /** A steady pulse on the beats of loud bars, on Easy and Normal (off: tiles only where something plays). */
     val pulse: Boolean = false,
     /** How much bars that sound alike share their rhythm and lanes (0: each bar on its own). */
-    val repeatBars: Double = 0.8,
-    /** How many rows get a tile, on every level (a factor). */
+    val repeatBars: Double = 0.7,
+    /** How busy every level is: a factor on each level's target effort (SPEC-04 §7.7). */
     val density: Double = 1.0,
+    /** Every song's levels brought to the same effort (notes per second), within a margin. */
+    val evenLevels: Boolean = true,
+    /** How much build-ups, drops and the climax shape how busy each part is (0: not at all). */
+    val songShape: Double = 1.0,
+    /** Some taps right where a long tile ends become slides into the lane beside it (Normal and harder). */
+    val slides: Boolean = true,
     /** How much more intense bars get than calm ones, and how sparse quiet passages stay (0: the same everywhere). */
     val contrast: Double = 1.0,
     /** Row length, a factor on each level's target: higher gives longer, slower rows. */
@@ -46,6 +52,7 @@ data class ChartTuning(
         offBeats = offBeats.coerceIn(0.25, 4.0),
         repeatBars = repeatBars.coerceIn(0.0, 0.95),
         density = density.coerceIn(0.3, 2.0),
+        songShape = songShape.coerceIn(0.0, 2.0),
         contrast = contrast.coerceIn(0.0, 2.0),
         rowLength = rowLength.coerceIn(0.5, 2.0),
         holds = holds.coerceIn(0.0, 3.0),

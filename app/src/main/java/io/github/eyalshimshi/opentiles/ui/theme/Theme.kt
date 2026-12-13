@@ -1,112 +1,84 @@
 package io.github.eyalshimshi.opentiles.ui.theme
 
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.data.AppSettings
-import io.github.eyalshimshi.opentiles.data.BoardStyle
 import io.github.eyalshimshi.opentiles.data.NeonColor
 
-/** The fixed colors of the neon look; the accent comes from [LocalNeon]. */
+/** The design the app is drawn in ([DesignTheme] provides it). */
+val LocalDesign = staticCompositionLocalOf { Designs.Default }
+
+/** The current design's colors outside the game board. */
 object Neon {
-    val Background = Color(0xFF05040B)
-    val Surface = Color(0xFF0C0A17)
-    val SurfaceHigh = Color(0xFF17132D)
-    val Text = Color(0xFFF4F1FF)
-    val TextMuted = Color(0xFFA29BC7)
-    val Danger = Color(0xFFFF2E63)
-    val Gold = Color(0xFFFFE14D)
+    val Background: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.background
+    val Surface: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.surface
+    val SurfaceHigh: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.surfaceHigh
+    val Text: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.text
+    val TextMuted: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.textMuted
+    val Danger: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.danger
+    val Gold: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.gold
+
+    /** Text and icons on a filled accent button. */
+    val OnAccent: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.onAccent
 }
 
-/** The app's neon [accent] and the [partner] color it is paired with. */
+/** The design's [accent] and the [partner] color it is paired with. */
 @Immutable
 class NeonPalette(val accent: Color, val partner: Color)
 
 fun neonPalette(color: NeonColor) = NeonPalette(Color(color.argb), Color(color.partner))
 
+/** The current design's accent and partner. */
 val LocalNeon = staticCompositionLocalOf { neonPalette(NeonColor.CYAN) }
 
 /** Whether flashes, bursts and pulses are on. */
 val LocalEffects = staticCompositionLocalOf { true }
 
-/** Audiowide (SIL Open Font License) for titles, numbers and buttons; other text uses the system font. */
-val DisplayFont = FontFamily(Font(R.font.audiowide))
+/** The design's font for buttons, numbers and small display text (Audiowide in Neon). */
+val DisplayFont: FontFamily @Composable @ReadOnlyComposable get() = LocalDesign.current.type.label
 
-/** Sharp corners: a cut on two opposite corners for panels, plain rectangles elsewhere. */
+/** The current design's shapes. */
 object NeonShapes {
-    val Button = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp)
-    val Panel = CutCornerShape(topEnd = 16.dp, bottomStart = 16.dp)
+    val Button: Shape @Composable @ReadOnlyComposable get() = LocalDesign.current.shapes.button
+    val Panel: Shape @Composable @ReadOnlyComposable get() = LocalDesign.current.shapes.panel
+
+    /** Icon buttons, chips, choices and check boxes. */
+    val Small: Shape @Composable @ReadOnlyComposable get() = LocalDesign.current.shapes.small
 }
 
 private val Square = RoundedCornerShape(0.dp)
+private val SquareShapes = Shapes(extraSmall = Square, small = Square, medium = Square, large = Square, extraLarge = Square)
 
-private val NeonTypography: Typography = Typography().let { base ->
-    base.copy(
-        displayLarge = base.displayLarge.copy(fontFamily = DisplayFont),
-        displayMedium = base.displayMedium.copy(fontFamily = DisplayFont),
-        displaySmall = base.displaySmall.copy(fontFamily = DisplayFont),
-        headlineLarge = base.headlineLarge.copy(fontFamily = DisplayFont),
-        headlineMedium = base.headlineMedium.copy(fontFamily = DisplayFont),
-        headlineSmall = base.headlineSmall.copy(fontFamily = DisplayFont, letterSpacing = 1.sp),
-        titleLarge = base.titleLarge.copy(fontFamily = DisplayFont, letterSpacing = 1.sp),
-        labelLarge = base.labelLarge.copy(fontFamily = DisplayFont, letterSpacing = 1.5.sp),
-    )
-}
-
-/** Always dark, always sharp: the app's neon look in the chosen color. */
+/** Draws [content] in [design]: its colors, fonts and shapes (the gallery's cards each have their own). */
 @Composable
-fun OpenTilesTheme(settings: AppSettings, content: @Composable () -> Unit) {
-    val palette = remember(settings.neonColor) { neonPalette(settings.neonColor) }
-    val scheme = remember(palette) {
-        darkColorScheme(
-            primary = palette.accent,
-            onPrimary = Neon.Background,
-            primaryContainer = Neon.SurfaceHigh,
-            onPrimaryContainer = palette.accent,
-            secondary = palette.partner,
-            onSecondary = Neon.Background,
-            secondaryContainer = Neon.SurfaceHigh,
-            onSecondaryContainer = palette.partner,
-            tertiary = palette.partner,
-            onTertiary = Neon.Background,
-            background = Neon.Background,
-            onBackground = Neon.Text,
-            surface = Neon.Background,
-            onSurface = Neon.Text,
-            surfaceVariant = Neon.SurfaceHigh,
-            onSurfaceVariant = Neon.TextMuted,
-            surfaceContainerLowest = Neon.Background,
-            surfaceContainerLow = Neon.Surface,
-            surfaceContainer = Neon.Surface,
-            surfaceContainerHigh = Neon.SurfaceHigh,
-            surfaceContainerHighest = Neon.SurfaceHigh,
-            outline = palette.accent.copy(alpha = 0.6f),
-            outlineVariant = palette.accent.copy(alpha = 0.2f),
-            error = Neon.Danger,
-            onError = Neon.Background,
-        )
-    }
-    CompositionLocalProvider(LocalNeon provides palette, LocalEffects provides settings.effects) {
+fun DesignTheme(design: Design, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalDesign provides design, LocalNeon provides design.neon) {
         MaterialTheme(
-            colorScheme = scheme,
-            typography = NeonTypography,
-            shapes = Shapes(extraSmall = Square, small = Square, medium = Square, large = Square, extraLarge = Square),
+            colorScheme = design.colorScheme,
+            typography = design.typography,
+            shapes = SquareShapes,
             content = content,
         )
+    }
+}
+
+/** The app in the design chosen in Settings → Design. */
+@Composable
+fun OpenTilesTheme(settings: AppSettings, content: @Composable () -> Unit) {
+    val design = remember(settings.design, settings.neonColor) { Designs.resolve(settings.design, settings.neonColor) }
+    CompositionLocalProvider(LocalEffects provides settings.effects) {
+        DesignTheme(design, content)
     }
 }
 
@@ -117,6 +89,23 @@ fun artworkPalette(seedColor: Int?, fallback: NeonPalette): NeonPalette {
     android.graphics.Color.colorToHSV(seedColor, hsv)
     val accent = android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], maxOf(hsv[1], 0.8f), 1f))
     val partner = android.graphics.Color.HSVToColor(floatArrayOf((hsv[0] + 150f) % 360f, 0.85f, 1f))
+    return NeonPalette(Color(accent), Color(partner))
+}
+
+/**
+ * A song's colors in the current design: its artwork's color made neon on dark designs, or deep
+ * enough to read on light ones; the design's own colors where it keeps to its palette.
+ */
+@Composable
+@ReadOnlyComposable
+fun songPalette(seedColor: Int?): NeonPalette {
+    val design = LocalDesign.current
+    if (!design.songAccents || seedColor == null) return design.neon
+    if (design.palette.dark) return artworkPalette(seedColor, design.neon)
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(seedColor, hsv)
+    val accent = android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], maxOf(hsv[1], 0.7f), 0.6f))
+    val partner = android.graphics.Color.HSVToColor(floatArrayOf((hsv[0] + 150f) % 360f, 0.75f, 0.55f))
     return NeonPalette(Color(accent), Color(partner))
 }
 
@@ -147,59 +136,62 @@ class BoardColors(
     val perfect: Color,
     val great: Color,
     val good: Color,
+    /** Text and icons on a tile (the Start tile). */
+    val onTile: Color = NeonTones.Background,
 )
 
-fun boardColors(style: BoardStyle, app: NeonPalette, song: NeonPalette): BoardColors = when (style) {
-    BoardStyle.CLASSIC -> BoardColors(
-        board = Color(0xFFF7F7FA),
-        haze = Color.Transparent,
-        laneLine = Color(0xFFD9D9E2),
-        beatLine = Color(0x0F000000),
-        barLine = Color(0x1F000000),
-        tile = Color(0xFF0B0B12),
-        tileTop = Color(0xFF26263A),
-        glow = Color.Transparent,
-        tileHit = Color(0xFFCDCDD8),
-        holdBody = Color(0xFF0B0B12),
-        holdLine = app.accent,
-        line = Color(0x400B0B12),
-        pressed = Color(0x0D000000),
-        miss = Neon.Danger,
-        text = Color(0xFF0B0B12),
-        textMuted = Color(0xFF5A5A6E),
-        flash = app.accent,
-        perfect = Color(0xFF0B0B12),
-        great = Color(0xFF3A3A50),
-        good = Color(0xFF6A6A80),
-    )
-    BoardStyle.NEON, BoardStyle.SONG -> {
-        val palette = if (style == BoardStyle.SONG) song else app
-        BoardColors(
-            board = Neon.Background,
-            haze = palette.partner.copy(alpha = 0.10f),
-            laneLine = palette.accent.copy(alpha = 0.14f),
-            beatLine = palette.accent.copy(alpha = 0.08f),
-            barLine = palette.accent.copy(alpha = 0.2f),
-            tile = palette.accent,
-            tileTop = blend(palette.accent, palette.partner, 0.55f),
-            glow = palette.accent,
-            tileHit = palette.accent.copy(alpha = 0.22f),
-            holdBody = palette.accent.copy(alpha = 0.28f),
-            holdLine = Color.White,
-            line = palette.accent,
-            pressed = palette.accent.copy(alpha = 0.1f),
-            miss = Neon.Danger,
-            text = Neon.Text,
-            textMuted = Neon.TextMuted,
-            flash = palette.accent,
-            perfect = palette.accent,
-            great = palette.partner,
-            good = Neon.Text,
-        )
-    }
-}
 
-private fun blend(from: Color, to: Color, amount: Float): Color = Color(
+/** The Classic board: black tiles on white, with [accent] for long tiles' lines and flashes. */
+fun classicBoardColors(accent: Color): BoardColors = BoardColors(
+    board = Color(0xFFF7F7FA),
+    haze = Color.Transparent,
+    laneLine = Color(0xFFD9D9E2),
+    beatLine = Color(0x0F000000),
+    barLine = Color(0x1F000000),
+    tile = Color(0xFF0B0B12),
+    tileTop = Color(0xFF26263A),
+    glow = Color.Transparent,
+    tileHit = Color(0xFFCDCDD8),
+    holdBody = Color(0xFF0B0B12),
+    holdLine = accent,
+    line = Color(0x400B0B12),
+    pressed = Color(0x0D000000),
+    miss = NeonTones.Danger,
+    text = Color(0xFF0B0B12),
+    textMuted = Color(0xFF5A5A6E),
+    flash = accent,
+    perfect = Color(0xFF0B0B12),
+    great = Color(0xFF3A3A50),
+    good = Color(0xFF6A6A80),
+    onTile = Color.White,
+)
+
+/** Today's neon board in [palette]'s colors. */
+fun neonBoardColors(palette: NeonPalette): BoardColors = BoardColors(
+    board = NeonTones.Background,
+    haze = palette.partner.copy(alpha = 0.10f),
+    laneLine = palette.accent.copy(alpha = 0.14f),
+    beatLine = palette.accent.copy(alpha = 0.08f),
+    barLine = palette.accent.copy(alpha = 0.2f),
+    tile = palette.accent,
+    tileTop = blend(palette.accent, palette.partner, 0.55f),
+    glow = palette.accent,
+    tileHit = palette.accent.copy(alpha = 0.22f),
+    holdBody = palette.accent.copy(alpha = 0.28f),
+    holdLine = Color.White,
+    line = palette.accent,
+    pressed = palette.accent.copy(alpha = 0.1f),
+    miss = NeonTones.Danger,
+    text = NeonTones.Text,
+    textMuted = NeonTones.TextMuted,
+    flash = palette.accent,
+    perfect = palette.accent,
+    great = palette.partner,
+    good = NeonTones.Text,
+)
+
+/** [from] moved [amount] of the way to [to], opaque. */
+fun blend(from: Color, to: Color, amount: Float): Color = Color(
     red = from.red + (to.red - from.red) * amount,
     green = from.green + (to.green - from.green) * amount,
     blue = from.blue + (to.blue - from.blue) * amount,

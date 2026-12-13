@@ -142,6 +142,10 @@ fun LabScreen(
                 LabSlider(R.string.lab_contrast, R.string.lab_contrast_summary, tuning.contrast, 0f..2f, 0.1f, factor(tuning.contrast)) { onTuning(tuning.copy(contrast = it)) }
                 RowDivider()
                 LabSlider(R.string.lab_row_length, R.string.lab_row_length_summary, tuning.rowLength, 0.5f..2f, 0.05f, factor(tuning.rowLength)) { onTuning(tuning.copy(rowLength = it)) }
+                RowDivider()
+                LabSlider(R.string.lab_song_shape, R.string.lab_song_shape_summary, tuning.songShape, 0f..2f, 0.1f, factor(tuning.songShape)) { onTuning(tuning.copy(songShape = it)) }
+                RowDivider()
+                SwitchRow(stringResource(R.string.lab_even_levels), stringResource(R.string.lab_even_levels_summary), tuning.evenLevels) { onTuning(tuning.copy(evenLevels = it)) }
             }
 
             SettingsGroup(stringResource(R.string.lab_long_and_doubles)) {
@@ -150,6 +154,8 @@ fun LabScreen(
                 LabSlider(R.string.lab_hold_fade, R.string.lab_hold_fade_summary, tuning.holdFade, 2f..20f, 1f, stringResource(R.string.lab_db, tuning.holdFade.roundToInt())) { onTuning(tuning.copy(holdFade = it)) }
                 RowDivider()
                 LabSlider(R.string.lab_doubles, R.string.lab_doubles_summary, tuning.doubles, 0f..4f, 0.1f, factor(tuning.doubles)) { onTuning(tuning.copy(doubles = it)) }
+                RowDivider()
+                SwitchRow(stringResource(R.string.lab_slides), stringResource(R.string.lab_slides_summary), tuning.slides) { onTuning(tuning.copy(slides = it)) }
             }
 
             SettingsGroup(stringResource(R.string.lab_lanes)) {

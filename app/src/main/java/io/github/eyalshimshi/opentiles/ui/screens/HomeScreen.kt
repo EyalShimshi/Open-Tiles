@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.data.Song
 import io.github.eyalshimshi.opentiles.data.SongProblem
+import io.github.eyalshimshi.opentiles.data.UpdateRules
 import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.game.Sheet
 import io.github.eyalshimshi.opentiles.ui.components.AppIcons
@@ -75,6 +76,9 @@ fun HomeScreen(
     onRemove: (Song) -> Unit,
     onDifficulty: (Difficulty) -> Unit,
     onSettings: () -> Unit,
+    /** A newer Open Tiles on GitHub (D-51), offered in a card; null for none. */
+    update: UpdateRules.Release? = null,
+    onUpdateLater: () -> Unit = {},
 ) {
     var details by remember { mutableStateOf<Song?>(null) }
     val list = songs.orEmpty()
@@ -87,6 +91,9 @@ fun HomeScreen(
                 .navigationBarsPadding(),
         ) {
             item(key = "logo") { Logo(onSettings) }
+            if (update != null) {
+                item(key = "update") { UpdateCard(update, onUpdateLater) }
+            }
             item(key = "difficulty") {
                 NeonChoice(
                     options = Difficulty.entries.map { stringResource(difficultyName(it)) },
@@ -302,12 +309,26 @@ private fun SongDialog(
             }
         }
         for (sheet in Difficulty.entries.map { Sheet.Made(it) } + Sheet.Mine) {
-            val best = song.best[sheet.key] ?: continue
+            val best = song.best[sheet.key]
+            // How hard the level plays, the same measure on every song (SPEC-04 §7.7).
+            val rating = (sheet as? Sheet.Made)?.let { song.ratings[it.difficulty.name] }
+            if (best == null && rating == null) continue
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-                Text(stringResource(sheetName(sheet)).uppercase(), style = MaterialTheme.typography.labelLarge, color = Neon.Text, modifier = Modifier.weight(1f))
-                Stars(best.stars, 16.dp, stringResource(R.string.stars_description, best.stars))
-                Spacer(Modifier.width(12.dp))
-                Text(stringResource(R.string.best_score, best.score), style = MaterialTheme.typography.labelLarge, color = LocalNeon.current.accent)
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(sheetName(sheet)).uppercase(), style = MaterialTheme.typography.labelLarge, color = Neon.Text)
+                    if (rating != null) {
+                        Text(
+                            text = stringResource(R.string.level_rating, difficultyMeter(rating.stars), rating.perSecond),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Neon.TextMuted,
+                        )
+                    }
+                }
+                if (best != null) {
+                    Stars(best.stars, 16.dp, stringResource(R.string.stars_description, best.stars))
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(R.string.best_score, best.score), style = MaterialTheme.typography.labelLarge, color = LocalNeon.current.accent)
+                }
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -372,6 +393,13 @@ fun formatDuration(ms: Long): String? {
     if (ms <= 0) return null
     val seconds = ms / 1000
     return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+}
+
+/** Five squares for 0 to 5 stars of difficulty, a half-filled one for a half. */
+fun difficultyMeter(stars: Double): String {
+    val whole = stars.toInt().coerceIn(0, 5)
+    val half = whole < 5 && stars - whole >= 0.5
+    return "■".repeat(whole) + (if (half) "◧" else "") + "□".repeat(5 - whole - (if (half) 1 else 0))
 }
 
 private fun bpmText(song: Song): String? = if (song.chartVersion > 0 && song.bpm > 0) "${Math.round(song.bpm)} BPM" else null

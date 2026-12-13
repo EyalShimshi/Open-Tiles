@@ -117,7 +117,14 @@
     <string name="lab_pulse_summary">Easy and Normal tap the beat in loud bars, even where no note stands out.</string>
     <string name="lab_how_many">How many</string>
     <string name="lab_density">Tiles</string>
-    <string name="lab_density_summary">How many rows get a tile, on every level.</string>
+    <string name="lab_density_summary">How busy every level is (each level is brought to its own number of tiles per second).</string>
+    <string name="level_rating">%1$s  %2$.1f notes a second</string>
+    <string name="lab_song_shape">Build-ups and climax</string>
+    <string name="lab_song_shape_summary">How much the song\'s parts shape the tiles: calmer intros and breaks, rising build-ups, fuller drops and climax.</string>
+    <string name="lab_even_levels">Same level, same effort</string>
+    <string name="lab_even_levels_summary">Every song\'s Easy, Normal, Hard and Hardest are equally busy, within a margin.</string>
+    <string name="lab_slides">Slides</string>
+    <string name="lab_slides_summary">A long tile followed right away by a tap beside it becomes a slide into that lane (Normal and harder).</string>
     <string name="lab_contrast">Loud vs. quiet parts</string>
     <string name="lab_contrast_summary">How much busier intense parts are, and how sparse calm ones stay. 0: the same everywhere.</string>
     <string name="lab_row_length">Row length</string>

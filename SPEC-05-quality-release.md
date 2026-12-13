@@ -10,6 +10,8 @@
 | Unit (JVM, with the exported model) | The Kotlin Beat This! against the original Python: log-mel vs torchaudio, logits vs PyTorch, beats; the grid against the true beats of a synthetic band; the demo song end to end with the model | `BeatModelTest` |
 | Unit (JVM) | Beat clock, judgement windows, touching vs timing, lane-edge forgiveness, forgiving and Classic (Piano Tiles) rules, Classic lives, holds and their bonus, autoplay, the smoothing clock | `GameSessionTest` |
 | Unit (JVM) | Tap Studio sheets: rows from the quick passages, snapping after the player's overall lateness, doubles, long tiles and their cut, taps too close, triplets, nothing playable; every sheet playable | `TapSheetTest` |
+| Unit (JVM) | The update check: GitHub's list of releases read (development and official releases, the version from the notes), newer or not, wrong links, files and sizes refused, once a day and an hour after a failure; no permission or code to install apps | `UpdateRulesTest` |
+| Unit (JVM) | The music scanner's search and folders: normalizing (accents, niqqud, final letters, punctuation), Damerau–Levenshtein, typos found and too many refused, ranking, 5,000 songs per key; folders from paths, recordings and other audio told from music, grouping and search order | `FuzzySearchTest`, `MusicFoldersTest` |
 | Model export (CI) | Checkpoint SHA-256; ONNX Runtime vs PyTorch at 1500 and 812 frames (≤ 1e-3) | `tools/beat_model/export.py` |
 | Emulator smoke test | The shrunk release APK on Android 14 (320 × 640): opens, makes the demo's tiles (warns if not by the model), watches the demo, taps START, plays 15 s, pauses in the background, comes back, resumes to the results, opens Settings and the calibration, records a sheet in Tap Studio (taps and a long press), saves it, opens the share sheet and plays the sheet; opens Tile Lab, watches its song with X-ray, comes back and applies the tuning to all songs; opens the music scanner, allowing its permission; logs the tile-making time, the beat source and the song time; screenshots of each screen | `.github/scripts/smoke-test.sh` |
 | Owner on a phone | Real songs on all levels, headphones, Hebrew, dark mode, rotation | Each round's *To test* list |
@@ -28,7 +30,7 @@ Tests print what they measure (log-mel and logit differences, beat errors, tempo
 1. JDK 21, Gradle 9.5.0.
 2. Restore the signing key from secrets (a warning and a throwaway key if it's missing; tags fail without it).
 3. The beat model: restored from the cache (key: hash of `tools/beat_model/`), or exported with Python 3.12 and saved to the cache at once; the build fails if the model is missing.
-4. `gradle assembleRelease` (R8); errors in a box on the Summary page, with R8's missing rules if any.
+4. `gradle assembleRelease` (R8); errors in a box on the Summary page, with R8's missing rules if any. Then *Check the APK's permissions* (`aapt2 dump permissions`): the list goes on the Summary page, and the build fails if the APK asks to install apps (`REQUEST_INSTALL_PACKAGES`, D-51); `aapt2 dump badging` gives the version name for the pre-release's notes.
 5. Rename to `open-tiles-<run>.apk`; zip `mapping-<run>.zip`.
 6. Emulator smoke test; screenshots kept as an artifact.
 7. Pre-release `build-<run>` (or a release for tags).
@@ -49,7 +51,7 @@ Other workflows: **Create release signing key** (once, by hand) and **Decode cra
 
 ## 6. Distribution
 
-GitHub Releases (pre-release per push, releases per tag) and Obtainium (D-12). Users install by tapping the APK on the release page.
+GitHub Releases (pre-release per push, releases per tag) and Obtainium (D-12). Users install by tapping the APK on the release page. The app checks GitHub's releases once a day and offers a newer build on Home and in Settings → About; *Update* opens the APK in the browser, and Android installs it only over an app signed with the same key (D-51). A Google Play or F-Droid build would set `UpdateRules.SELF_UPDATE = false`.
 
 ## 7. Crash reports
 
@@ -59,9 +61,9 @@ GitHub Releases (pre-release per push, releases per tag) and Obtainium (D-12). U
 
 ## 8. Privacy
 
-- No network, no analytics, no ads, no accounts. One permission (reading the phone's music), asked only when the music scanner opens; picked and shared songs need none.
+- No analytics, no ads, no accounts. The network only for the update check (D-51): at most once a day, one request for GitHub's list of releases, carrying nothing about the player; *Check for updates automatically* turns it off. Permissions: reading the phone's music, asked only when the music scanner opens (picked and shared songs need none); vibration and internet, granted at install.
 - Songs are read through the system picker's grants; songs shared from other apps are copied into private storage; tiles, artwork and scores stay in the app's private storage. The beat model runs on the phone.
-- The only way data leaves the phone is the user opening a pre-filled GitHub issue or copying crash details.
+- The only ways data leaves the phone: the user opening a pre-filled GitHub issue or copying crash details, sharing files through the share sheet, and the update check's request (which GitHub sees like any web request: the IP address and the app's version).
 
 ## 9. Licensing
 
@@ -69,7 +71,7 @@ GitHub Releases (pre-release per push, releases per tag) and Obtainium (D-12). U
 - Theme generator and crash catcher reused from Shidur (same owner, same license).
 - Material Icons path data (Sharp style): Apache-2.0 (compatible with GPL-3.0).
 - **Beat This!** model weights and the reference algorithm (windows, post-processing): MIT (compatible); credited in the README and in Settings → About. The training data included copyrighted recordings; the authors state the weights are not a derivative work.
-- **ONNX Runtime**: MIT, version 1.28.0 (no telemetry, no INTERNET permission).
+- **ONNX Runtime**: MIT, version 1.28.0 (no telemetry; later versions add it).
 - **Audiowide** font: SIL Open Font License 1.1 (`licenses/Audiowide-OFL.txt`); bundled unmodified.
 - **Gato Tiles** (GPL-3.0-only): ideas only, no code copied, so Open Tiles stays GPL-3.0-or-later.
 - The fallback beat tracker follows Ellis (2007) and librosa (ISC); no third-party code copied.

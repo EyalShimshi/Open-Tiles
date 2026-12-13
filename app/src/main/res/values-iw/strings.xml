@@ -116,7 +116,14 @@
     <string name="lab_pulse_summary">בקל וברגיל מקישים על הפעמה בתיבות רועשות, גם כשאין צליל בולט.</string>
     <string name="lab_how_many">כמה</string>
     <string name="lab_density">אריחים</string>
-    <string name="lab_density_summary">כמה שורות מקבלות אריח, בכל הרמות.</string>
+    <string name="lab_density_summary">כמה עמוסה כל רמה (כל רמה מגיעה למספר האריחים לשנייה שלה).</string>
+    <string name="level_rating">%1$s  %2$.1f תווים בשנייה</string>
+    <string name="lab_song_shape">בנייה ושיא</string>
+    <string name="lab_song_shape_summary">כמה חלקי השיר מעצבים את האריחים: פתיחות והפסקות רגועות יותר, בנייה עולה, דרופ ושיא מלאים יותר.</string>
+    <string name="lab_even_levels">אותה רמה, אותו מאמץ</string>
+    <string name="lab_even_levels_summary">הקל, הרגיל, הקשה והקשה ביותר עמוסים באותה מידה בכל שיר, בטווח קטן.</string>
+    <string name="lab_slides">החלקות</string>
+    <string name="lab_slides_summary">אריח ארוך שמיד אחריו הקשה בנתיב הסמוך הופך להחלקה לנתיב הזה (רגיל ומעלה).</string>
     <string name="lab_contrast">חלקים רועשים מול שקטים</string>
     <string name="lab_contrast_summary">כמה חלקים עוצמתיים עמוסים יותר, וכמה חלקים שקטים נשארים דלילים. 0: אותו דבר בכל מקום.</string>
     <string name="lab_row_length">אורך שורה</string>

@@ -26,6 +26,9 @@ class SongSounds(
     val peakDb: Double,
     /** Which tracker found the beats. */
     val beatSource: String,
+    /** The beat tracker's own beats and downbeats (seconds) before the grid was made of them; empty for the built-in tracker. */
+    val rawBeats: DoubleArray = DoubleArray(0),
+    val rawDownbeats: DoubleArray = DoubleArray(0),
 ) {
     /** A melody note the analysis heard start: [time] in seconds, MIDI [pitch], [strength] 0 to 1.2. */
     class Note(val time: Double, val pitch: Float, val strength: Float)
@@ -98,13 +101,15 @@ class SongSounds(
 
 /**
  * Reads and writes [SongSounds] as a compact binary file (about 1 MB for a 4-minute song): the
- * frame features as 32-bit floats, the beat grid and attacks, the loudness. A file of another
- * format version reads as null: the song is then analyzed again.
+ * frame features as 32-bit floats, the beat grid, the tracker's own beats and the attacks, the
+ * loudness. Reading makes the grid again from the tracker's beats with today's [BeatGridBuilder],
+ * so a better grid reaches every song without decoding it again. A file of another format version
+ * (version 1 kept no tracker beats) reads as null: the song is then analyzed again.
  */
 object SongSoundsFile {
 
     private const val MAGIC = 0x4F54534E
-    const val VERSION = 1
+    const val VERSION = 2
 
     fun write(sounds: SongSounds, output: OutputStream) {
         val out = DataOutputStream(BufferedOutputStream(output, BUFFER))
@@ -136,6 +141,10 @@ object SongSoundsFile {
         out.writeDouble(sounds.loudnessDb)
         out.writeDouble(sounds.peakDb)
         out.writeUTF(sounds.beatSource)
+        out.writeInt(sounds.rawBeats.size)
+        for (beat in sounds.rawBeats) out.writeDouble(beat)
+        out.writeInt(sounds.rawDownbeats.size)
+        for (beat in sounds.rawDownbeats) out.writeDouble(beat)
         out.flush()
     }
 
@@ -163,11 +172,22 @@ object SongSoundsFile {
             newPitchStrength = arrays[9],
         )
         val beats = DoubleArray(count(data)) { data.readDouble() }
-        val grid = BeatGrid(beats, downbeat = data.readInt(), beatsPerBar = data.readInt(), steady = data.readBoolean())
+        val stored = BeatGrid(beats, downbeat = data.readInt(), beatsPerBar = data.readInt(), steady = data.readBoolean())
         val onsets = List(count(data)) {
             Onset(time = data.readDouble(), strength = data.readFloat(), low = data.readFloat(), high = data.readFloat(), persistence = data.readFloat())
         }
-        return SongSounds(features, grid, onsets, loudnessDb = data.readDouble(), peakDb = data.readDouble(), beatSource = data.readUTF())
+        val loudnessDb = data.readDouble()
+        val peakDb = data.readDouble()
+        val beatSource = data.readUTF()
+        val rawBeats = DoubleArray(count(data)) { data.readDouble() }
+        val rawDownbeats = DoubleArray(count(data)) { data.readDouble() }
+        val grid = when {
+            rawBeats.size >= BeatGridBuilder.MIN_BEATS ->
+                BeatGridBuilder.build(rawBeats, rawDownbeats, features.durationSeconds, features, onsets) ?: stored
+            beatSource == SongAnalysis.SIMPLE -> SongAnalysis.simpleGrid(features, onsets)
+            else -> stored
+        }
+        return SongSounds(features, grid, onsets, loudnessDb, peakDb, beatSource, rawBeats, rawDownbeats)
     }
 
     private fun writeFloats(out: DataOutputStream, values: FloatArray) {

@@ -41,9 +41,8 @@ import io.github.eyalshimshi.opentiles.ui.components.SettingsGroup
 import io.github.eyalshimshi.opentiles.ui.components.SongArtwork
 import io.github.eyalshimshi.opentiles.ui.components.Stars
 import io.github.eyalshimshi.opentiles.ui.theme.LocalEffects
-import io.github.eyalshimshi.opentiles.ui.theme.LocalNeon
 import io.github.eyalshimshi.opentiles.ui.theme.Neon
-import io.github.eyalshimshi.opentiles.ui.theme.artworkPalette
+import io.github.eyalshimshi.opentiles.ui.theme.songPalette
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -59,7 +58,7 @@ fun ResultsScreen(
     BackHandler(onBack = onHome)
     val song = results.song
     val result = results.result
-    val palette = artworkPalette(song.seedColor, LocalNeon.current)
+    val palette = songPalette(song.seedColor)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier

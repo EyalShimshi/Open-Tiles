@@ -264,6 +264,7 @@ class SongLibrary(
                     repository.updateSong(song.id) {
                         it.copy(
                             chartVersion = chart.version,
+                            ratings = ratingsOf(chart),
                             bpm = chart.bpm,
                             analysisMs = millis,
                             problem = null,
@@ -303,7 +304,7 @@ class SongLibrary(
             ChartGenerator.generate(sounds.features, sounds.grid, sounds.onsets, seedOf(song), tuning)
         }
         repository.saveChart(song.id, chart)
-        repository.updateSong(song.id) { it.copy(chartVersion = chart.version, bpm = chart.bpm, problem = null) }
+        repository.updateSong(song.id) { it.copy(chartVersion = chart.version, bpm = chart.bpm, problem = null, ratings = ratingsOf(chart)) }
         return chart
     }
 

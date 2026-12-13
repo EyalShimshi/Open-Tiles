@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Open Tiles' own updates from GitHub (D-51) -->
+    <string name="update_card_title">Open Tiles %1$s is out</string>
+    <string name="update_card_body">Your browser downloads it from GitHub. Open the file, and Android installs it over this version.</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_build_name">build %1$d</string>
+    <string name="update_just_now">just now</string>
+    <string name="settings_update_check">Check for updates</string>
+    <string name="settings_update_to">Update to %1$s</string>
+    <string name="settings_update_checking">Checking GitHub…</string>
+    <string name="settings_update_latest">You have the newest version · checked %1$s</string>
+    <string name="settings_update_never">Tap to ask GitHub now.</string>
+    <string name="settings_update_failed">GitHub didn\'t answer. Tap to try again.</string>
+    <string name="settings_update_available">Tap to download it from GitHub in your browser, then open the file. If Android refuses the update, uninstall Open Tiles first.</string>
+    <string name="settings_update_auto">Check for updates automatically</string>
+    <string name="settings_update_auto_summary">Once a day, Open Tiles asks GitHub whether a newer version is out. Nothing about you is sent, and nothing downloads until you tap Update. When this is off, Open Tiles goes online only when you tap Check for updates.</string>
+    <string name="about_privacy_updates">No accounts, no ads. The internet is used only to check GitHub for updates; your songs never leave your phone.</string>
+
+    <!-- The music scanner's folders and search -->
+    <string name="scan_other_audio">Other audio</string>
+    <string name="scan_folder_top">Phone storage</string>
+    <plurals name="scan_folder_songs">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <string name="scan_folder_open">Open</string>
+    <string name="scan_folder_closed">Closed</string>
+    <string name="scan_folder_select_all">Select all in %1$s</string>
+    <string name="scan_no_matches">No songs match your search.</string>
+</resources>

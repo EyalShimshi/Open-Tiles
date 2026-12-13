@@ -33,9 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUp
@@ -55,6 +52,8 @@ import io.github.eyalshimshi.opentiles.game.Take
 import io.github.eyalshimshi.opentiles.game.lowerBound
 import io.github.eyalshimshi.opentiles.play.StudioController
 import io.github.eyalshimshi.opentiles.play.StudioController.Phase
+import io.github.eyalshimshi.opentiles.ui.board.BoardPainter
+import io.github.eyalshimshi.opentiles.ui.board.BoardSkin
 import io.github.eyalshimshi.opentiles.ui.components.AppIcons
 import io.github.eyalshimshi.opentiles.ui.components.GlowText
 import io.github.eyalshimshi.opentiles.ui.components.NeonButton
@@ -63,10 +62,8 @@ import io.github.eyalshimshi.opentiles.ui.components.NeonProgress
 import io.github.eyalshimshi.opentiles.ui.components.NeonSwitch
 import io.github.eyalshimshi.opentiles.ui.theme.BoardColors
 import io.github.eyalshimshi.opentiles.ui.theme.DisplayFont
-import io.github.eyalshimshi.opentiles.ui.theme.LocalNeon
+import io.github.eyalshimshi.opentiles.ui.theme.LocalDesign
 import io.github.eyalshimshi.opentiles.ui.theme.Neon
-import io.github.eyalshimshi.opentiles.ui.theme.artworkPalette
-import io.github.eyalshimshi.opentiles.ui.theme.boardColors
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -86,11 +83,10 @@ fun StudioScreen(
     val phase by controller.phase.collectAsStateWithLifecycle()
     val taps by controller.taps.collectAsStateWithLifecycle()
     val beatLines by controller.beatLines.collectAsStateWithLifecycle()
-    val app = LocalNeon.current
+    val design = LocalDesign.current
     val song = controller.song
-    val colors = remember(settings.boardStyle, app, song.seedColor) {
-        boardColors(settings.boardStyle, app, artworkPalette(song.seedColor, app))
-    }
+    val skin = remember(design, song.seedColor) { design.board.forSong(song.seedColor, design.neon) }
+    val colors = skin.colors
     var frameNanos by remember(controller) { mutableLongStateOf(0L) }
     LaunchedEffect(controller) {
         while (true) {
@@ -128,7 +124,7 @@ fun StudioScreen(
                 .width(boardWidth)
                 .fillMaxHeight(),
         ) {
-            StudioBoard(controller, { frameNanos }, colors, beatLines, Modifier.fillMaxSize())
+            StudioBoard(controller, { frameNanos }, skin, beatLines, Modifier.fillMaxSize())
         }
         StudioHud(controller, taps, colors, phase == Phase.RECORDING) { frameNanos }
         if (countdown > 0) {
@@ -248,9 +244,9 @@ private fun StudioHud(controller: StudioController, taps: Int, colors: BoardColo
 
 /** The lanes, the line and what was tapped, redrawn every frame; touches go to the lanes. */
 @Composable
-private fun StudioBoard(controller: StudioController, frameNanos: () -> Long, colors: BoardColors, beatLines: Boolean, modifier: Modifier) {
+private fun StudioBoard(controller: StudioController, frameNanos: () -> Long, skin: BoardSkin, beatLines: Boolean, modifier: Modifier) {
     val density = LocalDensity.current.density
-    val ink = remember(density) { Ink(density) }
+    val painter = remember(skin, density) { BoardPainter(skin, density) }
     val description = stringResource(R.string.studio_board_description)
     Canvas(
         modifier = modifier
@@ -274,14 +270,13 @@ private fun StudioBoard(controller: StudioController, frameNanos: () -> Long, co
             },
     ) {
         frameNanos()
-        drawStudio(controller, colors, ink, beatLines)
+        drawStudio(controller, painter, beatLines)
     }
 }
 
-private fun DrawScope.drawStudio(controller: StudioController, colors: BoardColors, ink: Ink, beatLines: Boolean) {
-    val width = size.width
+private fun DrawScope.drawStudio(controller: StudioController, painter: BoardPainter, beatLines: Boolean) = with(painter) {
     val height = size.height
-    val laneWidth = width / LANES
+    val laneWidth = size.width / LANES
     val lineY = height * StudioController.LINE_POSITION
     val pxPerMs = (height - lineY) / StudioController.PAST_SHOWN_MS
     val now = controller.drawnMs
@@ -289,31 +284,23 @@ private fun DrawScope.drawStudio(controller: StudioController, colors: BoardColo
     fun yOf(ms: Double): Float = (lineY + (now - ms) * pxPerMs).toFloat()
     val oldestShown = now - (height - lineY) / pxPerMs
     val newestShown = now + lineY / pxPerMs
+    val rowPx = (StudioController.MIN_MARK_MS * pxPerMs).toFloat()
 
+    // The board scrolls down here, so its pattern drifts the other way; Tap Studio's board has no haze.
+    drawBackground(now, (-now * pxPerMs).toFloat(), 0f, rowPx)
     for (lane in 0 until LANES) {
-        if (controller.lanePressed[lane]) drawRect(colors.pressed, topLeft = Offset(lane * laneWidth, 0f), size = Size(laneWidth, height))
+        if (controller.lanePressed[lane]) drawPressedLane(lane, laneWidth)
     }
     if (beatLines) {
         val times = controller.beatTimes
         var index = lowerBound(times, oldestShown)
         while (index < times.size && times[index] <= newestShown) {
-            val y = yOf(times[index])
-            val bar = Math.floorMod(index - controller.downbeat, controller.beatsPerBar) == 0
-            drawLine(if (bar) colors.barLine else colors.beatLine, Offset(0f, y), Offset(width, y), strokeWidth = ink.thin)
+            drawBeatLine(yOf(times[index]), Math.floorMod(index - controller.downbeat, controller.beatsPerBar) == 0)
             index++
         }
     }
-    for (lane in 1 until LANES) {
-        drawLine(colors.laneLine, Offset(lane * laneWidth, 0f), Offset(lane * laneWidth, height), strokeWidth = ink.thin)
-    }
+    drawLaneLines(laneWidth)
 
-    val rowPx = (StudioController.MIN_MARK_MS * pxPerMs).toFloat()
-    val shine = Brush.verticalGradient(
-        0f to colors.tileTop.copy(alpha = 0.8f),
-        0.85f to colors.tileTop.copy(alpha = 0f),
-        startY = 0f,
-        endY = rowPx,
-    )
     val marks = controller.marks
     // Marks are in the order they were tapped: walk back from the newest to those that slid off.
     var first = marks.size
@@ -321,19 +308,14 @@ private fun DrawScope.drawStudio(controller: StudioController, colors: BoardColo
     for (index in first until marks.size) {
         val mark = marks[index]
         val end = max(mark.endMs, mark.startMs + StudioController.MIN_MARK_MS)
-        val bottom = yOf(mark.startMs) - ink.gap
-        val top = yOf(end) + ink.gap
+        val bottom = yOf(mark.startMs) - gap
+        val top = yOf(end) + gap
         if (bottom <= 0f || top >= height || bottom <= top) continue
-        drawTile(mark.lane * laneWidth + ink.gap, top, laneWidth - 2 * ink.gap, bottom - top, colors, ink, shine)
+        drawTile(mark.lane, mark.lane * laneWidth + gap, top, laneWidth - 2 * gap, bottom - top, index)
     }
-
-    if (colors.glow.alpha > 0f) {
-        drawLine(colors.line.copy(alpha = 0.12f), Offset(0f, lineY), Offset(width, lineY), strokeWidth = ink.line * 6)
-        drawLine(colors.line.copy(alpha = 0.25f), Offset(0f, lineY), Offset(width, lineY), strokeWidth = ink.line * 2.5f)
-    }
-    drawLine(colors.line, Offset(0f, lineY), Offset(width, lineY), strokeWidth = ink.line)
+    drawHitLine(lineY, 0f)
+    drawOverlay()
 }
-
 /** A tap held at least this long counts as held down in the summary. */
 private const val HELD_MS = 300
 

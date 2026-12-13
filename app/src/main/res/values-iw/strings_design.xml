@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- הגדרות ← עיצוב, וגלריית העיצובים -->
+    <string name="settings_design">עיצוב</string>
+    <string name="settings_design_summary">%1$s. אפשר להקיש ולנסות את %2$d האחרים.</string>
+    <string name="design_title">עיצוב</string>
+    <string name="design_intro">מקישים על עיצוב כדי להשתמש בו: כל האפליקציה משתנה מיד. התצוגות המקדימות זזות כמו המשחק.</string>
+    <string name="design_now">עכשיו: %1$s</string>
+    <string name="design_in_use">בשימוש</string>
+    <string name="design_card">%1$s, %2$s</string>
+
+    <!-- משפחות -->
+    <string name="family_neon">ניאון</string>
+    <string name="family_synthwave">סינתווייב</string>
+    <string name="family_arcade">ארקייד רטרו</string>
+    <string name="family_piano">פסנתר קלאסי</string>
+    <string name="family_minimal">מינימליסטי</string>
+    <string name="family_light">בהיר</string>
+    <string name="family_luxury">יוקרה</string>
+    <string name="family_nature">טבע ופסטל</string>
+    <string name="family_terminal">טרמינל</string>
+    <string name="family_glass">זכוכית חלבית</string>
+    <string name="family_rounded">מעוגל</string>
+    <string name="family_comic">קומיקס</string>
+
+    <!-- עיצובים: שם ושורה אחת לכל אחד (ניאון וקלאסי משתמשים בשמות הלוחות) -->
+    <string name="design_album_art">עטיפת האלבום</string>
+    <string name="design_laser">לייזר</string>
+    <string name="design_laser_summary">מסגרות לייזר אדומות על שחור, וכל פגיעה חותכת לשניים.</string>
+    <string name="design_ice">קרח</string>
+    <string name="design_ice_summary">אריחים קפואים בשלג יורד, שמתנפצים כמו קרח.</string>
+    <string name="design_synthwave">סינתווייב</string>
+    <string name="design_synthwave_summary">שקיעה מפוספסת מעל רשת דוהרת, בוורוד לוהט ובתכלת.</string>
+    <string name="design_vaporwave">וייפורווייב</string>
+    <string name="design_vaporwave_summary">ורוד ומנטה בגווני פסטל בשעת דמדומים, עם רשת אופק ונצנצים.</string>
+    <string name="design_night_drive">נסיעת לילה</string>
+    <string name="design_night_drive_summary">אריחי כרום כתומים תחת הכוכבים, בדרך אל האופק.</string>
+    <string name="design_arcade">ארקייד</string>
+    <string name="design_arcade_summary">אריחי פיקסלים בארבעה צבעים, שדה כוכבים ופיצוצים של 8 ביט.</string>
+    <string name="design_handheld">קונסולת כיס</string>
+    <string name="design_handheld_summary">ארבעה גוונים של ירוק על מסך של משחק כיס.</string>
+    <string name="design_grand_piano">פסנתר כנף</string>
+    <string name="design_grand_piano_summary">קלידי שנהב על לכה שחורה, קו לבד אדום וגלים זהובים.</string>
+    <string name="design_ivory">שנהב</string>
+    <string name="design_ivory_summary">קלידי הובנה על שנהב, רגוע ובהיר.</string>
+    <string name="design_mono">מונו</string>
+    <string name="design_mono_summary">שחור ולבן שטוחים, ותו לא.</string>
+    <string name="design_swiss">שווייצרי</string>
+    <string name="design_swiss_summary">נייר לבן, אריחים שחורים וקו אדום אחד, על רשת מדויקת.</string>
+    <string name="design_flat">שטוח</string>
+    <string name="design_flat_summary">צבעים שטוחים ונועזים, לכל מסלול צבע משלו.</string>
+    <string name="design_paper">נייר</string>
+    <string name="design_paper_summary">אריחים בדיו על דף עם שורות, שניתזים כשפוגעים בהם.</string>
+    <string name="design_daylight">אור יום</string>
+    <string name="design_daylight_summary">תכלת ולבן, ועננים שחולפים.</string>
+    <string name="design_gilded">שחור וזהב</string>
+    <string name="design_gilded_summary">אריחים מצופי זהב על שחור, קו זהב כפול ונצנצים.</string>
+    <string name="design_velvet">קטיפה</string>
+    <string name="design_velvet_summary">זהב ורדרד על קטיפה כהה, אורות רכים וקונפטי זהוב.</string>
+    <string name="design_forest">יער</string>
+    <string name="design_forest_summary">אריחים בירוק של עלים ביער חשוך, עם גחליליות.</string>
+    <string name="design_ocean">אוקיינוס</string>
+    <string name="design_ocean_summary">אריחי זכוכית בצבע טורקיז במעמקים, שמתפוצצים לבועות.</string>
+    <string name="design_pastel">פסטל</string>
+    <string name="design_pastel_summary">צבעים של שערות סבתא על רקע רך, עם קונפטי.</string>
+    <string name="design_terminal">טרמינל</string>
+    <string name="design_terminal_summary">ירוק על שחור, קוד שיורד ותקלות במסך.</string>
+    <string name="design_amber">ענבר</string>
+    <string name="design_amber_summary">מסך ענבר ישן עם קווי סריקה ופיצוצים מרובעים.</string>
+    <string name="design_glass">זכוכית חלבית</string>
+    <string name="design_glass_summary">אריחים שקופים מעל אורות צבעוניים ורכים.</string>
+    <string name="design_aurora">זוהר צפוני</string>
+    <string name="design_aurora_summary">זוהר צפוני מתנופף מאחורי אריחים מזכוכית.</string>
+    <string name="design_bubblegum">מסטיק</string>
+    <string name="design_bubblegum_summary">בועות ורודות וסגולות על נקודות, עם כפתורים עגולים.</string>
+    <string name="design_soda">סודה</string>
+    <string name="design_soda_summary">תכלת ולימון תוססים, עגול ומבעבע.</string>
+    <string name="design_comic">קומיקס</string>
+    <string name="design_comic_summary">קווי מתאר עבים, נקודות דפוס ובום!</string>
+    <string name="design_pop_art">פופ־ארט</string>
+    <string name="design_pop_art_summary">צבעי יסוד על נקודות דפוס גדולות, עם התזות צבע.</string>
+</resources>

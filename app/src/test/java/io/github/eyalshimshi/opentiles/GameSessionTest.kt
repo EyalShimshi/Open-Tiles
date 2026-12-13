@@ -122,6 +122,71 @@ class GameSessionTest {
     }
 
     @Test
+    fun aTapOnTheEmptyBoardIsAMistakeInEveryMode() {
+        val forgiving = session(classic = false)
+        assertEquals(Judgement.PERFECT, forgiving.press(0, 1, 1000.0, touchBeat = 2.0)?.judgement)
+        assertNull("the cleared board below the next row is safe", forgiving.press(2, 2, 1200.0, touchBeat = 2.4))
+        assertEquals(0, forgiving.wrongTaps)
+        assertNull("a tap beside the tile at the line hits nothing", forgiving.press(3, 3, 1500.0, touchBeat = 3.0))
+        assertEquals("and is a mistake", 1, forgiving.wrongTaps)
+        assertEquals("that breaks the combo", 0, forgiving.combo)
+        assertEquals(3, forgiving.lastMistake?.lane)
+        forgiving.press(2, 4, 1600.0, touchBeat = 3.1)
+        assertEquals("a second finger right after is the same mistake", 1, forgiving.wrongTaps)
+        assertNull("the song plays on", forgiving.failure)
+        assertEquals("a wrong tap counts as a miss", 4, forgiving.result().missed)
+
+        val early = session(classic = false)
+        early.press(1, 1, 1250.0, touchBeat = 2.5)
+        assertEquals("a tap a little early for a tile in its lane is no mistake", 0, early.wrongTaps)
+        early.press(2, 2, 1450.0, touchBeat = 2.9)
+        assertEquals("but one in a lane with no tile near is", 1, early.wrongTaps)
+
+        val double = session(classic = false, of = listOf(Tile(2.0, 0), Tile(2.5, 2)))
+        double.press(0, 1, 1000.0, touchBeat = 2.0)
+        double.press(1, 2, 1040.0, touchBeat = 2.4)
+        assertEquals("a second finger landing with a hit is no mistake", 0, double.wrongTaps)
+
+        val classic = GameSession(tiles, clock, tileBeats = 0.5, classic = true, lives = 3)
+        assertEquals(Judgement.PERFECT, classic.press(0, 1, 1000.0, touchBeat = 2.0)?.judgement)
+        classic.press(3, 2, 1500.0, touchBeat = 3.0)
+        assertEquals("in Classic a wrong tap costs a life", 2, classic.livesLeft)
+        assertEquals(0, classic.combo)
+        assertEquals(1, classic.wrongTaps)
+    }
+
+    @Test
+    fun aFingerSlidesFromALongTileIntoItsSlideTile() {
+        val slide = listOf(Tile(2.0, 0, hold = 1.0), Tile(3.0, 1, slide = true), Tile(5.0, 3))
+        val moved = session(classic = false, of = slide)
+        assertEquals(1, moved.slideAfter(0))
+        moved.press(0, 7, 1000.0, touchBeat = 2.0)
+        assertNull("sliding into another lane does nothing", moved.move(7, 2, 1300.0, touchBeat = 2.6))
+        assertTrue(moved.isHolding(0))
+        assertEquals("sliding into the slide tile's lane at its time hits it", Judgement.PERFECT, moved.move(7, 1, 1490.0, touchBeat = 2.98)?.judgement)
+        assertFalse("and ends the long tile, held to its end", moved.isHolding(0) || moved.isBroken(0))
+        assertEquals("3 for the long tile, 2 for its rows, 3 for the slide", 8, moved.score)
+
+        val late = session(classic = false, of = slide)
+        late.press(0, 7, 1000.0, touchBeat = 2.0)
+        late.update(1510.0)
+        assertEquals("a finger still down after the long tile ended can slide on", Judgement.PERFECT, late.move(7, 1, 1530.0, touchBeat = 3.06)?.judgement)
+
+        val tapped = session(classic = false, of = slide)
+        tapped.press(0, 7, 1000.0, touchBeat = 2.0)
+        tapped.release(7, 1460.0)
+        assertEquals("the slide tile can be tapped too", Judgement.GREAT, tapped.press(1, 8, 1580.0, touchBeat = 3.15)?.judgement)
+        assertEquals(8 - 1, tapped.score)
+
+        val broken = session(classic = false, of = slide)
+        broken.press(0, 7, 1000.0, touchBeat = 2.0)
+        assertNull("sliding long before the end hits nothing", broken.move(7, 1, 1200.0, touchBeat = 2.4))
+        assertTrue("and breaks the long tile", broken.isBroken(0))
+        assertNull(broken.move(7, 1, 1500.0, touchBeat = 3.0))
+        assertEquals("then the slide tile is an ordinary tile", Judgement.PERFECT, broken.press(1, 9, 1500.0, touchBeat = 3.0)?.judgement)
+    }
+
+    @Test
     fun aHeldLongTileTicksOnEachBeatItPasses() {
         assertEquals("nothing before the first beat after its start", 0, holdTicksBy(2.0, 4.0, 2.9))
         assertEquals("a tick on beat 3", 1, holdTicksBy(2.0, 4.0, 3.0))

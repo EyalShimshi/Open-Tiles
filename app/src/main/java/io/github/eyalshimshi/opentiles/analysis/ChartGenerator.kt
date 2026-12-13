@@ -1,12 +1,16 @@
 package io.github.eyalshimshi.opentiles.analysis
 
 import io.github.eyalshimshi.opentiles.game.Chart
+import io.github.eyalshimshi.opentiles.game.DOUBLE_EFFORT
 import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.game.LANES
 import io.github.eyalshimshi.opentiles.game.Level
+import io.github.eyalshimshi.opentiles.game.PEAK_SECONDS
 import io.github.eyalshimshi.opentiles.game.Tile
+import io.github.eyalshimshi.opentiles.game.rate
 import java.util.TreeMap
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.log10
@@ -21,10 +25,12 @@ import kotlin.random.Random
 /**
  * Turns a song's beat grid and sounds into tile charts, one per difficulty, played like Piano
  * Tiles and Magic Tiles: every tile is one row tall, a row being a fixed share of a beat (the
- * level's unit, about an eighth note), so rows line up with the music's pulse.
+ * level's unit, about an eighth note), so rows line up with the music's pulse, and the board
+ * scrolls at one speed for the whole song.
  *
- * Version 7 is built on the owner's own Tap Studio sheets (SPEC-04 §13): what a person drums along
- * to a song. Hard is his natural tapping; Hardest is a notch harder.
+ * Version 7 was built on the owner's own Tap Studio sheets (SPEC-04 §13); version 8 (round 5)
+ * makes every song's levels equally hard (§7.7), shapes them by the song's parts (§7.8) and adds
+ * slides.
  *
  * - **Where tiles may go:** only on the beat grid: beats, half beats and quarter beats (or the
  *   triplet thirds of swung songs).
@@ -32,46 +38,44 @@ import kotlin.random.Random
  *   their sound lasts, so clicks count little) and melody notes starting there; downbeats and beats
  *   weigh more than off-beats, and bars that sound alike share their scores. A position's strength
  *   is judged mostly against the whole song, so quiet passages stay sparse and loud ones fill up.
- * - **How many:** each bar's intensity (its loudness and how much is going on in it) sets how many
- *   of its rows may get a tile, and every bar with sound gets at least one. A bar that sounds just
- *   like a recent one gets the same rhythm. Songs that drive on every eighth note fill their
- *   eighths; Hardest keeps a least number of tiles per second however sparse the song.
- * - **Long tiles** where a note rings on; in songs whose sound rings (a ballad's chords), a ringing
- *   note may swallow the weaker tiles under it. **Doubles** (two lanes apart, as in Piano Tiles) on
- *   the strongest accents and on the downbeats of sparse bars.
- * - **Lanes** make a route: a bar whose rhythm and tune repeat an earlier one's gets its lanes again;
- *   otherwise lanes go up and down with the melody, or climb and turn back through quick runs,
- *   mostly a lane at a time. Back-to-back rows never share a lane and switch between odd and even
- *   lanes, so both thumbs share the work.
+ * - **How many:** each bar's intensity and its part of the song (calmer intros and breaks, rising
+ *   build-ups, fuller drops and climax) set how many of its rows may get a tile, and every bar
+ *   with sound gets at least one. Then every level is brought to the same effort on every song
+ *   (tiles per second, doubles counting extra), within a margin, and no stretch gets too busy for
+ *   the level: at most so many tiles in any four seconds, and runs of back-to-back tiles no longer
+ *   than the scroll speed allows.
+ * - **Long tiles** where a note rings on; in ringing songs a note may swallow the weaker tiles under
+ *   it. Some taps right at a long tile's end become **slides** into the lane beside it (Normal and
+ *   harder); the rest go to the other hand's lanes. **Doubles** on the strongest accents,
+ *   the first beat of a drop or the climax, and the downbeats of sparse bars.
+ * - **Lanes** make a route: a bar whose rhythm and tune repeat an earlier one's gets its lanes again
+ *   (shifted every other time, never three bars running); otherwise lanes go up and down with the
+ *   melody, or climb and turn back through quick runs, mostly a lane at a time. Back-to-back rows
+ *   never share a lane and switch between odd and even lanes, so both thumbs share the work.
  *
  * The same input, seed and [ChartTuning] always give the same charts.
  */
 object ChartGenerator {
 
     /** Raise when the charts change, so that stored charts are made again. */
-    const val VERSION = 7
+    const val VERSION = 8
 
-    fun generate(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tuning: ChartTuning = ChartTuning()): Chart {
+    fun generate(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tuning: ChartTuning = ChartTuning()): Chart =
+        SongMap(features, grid, onsets, tuning.limited()).chart(seed).first
+
+    /** What the tile maker made of the song (for X-ray), from the same input as [generate]. */
+    fun insight(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tuning: ChartTuning = ChartTuning()): SongInsight {
         val map = SongMap(features, grid, onsets, tuning.limited())
-        return Chart(
-            version = VERSION,
-            durationMs = (features.durationSeconds * 1000).roundToInt(),
-            bpm = (grid.bpm * 10).roundToInt() / 10.0,
-            beats = grid.beats.map { (it * 1000).roundToInt() },
-            downbeat = grid.downbeat,
-            beatsPerBar = grid.beatsPerBar,
-            easy = map.level(Difficulty.EASY, Random(seed)),
-            normal = map.level(Difficulty.NORMAL, Random(seed + 1)),
-            hard = map.level(Difficulty.HARD, Random(seed + 2)),
-            hardest = map.level(Difficulty.HARDEST, Random(seed + 3)),
-        )
+        return map.insight(map.chart(seed).second)
     }
 }
 
 /** What each difficulty keeps. */
 private class Rules(
-    /** The row length (ms) the level aims for: about Magic Tiles 3's tile time. */
+    /** The row length (ms) the level aims for, and the shortest and longest it accepts: the scroll speed. */
     val targetRowMs: Double,
+    val minRowMs: Double,
+    val maxRowMs: Double,
     /** Share of rows that may get a tile in the calmest and in the most intense bars. */
     val calmFill: Double,
     val busyFill: Double,
@@ -87,26 +91,35 @@ private class Rules(
     val minPerSecond: Double,
     /** How readily, in songs whose sound rings on, a ringing note swallows the weaker tiles under it (0 to 1). */
     val legato: Double,
+    /** The effort per second ([rate]) the level is brought to on every song. */
+    val effort: Double,
+    /** The most effort in any [PEAK_SECONDS] seconds, per second. */
+    val peakEffort: Double,
+    /** The longest run of back-to-back rows at rows of [REFERENCE_ROW_MS]; shorter at faster rows. */
+    val runRows: Double,
+    /** Long tiles followed right away by a tap become slides. */
+    val slides: Boolean,
 )
 
 private fun rulesFor(difficulty: Difficulty): Rules = when (difficulty) {
-    Difficulty.EASY -> Rules(420.0, 0.10, 0.85, doubleArrayOf(0.14, 0.20, 9.0, 9.0), true, 0.22, 0.0, 99.0, 0.0, 0.5)
-    Difficulty.NORMAL -> Rules(280.0, 0.08, 0.70, doubleArrayOf(0.14, 0.17, 0.60, 1.1), true, 0.16, 0.03, 4.0, 0.0, 0.6)
-    Difficulty.HARD -> Rules(215.0, 0.09, 0.90, doubleArrayOf(0.14, 0.17, 0.42, 0.77), false, 0.15, 0.07, 2.0, 0.0, 0.7)
-    Difficulty.HARDEST -> Rules(190.0, 0.25, 1.0, doubleArrayOf(0.07, 0.085, 0.21, 0.35), false, 0.10, 0.10, 1.0, 3.0, 0.4)
+    Difficulty.EASY -> Rules(420.0, 330.0, 750.0, 0.10, 0.85, doubleArrayOf(0.14, 0.20, 9.0, 9.0), true, 0.22, 0.0, 99.0, 0.0, 0.5, 1.05, 2.0, 3.0, false)
+    Difficulty.NORMAL -> Rules(280.0, 230.0, 480.0, 0.08, 0.70, doubleArrayOf(0.14, 0.17, 0.60, 1.1), true, 0.16, 0.03, 4.0, 0.0, 0.6, 1.6, 3.0, 4.0, true)
+    Difficulty.HARD -> Rules(215.0, 190.0, 380.0, 0.09, 0.90, doubleArrayOf(0.14, 0.17, 0.42, 0.77), false, 0.15, 0.07, 2.0, 0.0, 0.7, 2.3, 4.2, 6.0, true)
+    Difficulty.HARDEST -> Rules(190.0, 165.0, 340.0, 0.25, 1.0, doubleArrayOf(0.07, 0.085, 0.21, 0.35), false, 0.10, 0.10, 1.0, 2.5, 0.4, 3.0, 5.2, 8.0, true)
 }
 
 /** These rules with Tile Lab's [tuning] applied. */
 private fun Rules.tuned(tuning: ChartTuning): Rules {
     val middle = (calmFill + busyFill) / 2
-    fun fill(value: Double) = ((middle + (value - middle) * tuning.contrast) * tuning.density).coerceIn(0.03, 1.0)
-    val stricter = sqrt(tuning.density)
+    fun fill(value: Double) = (middle + (value - middle) * tuning.contrast).coerceIn(0.03, 1.0)
     return Rules(
         targetRowMs = targetRowMs * tuning.rowLength,
+        minRowMs = minRowMs * tuning.rowLength,
+        maxRowMs = maxRowMs * tuning.rowLength,
         calmFill = fill(calmFill),
         busyFill = fill(busyFill),
         minStrength = DoubleArray(minStrength.size) { level ->
-            minStrength[level] / tuning.sensitivity / stricter / (if (level >= 2) tuning.offBeats else 1.0)
+            minStrength[level] / tuning.sensitivity / (if (level >= 2) tuning.offBeats else 1.0)
         },
         pulse = pulse && tuning.pulse,
         holdShare = (holdShare * tuning.holds).coerceAtMost(0.6),
@@ -114,6 +127,10 @@ private fun Rules.tuned(tuning: ChartTuning): Rules {
         doubleGapBeats = doubleGapBeats,
         minPerSecond = minPerSecond * tuning.density,
         legato = (legato * tuning.holds).coerceIn(0.0, 1.0),
+        effort = effort * tuning.density,
+        peakEffort = peakEffort * tuning.density,
+        runRows = runRows * tuning.density,
+        slides = slides && tuning.slides,
     )
 }
 
@@ -143,6 +160,15 @@ private class Point(
     var strength = 0.0
 }
 
+/** One level before its lanes: the tiles' places, why each is there, how long each is held, doubles and slides. */
+private class Draft(
+    val points: List<Point>,
+    val reasons: List<TileReason>,
+    val holds: DoubleArray,
+    val doubles: BooleanArray,
+    val slides: BooleanArray,
+)
+
 private class SongMap(
     private val features: Features,
     private val grid: BeatGrid,
@@ -152,6 +178,7 @@ private class SongMap(
 
     private val duration = features.durationSeconds
     private val beatsPerBar = grid.beatsPerBar
+    private val beatsMs: List<Int> = grid.beats.map { (it * 1000).roundToInt() }
     private val onsetTimes = DoubleArray(onsets.size) { onsets[it].time }
     private val frameDb = FloatArray(features.frameCount) { (20 * log10(features.energy[it] + 1e-9)).toFloat() }
     private val loudDb: Double = percentile(frameDb.filter { it > -60f }.map { it.toDouble() }.toDoubleArray(), 0.95)
@@ -180,20 +207,131 @@ private class SongMap(
     /** Per bar: 0 (calm) to 1 (as intense as the song gets); -1 for near-silence. */
     private val intensity: DoubleArray
 
+    /** Per bar: how much it sounds of attacks, against the song's busier bars (0 to 1). */
+    private val activity: DoubleArray
+
+    /** The song's parts (§7.8). */
+    private val sections: List<SectionFinder.Span>
+
+    /** Per bar: its part's role, where it is in a build-up (0 to 1; -1 outside one), and a factor on its tiles. */
+    private val roleOfBar: Array<Section.Role>
+    private val buildProgress: DoubleArray
+    private val shape: DoubleArray
+
+    /** The first bar of a drop or of the climax: its downbeat is an accent. */
+    private val partStart: BooleanArray
+
     init {
         scorePoints()
         drive = measureDrive()
         sustain = measureSustain()
+        activity = barActivity()
         intensity = barIntensity()
+        sections = SectionFinder.find(barVectors(), intensity)
+        roleOfBar = Array(barCount) { Section.Role.CALM }
+        buildProgress = DoubleArray(barCount) { -1.0 }
+        partStart = BooleanArray(barCount)
+        for ((index, span) in sections.withIndex()) {
+            for (bar in span.from until min(span.to, barCount)) {
+                roleOfBar[bar] = span.role
+                if (span.role == Section.Role.BUILD_UP) buildProgress[bar] = (bar - span.from + 1).toDouble() / span.length
+            }
+            val previous = sections.getOrNull(index - 1)?.role
+            if ((span.role == Section.Role.DROP || span.role == Section.Role.CLIMAX) && previous != span.role && span.from < barCount) {
+                partStart[span.from] = true
+            }
+        }
+        shape = DoubleArray(barCount) { bar ->
+            val factor = if (buildProgress[bar] >= 0) BUILD_FROM + (BUILD_TO - BUILD_FROM) * buildProgress[bar] else roleFactor(roleOfBar[bar])
+            (1 + (factor - 1) * tuning.songShape).coerceAtLeast(0.2)
+        }
     }
 
-    fun level(difficulty: Difficulty, random: Random): Level {
+    /** The four levels, and how each was made (for [insight]). */
+    fun chart(seed: Long): Pair<Chart, Map<Difficulty, List<TileReason>>> {
+        val made = Difficulty.entries.associateWith { difficulty -> level(difficulty, Random(seed + difficulty.ordinal)) }
+        val chart = Chart(
+            version = ChartGenerator.VERSION,
+            durationMs = (features.durationSeconds * 1000).roundToInt(),
+            bpm = (grid.bpm * 10).roundToInt() / 10.0,
+            beats = beatsMs,
+            downbeat = grid.downbeat,
+            beatsPerBar = grid.beatsPerBar,
+            easy = made.getValue(Difficulty.EASY).first,
+            normal = made.getValue(Difficulty.NORMAL).first,
+            hard = made.getValue(Difficulty.HARD).first,
+            hardest = made.getValue(Difficulty.HARDEST).first,
+        )
+        return Pair(chart, made.mapValues { it.value.second })
+    }
+
+    fun insight(reasons: Map<Difficulty, List<TileReason>>): SongInsight {
+        val sectionOfBar = IntArray(barCount) { -1 }
+        for ((index, span) in sections.withIndex()) for (bar in span.from until min(span.to, barCount)) sectionOfBar[bar] = index
+        val bars = (0 until barCount).map { bar ->
+            val start = barStart(bar)
+            BarInsight(start, start + beatsPerBar, intensity[bar].toFloat(), loudness[bar].toFloat(), sectionOfBar[bar])
+        }
+        val parts = sections.map { Section(barStart(it.from), barStart(it.to), it.role, it.energy.toFloat()) }
+        return SongInsight(bars, parts, drive.toFloat(), sustain.toFloat(), reasons)
+    }
+
+    /** Beat position where bar [bar] starts. */
+    private fun barStart(bar: Int): Double = ((bar + firstBar) * beatsPerBar + grid.downbeat).toDouble()
+
+    private fun level(difficulty: Difficulty, random: Random): Pair<Level, List<TileReason>> {
         val rules = rulesFor(difficulty).tuned(tuning)
         val unit = rowBeats(rules)
-        val selected = select(rules, unit)
-        val (chosen, held) = legato(selected, holds(selected, rules, unit), rules, unit, random)
-        val doubled = doubles(chosen, held, rules)
-        return Level(unit, route(chosen, held, doubled, unit, random))
+        val seed = random.nextLong()
+        // Even levels bring the draft to the level's effort (which Tiles scales); otherwise Tiles scales the draft itself.
+        var best = draft(rules, unit, if (tuning.evenLevels) 1.0 else tuning.density, seed)
+        if (tuning.evenLevels && best.points.isNotEmpty()) {
+            val natural = effort(best, unit)
+            val low = rules.effort * (1 - EFFORT_MARGIN)
+            val high = rules.effort * (1 + EFFORT_MARGIN)
+            if (natural < low || natural > high) {
+                // Busier with a larger scale: halve the range toward the margin's nearest edge.
+                val aim = natural.coerceIn(low, high)
+                var bestError = abs(natural - aim)
+                var from = ln(MIN_SCALE)
+                var to = ln(MAX_SCALE)
+                repeat(SCALE_STEPS) {
+                    val middle = (from + to) / 2
+                    val candidate = draft(rules, unit, exp(middle), seed)
+                    val made = effort(candidate, unit)
+                    if (abs(made - aim) < bestError) {
+                        best = candidate
+                        bestError = abs(made - aim)
+                    }
+                    if (made < aim) from = middle else to = middle
+                }
+            }
+        }
+        val tiles = route(best, unit, Random(seed))
+        return Pair(Level(unit, tiles), best.reasons)
+    }
+
+    /** The level's places, holds, doubles and slides with every bar's share of tiles times [scale]. */
+    private fun draft(rules: Rules, unit: Double, scale: Double, seed: Long): Draft {
+        val reasons = HashMap<Double, TileReason>()
+        val chosen = select(rules, unit, scale, reasons)
+        limit(chosen, rules, unit)
+        val selected = chosen.values.toList()
+        val (kept, holds) = legato(selected, holds(selected, rules, unit), rules, unit, Random(seed))
+        finalNote(kept, holds, unit)
+        val doubles = doubles(kept, holds, rules)
+        val slides = slides(kept, holds, doubles, rules, unit, Random(seed + 1))
+        return Draft(kept, kept.map { reasons[it.position] ?: TileReason.ATTACK }, holds, doubles, slides)
+    }
+
+    /** Effort per second of [draft], as [rate] counts it. */
+    private fun effort(draft: Draft, unit: Double): Double {
+        val tiles = ArrayList<Tile>(draft.points.size + draft.points.size / 4)
+        for ((i, point) in draft.points.withIndex()) {
+            tiles.add(Tile(point.position, 0))
+            if (draft.doubles[i]) tiles.add(Tile(point.position, 2))
+        }
+        return rate(Level(unit, tiles), beatsMs).notesPerSecond
     }
 
     private fun barOf(beat: Int): Int = Math.floorDiv(beat - grid.downbeat, beatsPerBar) - firstBar
@@ -337,14 +475,19 @@ private class SongMap(
         return ((SUSTAIN_DB - percentile(drops.toDoubleArray(), 0.5)) / SUSTAIN_RANGE_DB).coerceIn(0.0, 1.0)
     }
 
-    /** Loudness and how much is going on (its attacks against the song's busier bars), smoothed over the bars around. */
-    private fun barIntensity(): DoubleArray {
-        val activity = DoubleArray(barCount)
-        for (point in points) activity[point.bar] += point.onset * LEVEL_WEIGHT[point.level]
-        val busy = activity.filter { it > 0 }.toDoubleArray()
+    /** The bars' attacks (by grid level), against the 80th percentile of the song's bars. */
+    private fun barActivity(): DoubleArray {
+        val sums = DoubleArray(barCount)
+        for (point in points) sums[point.bar] += point.onset * LEVEL_WEIGHT[point.level]
+        val busy = sums.filter { it > 0 }.toDoubleArray()
         val reference = if (busy.isEmpty()) 1.0 else max(percentile(busy, 0.8), 1e-6)
+        return DoubleArray(barCount) { min(1.0, sums[it] / reference) }
+    }
+
+    /** Loudness and activity, smoothed over the bars around. */
+    private fun barIntensity(): DoubleArray {
         val raw = DoubleArray(barCount) { bar ->
-            if (loudness[bar] < 0) -1.0 else LOUDNESS_SHARE * loudness[bar] + (1 - LOUDNESS_SHARE) * min(1.0, activity[bar] / reference)
+            if (loudness[bar] < 0) -1.0 else LOUDNESS_SHARE * loudness[bar] + (1 - LOUDNESS_SHARE) * activity[bar]
         }
         return DoubleArray(barCount) { bar ->
             if (raw[bar] < 0) {
@@ -364,11 +507,45 @@ private class SongMap(
         }
     }
 
-    /** The row length in beats: the grid step closest to the level's target row length. */
+    /**
+     * What each bar sounds like, for finding the song's parts: loudness, attacks, bass and treble in
+     * the attacks, how many strong attacks, melody, and the levels of the bass, middle and treble.
+     */
+    private fun barVectors(): Array<DoubleArray> = Array(barCount) { bar ->
+        val inBar = byBar[bar]
+        if (inBar.isEmpty()) {
+            DoubleArray(9)
+        } else {
+            val from = features.frameAt(inBar.first().time)
+            val to = max(from + 1, min(features.frameCount, features.frameAt(inBar.last().time + grid.beatSeconds / steps)))
+            fun mean(values: FloatArray): Double {
+                var sum = 0.0
+                for (frame in from until to) sum += values[frame]
+                return sum / max(1, to - from)
+            }
+            doubleArrayOf(
+                max(0.0, loudness[bar]),
+                activity[bar],
+                inBar.sumOf { it.low * it.onset } / max(1e-6, inBar.sumOf { it.onset }),
+                inBar.sumOf { it.high * it.onset } / max(1e-6, inBar.sumOf { it.onset }),
+                inBar.count { it.onset >= STYLE_ONSET }.toDouble() / inBar.size,
+                inBar.sumOf { it.melody } / inBar.size,
+                mean(features.lowLevel),
+                mean(features.midLevel),
+                mean(features.highLevel),
+            )
+        }
+    }
+
+    /** The row length in beats: the grid step closest to the level's target row length within its accepted range. */
     private fun rowBeats(rules: Rules): Double {
         val candidates = if (steps == 3) doubleArrayOf(2.0, 1.0, 0.5, 1.0 / 3) else doubleArrayOf(2.0, 1.0, 0.5, 0.25)
         val beatMs = grid.beatSeconds * 1000
-        return candidates.minByOrNull { abs(ln(it * beatMs / rules.targetRowMs)) } ?: 0.5
+        return candidates.minByOrNull { candidate ->
+            val ms = candidate * beatMs
+            val outside = if (ms < rules.minRowMs) ln(rules.minRowMs / ms) else if (ms > rules.maxRowMs) ln(ms / rules.maxRowMs) else 0.0
+            OUTSIDE_PENALTY * outside + abs(ln(ms / rules.targetRowMs))
+        } ?: 0.5
     }
 
     /** Whether a tile may sit on [point] with rows of [unit] beats. */
@@ -379,44 +556,63 @@ private class SongMap(
         else -> true
     }
 
-    private fun select(rules: Rules, unit: Double): List<Point> {
+    /** Why a tile chosen for its sound is there. */
+    private fun soundReason(point: Point): TileReason = if (tuning.melody * point.melody > point.onset) TileReason.MELODY else TileReason.ATTACK
+
+    private fun select(rules: Rules, unit: Double, scale: Double, reasons: HashMap<Double, TileReason>): TreeMap<Double, Point> {
         val chosen = TreeMap<Double, Point>()
         val rows = beatsPerBar / unit
         // Hardest stays busy however sparse the song: at least this many tiles in a bar.
         val least = min(rows, rules.minPerSecond * beatsPerBar * grid.beatSeconds).roundToInt()
-        // Songs that drive on every eighth note fill their eighths.
-        val minStrength = rules.minStrength.copyOf()
+        // Songs that drive on every eighth note fill their eighths; a larger scale takes quieter notes too.
+        val easier = 1 / sqrt(scale)
+        val minStrength = DoubleArray(rules.minStrength.size) { rules.minStrength[it] * easier }
         minStrength[2] *= 1 - DRIVE_OFFBEATS * drive
         val busyFill = min(1.0, rules.busyFill + DRIVE_FILL * drive)
         val rhythms = HashMap<Int, IntArray>()
+        val copies = IntArray(barCount)
         for (bar in 0 until barCount) {
             val level = intensity[bar]
             val inBar = byBar[bar]
             if (level < 0 || inBar.isEmpty()) continue
             val places = inBar.filter { allowed(it, unit) }
-            // A bar that sounds just like a recent one gets the same rhythm, as a player taps it.
-            val rhythm = rhythmLike(bar, rhythms)
-            if (rhythm != null) {
+            // A bar that sounds just like a recent one gets the same rhythm, as a player taps it
+            // (not more than [MAX_COPIES] copies in a chain, so it doesn't get boring).
+            val like = rhythmLike(bar, rhythms, copies)
+            if (like != null) {
+                val rhythm = rhythms.getValue(like)
                 val copied = rhythm.toList().mapNotNull { step -> places.firstOrNull { it.barStep == step } }
                 if (copied.size == rhythm.size && copied.all { fits(chosen, it, unit) }) {
-                    for (point in copied) chosen[point.position] = point
+                    for (point in copied) {
+                        chosen[point.position] = point
+                        reasons[point.position] = TileReason.REPEAT
+                    }
                     rhythms[bar] = rhythm
+                    copies[bar] = copies[like] + 1
                     continue
                 }
             }
-            val budget = (rows * (rules.calmFill + (busyFill - rules.calmFill) * level.pow(INTENSITY_POWER))).roundToInt()
+            val build = buildProgress[bar]
+            val thresholds = minStrength.copyOf()
+            if (build >= 0) {
+                thresholds[2] *= 1 - BUILD_OFFBEATS * build
+                thresholds[3] *= 1 - BUILD_FINER * build
+            }
+            val share = rules.calmFill + (busyFill - rules.calmFill) * level.pow(INTENSITY_POWER)
+            val budget = min(rows, rows * share * shape[bar] * scale).roundToInt()
             val candidates = places.filter { point ->
-                point.strength >= minStrength[point.level] || (rules.pulse && point.level <= 1 && loudness[bar] > PULSE_LOUDNESS)
+                point.strength >= thresholds[point.level] || (rules.pulse && point.level <= 1 && loudness[bar] > PULSE_LOUDNESS)
             }
             // Real attacks first, strongest first; a bare pulse on the beat only fills what's left.
             val ordered = candidates.sortedByDescending { point ->
-                if (point.strength >= minStrength[point.level]) point.strength else -1.0 + 0.1 * (2 - point.level)
+                if (point.strength >= thresholds[point.level]) point.strength else -1.0 + 0.1 * (2 - point.level)
             }
             var placed = 0
             for (point in ordered) {
                 if (placed >= budget) break
                 if (!fits(chosen, point, unit)) continue
                 chosen[point.position] = point
+                reasons[point.position] = if (build >= 0 && point.strength < minStrength[point.level]) TileReason.BUILD else soundReason(point)
                 placed++
             }
             // Every bar with something in it gets a tile: its strongest beat.
@@ -425,6 +621,7 @@ private class SongMap(
                     .maxByOrNull { if (it.level <= 1) it.strength else 0.5 * it.strength }
                 if (anchor != null && fits(chosen, anchor, unit)) {
                     chosen[anchor.position] = anchor
+                    reasons[anchor.position] = TileReason.ANCHOR
                     placed++
                 }
             }
@@ -437,29 +634,32 @@ private class SongMap(
                     if (placed >= least) break
                     if (!fits(chosen, point, unit)) continue
                     chosen[point.position] = point
+                    reasons[point.position] = TileReason.FILL
                     placed++
                 }
             }
             rhythms[bar] = places.filter { chosen.containsKey(it.position) }.map { it.barStep }.toIntArray()
         }
-        return chosen.values.toList()
+        return chosen
     }
 
     /**
-     * The rhythm of the bar among the last [REPEAT_LOOKBACK_BARS] that sounds most like [bar], if
-     * one sounds just like it (its scores [REPEAT_SIMILARITY] alike) and is about as intense.
+     * The bar among the last [REPEAT_LOOKBACK_BARS] that sounds most like [bar], if one sounds just
+     * like it (its scores [REPEAT_SIMILARITY] alike), is about as intense, in the same kind of part,
+     * and isn't already the end of a chain of [MAX_COPIES] copies.
      */
-    private fun rhythmLike(bar: Int, rhythms: Map<Int, IntArray>): IntArray? {
+    private fun rhythmLike(bar: Int, rhythms: Map<Int, IntArray>, copies: IntArray): Int? {
         if (tuning.repeatBars <= 0.0) return null
-        var best: IntArray? = null
+        var best: Int? = null
         var bestSimilarity = 0.0
         for (other in bar - 1 downTo max(0, bar - REPEAT_LOOKBACK_BARS)) {
-            val rhythm = rhythms[other] ?: continue
+            if (rhythms[other] == null || copies[other] >= MAX_COPIES) continue
             if (intensity[other] < 0 || abs(intensity[other] - intensity[bar]) > REPEAT_INTENSITY) continue
+            if ((buildProgress[other] >= 0) != (buildProgress[bar] >= 0)) continue
             val similarity = similarity(byBar[bar], byBar[other]) ?: continue
             if (similarity < REPEAT_SIMILARITY) continue
             if (best == null || similarity > bestSimilarity) {
-                best = rhythm
+                best = other
                 bestSimilarity = similarity
             }
         }
@@ -489,6 +689,52 @@ private class SongMap(
         if (before != null && point.position - before.position < unit - EPSILON) return false
         if (after != null && after.position - point.position < unit - EPSILON) return false
         return true
+    }
+
+    /** How much a tile is worth keeping when a stretch is too busy: strong ones and beats most. */
+    private fun keepWeight(point: Point): Double = point.strength * KEEP_BY_LEVEL[point.level]
+
+    /**
+     * Keeps every stretch playable at the level's speed (§7.7): runs of back-to-back rows at most as
+     * long as the row length allows (shorter rows, shorter runs), and at most the level's peak
+     * effort in any [PEAK_SECONDS] seconds. The weakest tiles
+     * go first.
+     */
+    private fun limit(chosen: TreeMap<Double, Point>, rules: Rules, unit: Double) {
+        val rowMs = unit * grid.beatSeconds * 1000
+        val longest = (rules.runRows * (rowMs / REFERENCE_ROW_MS).pow(2)).roundToInt().coerceIn(MIN_RUN, MAX_RUN)
+        while (true) {
+            val list = chosen.values.toList()
+            var start = 0
+            var cut: Point? = null
+            for (k in 1..list.size) {
+                if (k < list.size && list[k].position - list[k - 1].position <= unit + EPSILON) continue
+                if (k - start > longest) {
+                    cut = (start + 1..min(start + longest, k - 2)).map { list[it] }.minByOrNull { keepWeight(it) }
+                    break
+                }
+                start = k
+            }
+            if (cut == null) break
+            chosen.remove(cut.position)
+        }
+        val expectedDoubles = rules.doubleShare * (1 + DRIVE_DOUBLES * drive)
+        val most = floor(rules.peakEffort * PEAK_SECONDS / (1 + (DOUBLE_EFFORT - 1) * expectedDoubles)).toInt()
+        val window = PEAK_SECONDS
+        while (true) {
+            val list = chosen.values.toList()
+            var start = 0
+            var cut: Point? = null
+            for (k in list.indices) {
+                while (list[k].time - list[start].time >= window) start++
+                if (k - start + 1 > most) {
+                    cut = (start..k).map { list[it] }.minByOrNull { keepWeight(it) }
+                    break
+                }
+            }
+            if (cut == null) break
+            chosen.remove(cut.position)
+        }
     }
 
     /**
@@ -523,8 +769,8 @@ private class SongMap(
      * In a song whose sound rings on, a tile whose note keeps sounding for a beat or more may swallow
      * the weaker tiles under it (up to the next one at least [SWALLOW] as strong) and become a long
      * tile, as players hold a ballad's notes. How often: the level's legato times the song's sustain;
-     * only for attacks that ring themselves (not a drum over a held pad) and outside the song's most
-     * intense bars.
+     * only for attacks that ring themselves (not a drum hit over a held pad) and outside the song's
+     * most intense bars.
      */
     private fun legato(chosen: List<Point>, holds: DoubleArray, rules: Rules, unit: Double, random: Random): Pair<List<Point>, DoubleArray> {
         val chance = rules.legato * sustain
@@ -541,7 +787,7 @@ private class SongMap(
             val roll = random.nextDouble()
             // Only notes that ring themselves, and not at the song's most intense, where the groove counts.
             val rings = point.persistence >= LEGATO_PERSISTENCE && intensity[point.bar] <= LEGATO_INTENSITY
-            if (hold == 0.0 && point.level <= 2 && rings && roll < chance) {
+            if (hold == 0.0 && point.level <= 1 && rings && roll < chance) {
                 var k = i + 1
                 while (k < chosen.size && chosen[k].position - point.position < MAX_HOLD_BEATS && chosen[k].strength < SWALLOW * point.strength) k++
                 val end = if (k < chosen.size) chosen[k].position else lastPosition
@@ -559,6 +805,18 @@ private class SongMap(
             i = next
         }
         return Pair(keptPoints, keptHolds.toDoubleArray())
+    }
+
+    /** The song's last tile rings on to the end, as Magic Tiles 3's charts end, when its sound lasts. */
+    private fun finalNote(chosen: List<Point>, holds: DoubleArray, unit: Double) {
+        val last = chosen.lastIndex
+        if (last < 0 || holds[last] > 0.0 || tuning.holds <= 0.0) return
+        val point = chosen[last]
+        val room = min(lastPosition - point.position, MAX_HOLD_BEATS)
+        val least = max(1.0, 2 * unit)
+        if (room < least - EPSILON) return
+        val beats = floor(soundsFor(point, room) / unit + EPSILON) * unit
+        if (beats >= least - EPSILON) holds[last] = beats
     }
 
     /** How many beats (up to [limit]) the sound at [point] stays within [ChartTuning.holdFade] of its attack. */
@@ -637,7 +895,8 @@ private class SongMap(
 
     /**
      * Which chosen tiles become doubles: the strongest accents on beats, more of them in songs that
-     * drive, the downbeat of a sparse bar and of a bar that jumps in intensity counting extra; spread out.
+     * drive; the first beat of a drop or of the climax first of all, then downbeats of sparse bars,
+     * of bars that jump in intensity and of the climax counting extra; spread out.
      */
     private fun doubles(chosen: List<Point>, holds: DoubleArray, rules: Rules): BooleanArray {
         val doubles = BooleanArray(chosen.size)
@@ -653,7 +912,9 @@ private class SongMap(
                 accent *= 1.15
                 if (bar > 0 && intensity[bar] - intensity[bar - 1] >= 0.2) accent *= 1.5
                 if (perBar[bar] <= 2) accent *= 1.3
+                if (partStart[bar]) accent *= PART_ACCENT
             }
+            if (roleOfBar[bar] == Section.Role.CLIMAX) accent *= 1.3
             Pair(i, accent)
         }.sortedByDescending { it.second }
         val taken = java.util.TreeSet<Double>()
@@ -673,17 +934,60 @@ private class SongMap(
     }
 
     /**
-     * Lanes, as a route a player can read. A bar whose rhythm, doubles, long tiles and tune repeat
-     * an earlier bar's gets that bar's lanes again (a bar without a tune may get them mirrored).
-     * Otherwise each tile steps from the last: up and down with the melody when it has one, within
-     * the range the tune spans; else on in the same direction or back, climbing and turning
-     * through quick runs, mostly one lane at a time and now and then two. Back-to-back rows never
-     * share a lane and (with [ChartTuning.alternate]) switch between odd and even lanes; after a
-     * pause a lane may come again. Doubles are two lanes apart.
+     * Which tiles are slides: some taps right where a long tile ends (on levels with slides) are
+     * reached by sliding the finger into the lane beside it, always when the tune steps there (a
+     * semitone or two) and otherwise about [SLIDE_SHARE] of the time, less right after another
+     * slide. The rest go to the other hand's lanes ([route]). Without slides, a long tile that would
+     * end right at the next tile ends a row earlier, if it stays two rows long, so the hand gets a
+     * moment ([holds] changes).
      */
-    private fun route(chosen: List<Point>, holds: DoubleArray, doubles: BooleanArray, unit: Double, random: Random): List<Tile> {
+    private fun slides(chosen: List<Point>, holds: DoubleArray, doubles: BooleanArray, rules: Rules, unit: Double, random: Random): BooleanArray {
+        val slides = BooleanArray(chosen.size)
+        for (i in 0 until chosen.size - 1) {
+            if (holds[i] <= 0.0) continue
+            val next = i + 1
+            val gap = chosen[next].position - (chosen[i].position + holds[i])
+            if (gap >= 0.5 * unit) continue
+            val eligible = rules.slides && !doubles[next] && !doubles[i]
+            var slid = false
+            if (eligible) {
+                val held = chosen[i].pitch
+                val pitch = chosen[next].pitch
+                val step = if (held.isNaN() || pitch.isNaN()) Float.NaN else abs(foldOctave(pitch, held) - held)
+                val glide = !step.isNaN() && step in SLIDE_STEP_SEMITONES
+                val share = if (slides[i]) SLIDE_SHARE / 2 else SLIDE_SHARE
+                slid = glide || random.nextDouble() < share
+            }
+            if (slid) {
+                slides[next] = true
+            } else if ((!rules.slides || doubles[next]) && holds[i] - unit >= 2 * unit - EPSILON) {
+                holds[i] -= unit
+            }
+        }
+        return slides
+    }
+
+    /**
+     * Lanes, as a route a player can read. A bar whose rhythm, doubles, long tiles, slides and tune
+     * repeat an earlier bar's gets that bar's lanes again, every other time shifted a lane (or, with
+     * no tune, mirrored), and never three bars running (§7.9). Otherwise each tile steps from the
+     * last: up and down with the melody when it has one, within the range the tune spans; else on in
+     * the same direction or back, climbing and turning through quick runs, mostly one lane at a time
+     * and now and then two. A slide goes to the lane paired with its long tile's (0 and 1, 2 and 3);
+     * any other tile right at a long tile's end goes to the other hand's lanes.
+     * Back-to-back rows never share a lane and (with [ChartTuning.alternate]) switch between odd and
+     * even lanes; after a pause a lane may come again. Doubles are two lanes apart.
+     */
+    private fun route(draft: Draft, unit: Double, random: Random): List<Tile> {
+        val chosen = draft.points
+        val holds = draft.holds
+        val doubles = draft.doubles
+        val slides = draft.slides
         val lanes = arrayOfNulls<IntArray>(chosen.size)
         val patterns = HashMap<List<Int>, List<IntArray>>()
+        val seenAt = HashMap<List<Int>, Int>()
+        var lastSignature: List<Int>? = null
+        var running = 0
         var previous = intArrayOf(random.nextInt(LANES))
         var previousEnd = Double.NEGATIVE_INFINITY
         var direction = if (random.nextBoolean()) 1 else -1
@@ -695,21 +999,34 @@ private class SongMap(
         while (start < chosen.size) {
             var end = start
             while (end < chosen.size && chosen[end].bar == chosen[start].bar) end++
-            val signature = signature(chosen, holds, doubles, unit, start, end)
-            val known = if (end - start >= 2 && tuning.repeatBars > 0.0) patterns[signature] else null
+            val signature = signature(chosen, holds, doubles, slides, unit, start, end)
+            running = if (signature == lastSignature) running + 1 else 1
+            lastSignature = signature
+            val known = if (end - start >= 2 && tuning.repeatBars > 0.0 && running < MAX_SAME_LANES) patterns[signature] else null
             val touchingStart = chosen[start].position - previousEnd < 0.5 * unit
             val tuneless = (start until end).all { chosen[it].pitch.isNaN() }
-            val reuse = known?.let { pattern ->
-                val variants = if (tuneless) listOf(pattern, mirrored(pattern)) else listOf(pattern)
+            val sliding = (start until end).any { slides[it] }
+            // Magic Tiles 3 repeats a bar's lanes one or two bars later and mirrors them further away
+            // (round 5's video study): so does the route.
+            var reuse = known?.let { pattern ->
+                val distance = chosen[start].bar - (seenAt[signature] ?: chosen[start].bar)
+                val other = if (tuneless) mirrored(pattern) else if (!sliding) shifted(pattern) else null
+                val variants = if (other != null && distance >= MIRROR_AFTER_BARS) listOf(other, pattern) else listOf(pattern)
                 variants.firstOrNull { variant -> !touchingStart || follows(variant[0], previous) }
             }
+            var previousHeld = start > 0 && holds[start - 1] > 0.0
             for (k in start until end) {
                 val point = chosen[k]
                 val touching = point.position - previousEnd < 0.5 * unit
                 val pitch = point.pitch
                 if (!pitch.isNaN()) melody.addLast(Pair(point.time, pitch))
                 while (melody.isNotEmpty() && melody.first().first < point.time - MELODY_WINDOW_SECONDS) melody.removeFirst()
+                val reused = reuse?.get(k - start)
+                val slideLane = if (slides[k] && previous.size == 1) previous[0] xor 1 else -1
+                // A pattern that no longer fits (after a slide or a long tile) gives way to the route.
+                if (reused != null && ((touching && !(if (previousHeld) afterHold(reused, previous) else follows(reused, previous))) || (slideLane >= 0 && (reused.size != 1 || reused[0] != slideLane)))) reuse = null
                 val laneSet: IntArray = when {
+                    slideLane >= 0 -> intArrayOf(slideLane)
                     reuse != null -> reuse[k - start]
                     doubles[k] -> {
                         val free = DOUBLE_PAIRS.filter { pair -> pair.none { it in previous } }
@@ -725,15 +1042,18 @@ private class SongMap(
                             wanted = if (change > 0.5f) 1 else if (change < -0.5f) -1 else 0
                             if (abs(change) >= JUMP_SEMITONES / max(tuning.jumps, 0.1)) step = 2
                         } else {
-                            val keeps = if (touching) RUN_KEEPS_DIRECTION else WALK_KEEPS_DIRECTION
+                            // Build-ups climb: quick runs keep their direction there.
+                            val keeps = if (touching) (if (buildProgress[point.bar] >= 0) BUILD_KEEPS_DIRECTION else RUN_KEEPS_DIRECTION) else WALK_KEEPS_DIRECTION
                             wanted = if (random.nextDouble() < keeps) direction else -direction
                             if (!touching && random.nextDouble() < WALK_JUMP_CHANCE * tuning.jumps) step = 2
                         }
+                        // After a long tile the hand moves on: one, two or three lanes about equally often.
+                        if (previousHeld) step = 1 + random.nextInt(LANES - 1)
                         val target = if (tuning.laneMelody > 0) melodyTarget(melody, pitch) else -1
                         var best = -1
                         var bestScore = Double.NEGATIVE_INFINITY
                         for (lane in 0 until LANES) {
-                            if (touching && !follows(intArrayOf(lane), previous)) continue
+                            if (touching && (if (previousHeld) !afterHold(intArrayOf(lane), previous) else !follows(intArrayOf(lane), previous))) continue
                             if (!touching && lane in previous && random.nextDouble() >= SAME_LANE_CHANCE) continue
                             val delta = lane - last
                             var score = when {
@@ -741,7 +1061,7 @@ private class SongMap(
                                 else -> if (abs(delta) == 1) 1.0 else if (delta == 0) 0.3 else 0.0
                             }
                             score -= 0.6 * abs(abs(delta) - step)
-                            if (abs(delta) == LANES - 1) score -= 1.0
+                            if (abs(delta) == LANES - 1 && step < LANES - 1) score -= 1.0
                             if (target >= 0) score -= 0.6 * tuning.laneMelody * abs(lane - target)
                             score -= tuning.variety * recent.count { it == lane }
                             score += random.nextDouble() * 0.3
@@ -762,27 +1082,36 @@ private class SongMap(
                 while (recent.size > RECENT_LANES) recent.removeFirst()
                 previous = laneSet
                 previousEnd = point.position + max(unit, holds[k])
+                previousHeld = holds[k] > 0.0
                 if (!pitch.isNaN()) {
                     previousPitch = pitch
                     previousPitchTime = point.time
                 }
             }
-            if (reuse == null && end - start >= 2) patterns.putIfAbsent(signature, (start until end).map { lanes[it]!! })
+            if (end - start >= 2) patterns.putIfAbsent(signature, (start until end).map { lanes[it]!! })
+            seenAt[signature] = chosen[start].bar
             start = end
         }
         val tiles = ArrayList<Tile>(chosen.size + chosen.size / 8)
         for (k in chosen.indices) {
             val laneSet = lanes[k] ?: continue
             for (lane in laneSet) {
-                tiles.add(Tile(beat = round6(chosen[k].position), lane = lane, hold = if (laneSet.size == 1) round6(holds[k]) else 0.0))
+                tiles.add(
+                    Tile(
+                        beat = round6(chosen[k].position),
+                        lane = lane,
+                        hold = if (laneSet.size == 1) round6(holds[k]) else 0.0,
+                        slide = slides[k] && laneSet.size == 1,
+                    ),
+                )
             }
         }
         tiles.sortWith(compareBy<Tile> { it.beat }.thenBy { it.lane })
         return tiles
     }
 
-    /** A bar's rhythm for [route]: each tile's place in the bar, whether it is a double, how many rows it is held, and its note against the bar's first. */
-    private fun signature(chosen: List<Point>, holds: DoubleArray, doubles: BooleanArray, unit: Double, start: Int, end: Int): List<Int> {
+    /** A bar's rhythm for [route]: each tile's place in the bar, double, slide, how many rows it is held, and its note against the bar's first. */
+    private fun signature(chosen: List<Point>, holds: DoubleArray, doubles: BooleanArray, slides: BooleanArray, unit: Double, start: Int, end: Int): List<Int> {
         var first = Float.NaN
         for (k in start until end) {
             if (!chosen[k].pitch.isNaN()) {
@@ -794,7 +1123,7 @@ private class SongMap(
         for (k in start until end) {
             val point = chosen[k]
             out.add(point.barStep)
-            out.add((if (doubles[k]) 1 else 0) + 2 * (holds[k] / unit).roundToInt())
+            out.add((if (doubles[k]) 1 else 0) + (if (slides[k]) 2 else 0) + 4 * (holds[k] / unit).roundToInt())
             val pitch = point.pitch
             out.add(if (pitch.isNaN() || first.isNaN()) NO_PITCH else (foldOctave(pitch, first) - first).roundToInt())
         }
@@ -805,8 +1134,25 @@ private class SongMap(
     private fun follows(lanes: IntArray, previous: IntArray): Boolean =
         lanes.none { it in previous } && (!tuning.alternate || lanes.all { lane -> previous.all { (it + lane) % 2 == 1 } })
 
+    /** Whether a row of [lanes] that isn't a slide may come right at the end of a long tile in [previous]: the other hand plays it. */
+    private fun afterHold(lanes: IntArray, previous: IntArray): Boolean =
+        lanes.none { lane -> previous.any { it == lane || it == lane xor 1 } }
+
     private fun mirrored(pattern: List<IntArray>): List<IntArray> =
         pattern.map { row -> IntArray(row.size) { LANES - 1 - row[row.size - 1 - it] } }
+
+    /** [pattern] a lane to the right (or left, when that doesn't fit); null when neither fits. */
+    private fun shifted(pattern: List<IntArray>): List<IntArray>? {
+        val lowest = pattern.minOf { row -> row.min() }
+        val highest = pattern.maxOf { row -> row.max() }
+        val by = when {
+            pattern.any { it.size > 1 } -> return null
+            highest < LANES - 1 -> 1
+            lowest > 0 -> -1
+            else -> return null
+        }
+        return pattern.map { row -> IntArray(row.size) { row[it] + by } }
+    }
 
     /** The lane the melody's pitch points to, within the range it spans over the last seconds; -1 without one. */
     private fun melodyTarget(melody: ArrayDeque<Pair<Double, Float>>, pitch: Float): Int {
@@ -823,10 +1169,22 @@ private class SongMap(
 
     private fun key(position: Double): Long = (position * steps).roundToLong()
 
+    private fun roleFactor(role: Section.Role): Double = when (role) {
+        Section.Role.INTRO -> 0.85
+        Section.Role.CALM -> 0.9
+        Section.Role.GROOVE -> 1.0
+        Section.Role.BUILD_UP -> 1.0
+        Section.Role.DROP -> 1.15
+        Section.Role.CLIMAX -> 1.25
+        Section.Role.BREAK -> 0.8
+        Section.Role.OUTRO -> 0.85
+    }
+
     private companion object {
         val STRAIGHT = doubleArrayOf(0.0, 0.25, 0.5, 0.75, 1.0)
         val SWUNG = doubleArrayOf(0.0, 1.0 / 3, 2.0 / 3, 1.0)
         val LEVEL_WEIGHT = doubleArrayOf(1.25, 1.0, 0.9, 0.7)
+        val KEEP_BY_LEVEL = doubleArrayOf(1.6, 1.3, 1.0, 0.8)
         val NEIGHBOUR_BARS = intArrayOf(-4, -2, -1, 1, 2, 4)
         val DOUBLE_PAIRS = listOf(intArrayOf(0, 2), intArrayOf(1, 3))
         const val START_MARGIN = 0.15
@@ -864,10 +1222,44 @@ private class SongMap(
         const val SUSTAIN_DB = 2.5
         const val SUSTAIN_RANGE_DB = 2.0
 
-        /** Bars this alike (cosine of their scores), at most this far back and this different in intensity, share a rhythm. */
-        const val REPEAT_SIMILARITY = 0.98
+        /** Bars this alike (cosine of their scores), at most this far back and this different in intensity, share a rhythm; at most this many copies in a chain. */
+        const val REPEAT_SIMILARITY = 0.985
         const val REPEAT_LOOKBACK_BARS = 16
         const val REPEAT_INTENSITY = 0.2
+        const val MAX_COPIES = 2
+
+        /** The same lanes for at most this many bars running. */
+        const val MAX_SAME_LANES = 3
+
+        /** A repeated bar this many bars or more after the last one gets its lanes mirrored (or shifted). */
+        const val MIRROR_AFTER_BARS = 4
+
+        /** Share of the taps right at a long tile's end that are slides, besides those where the tune steps this many semitones. */
+        const val SLIDE_SHARE = 0.4
+        val SLIDE_STEP_SEMITONES = 0.5f..2.5f
+
+        /** A build-up's bars go from this share of tiles to this one, and their off-beats and finer notes get easier toward the drop. */
+        const val BUILD_FROM = 0.85
+        const val BUILD_TO = 1.35
+        const val BUILD_OFFBEATS = 0.5
+        const val BUILD_FINER = 0.6
+
+        /** How much the first beat of a drop or of the climax wants to be a double. */
+        const val PART_ACCENT = 3.0
+
+        /** Every level's effort is brought within this share of its target, scaling each bar's share of tiles by at most these. */
+        const val EFFORT_MARGIN = 0.12
+        const val MIN_SCALE = 0.3
+        const val MAX_SCALE = 3.0
+        const val SCALE_STEPS = 10
+
+        /** Runs of back-to-back rows: as long as the level allows at this row length, at least and at most these many. */
+        const val REFERENCE_ROW_MS = 215.0
+        const val MIN_RUN = 2
+        const val MAX_RUN = 32
+
+        /** Rows outside the level's accepted lengths count this much against them when choosing. */
+        const val OUTSIDE_PENALTY = 6.0
 
         const val MAX_HOLD_BEATS = 4.0
 
@@ -895,6 +1287,7 @@ private class SongMap(
 
         /** Without a tune: how often the route keeps its direction in a quick run and elsewhere, and jumps a lane. */
         const val RUN_KEEPS_DIRECTION = 0.7
+        const val BUILD_KEEPS_DIRECTION = 0.9
         const val WALK_KEEPS_DIRECTION = 0.6
         const val WALK_JUMP_CHANCE = 0.3
 

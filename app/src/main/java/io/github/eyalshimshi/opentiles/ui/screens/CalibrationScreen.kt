@@ -241,6 +241,7 @@ fun CalibrationScreen(currentOffset: Int, onUse: (Int) -> Unit, onBack: () -> Un
 @Composable
 private fun TapSpread(taps: List<Double>) {
     val accent = LocalNeon.current.accent
+    val muted = Neon.TextMuted
     Row(Modifier.fillMaxWidth()) {
         Canvas(
             Modifier
@@ -249,7 +250,7 @@ private fun TapSpread(taps: List<Double>) {
                 .border(1.dp, accent.copy(alpha = 0.4f)),
         ) {
             val middle = size.width / 2
-            drawLine(Neon.TextMuted, Offset(middle, 4f), Offset(middle, size.height - 4f), strokeWidth = 2f)
+            drawLine(muted, Offset(middle, 4f), Offset(middle, size.height - 4f), strokeWidth = 2f)
             val side = 8.dp.toPx()
             for (tap in taps) {
                 val x = middle + (tap.toFloat() / SHOWN_RANGE_MS * (middle - side)).coerceIn(-middle + side, middle - side)

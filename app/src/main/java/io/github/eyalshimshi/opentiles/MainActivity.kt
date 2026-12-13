@@ -10,15 +10,16 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.eyalshimshi.opentiles.ui.MainViewModel
 import io.github.eyalshimshi.opentiles.ui.OpenTilesApp
-import io.github.eyalshimshi.opentiles.ui.theme.Neon
+import io.github.eyalshimshi.opentiles.ui.components.DesignBackdrop
+import io.github.eyalshimshi.opentiles.ui.theme.LocalDesign
 import io.github.eyalshimshi.opentiles.ui.theme.OpenTilesTheme
 
 class MainActivity : ComponentActivity() {
@@ -26,7 +27,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Always dark: light system-bar icons over the neon-black background.
+        // Light system-bar icons over the dark launch screen, until the design says otherwise.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -38,11 +39,14 @@ class MainActivity : ComponentActivity() {
             val current = settings
             if (current != null) {
                 OpenTilesTheme(current) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(Neon.Background),
-                    ) {
+                    // Light designs get dark system-bar icons, dark ones light icons.
+                    val dark = LocalDesign.current.palette.dark
+                    LaunchedEffect(dark) {
+                        val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                    }
+                    Box(Modifier.fillMaxSize()) {
+                        DesignBackdrop(Modifier.matchParentSize())
                         OpenTilesApp(viewModel, current)
                     }
                 }

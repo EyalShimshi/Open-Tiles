@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,27 +27,42 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.data.FoundSong
+import io.github.eyalshimshi.opentiles.data.FuzzySearch
+import io.github.eyalshimshi.opentiles.data.MusicFolders
+import io.github.eyalshimshi.opentiles.data.SearchIndex
 import io.github.eyalshimshi.opentiles.data.Song
+import io.github.eyalshimshi.opentiles.data.SongFolder
 import io.github.eyalshimshi.opentiles.ui.ScanState
 import io.github.eyalshimshi.opentiles.ui.components.AppIcons
 import io.github.eyalshimshi.opentiles.ui.components.NeonButton
 import io.github.eyalshimshi.opentiles.ui.components.NeonTopBar
+import io.github.eyalshimshi.opentiles.ui.components.SectionTitle
 import io.github.eyalshimshi.opentiles.ui.theme.LocalNeon
 import io.github.eyalshimshi.opentiles.ui.theme.Neon
 import io.github.eyalshimshi.opentiles.ui.theme.NeonShapes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The music scanner: the songs on the phone, to tick and add several at once. */
 @Composable
@@ -72,47 +88,15 @@ fun ScanScreen(
             is ScanState.Found -> if (state.songs.isEmpty()) {
                 Note(stringResource(R.string.scan_none))
             } else {
-                val shown = remember(state, query) {
-                    val text = query.trim()
-                    state.songs.filter { text.isEmpty() || it.title.contains(text, true) || it.artist?.contains(text, true) == true }
-                }
-                val choosable = remember(shown, songs) { shown.filterNot { it.isIn(songs) } }
                 SearchField(query) { query = it }
-                LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                FoundList(
+                    found = state.songs,
+                    songs = songs,
+                    query = query.trim(),
+                    selected = selected,
+                    onSelect = { selected = it },
                     modifier = Modifier.weight(1f),
-                ) {
-                    if (choosable.isNotEmpty()) {
-                        item(key = "all") {
-                            val all = choosable.all { it.uri in selected }
-                            CheckRow(
-                                title = stringResource(R.string.scan_select_all),
-                                summary = null,
-                                checked = all,
-                                enabled = true,
-                                onToggle = {
-                                    val uris = choosable.map { it.uri }.toSet()
-                                    selected = if (all) selected - uris else selected + uris
-                                },
-                            )
-                        }
-                    }
-                    items(shown, key = { it.uri }) { found ->
-                        val added = found.isIn(songs)
-                        CheckRow(
-                            title = found.title,
-                            summary = if (added) {
-                                stringResource(R.string.scan_added)
-                            } else {
-                                listOfNotNull(found.artist, formatDuration(found.durationMs)).joinToString(" · ")
-                            },
-                            checked = added || found.uri in selected,
-                            enabled = !added,
-                            onToggle = { selected = if (found.uri in selected) selected - found.uri else selected + found.uri },
-                        )
-                    }
-                }
+                )
                 NeonButton(
                     text = stringResource(R.string.action_add_selected, selected.size),
                     onClick = { onAdd(state.songs.filter { it.uri in selected }) },
@@ -124,6 +108,190 @@ fun ScanScreen(
                         .padding(16.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * The songs found, by folder: song folders open, then the other audio (recordings, ringtones…) closed, under its own
+ * heading. A search (typos forgiven, [FuzzySearch]) shows only the matching songs, best first, in open folders.
+ */
+@Composable
+private fun FoundList(
+    found: List<FoundSong>,
+    songs: List<Song>,
+    query: String,
+    selected: Set<String>,
+    onSelect: (Set<String>) -> Unit,
+    modifier: Modifier,
+) {
+    val folders = remember(found) { MusicFolders.group(found) }
+    val inList = remember(found, songs) { found.filter { it.isIn(songs) }.mapTo(HashSet()) { it.uri } }
+    // Made searchable once, off the main thread; then searched on every key.
+    val index by produceState<SearchIndex<FoundSong>?>(null, found) {
+        value = withContext(Dispatchers.Default) { SearchIndex(found) { listOf(it.title, it.artist, it.album, it.fileName) } }
+    }
+    val scores by produceState<Map<String, Int>?>(null, index, query) {
+        val search = index
+        value = if (query.isEmpty() || search == null) {
+            null
+        } else {
+            withContext(Dispatchers.Default) {
+                search.search(query)?.associate { hit -> search.items[hit.position].uri to hit.score }
+            }
+        }
+    }
+    val searching = scores != null
+    val shown = remember(folders, scores) { MusicFolders.arrange(folders, scores) }
+    // Folders opened or closed by the player: without a search, and in this search (every folder with a match starts open).
+    var toggled by remember { mutableStateOf(emptySet<String>()) }
+    var toggledInSearch by remember(scores) { mutableStateOf(emptySet<String>()) }
+    fun isOpen(folder: SongFolder): Boolean =
+        if (searching) folder.key !in toggledInSearch else (!folder.other) != (folder.key in toggled)
+    fun toggle(folder: SongFolder) {
+        if (searching) toggledInSearch = toggledInSearch.toggled(folder.key) else toggled = toggled.toggled(folder.key)
+    }
+    // Select all: the songs in sight (in open folders), not in the list yet.
+    val choosable = shown.filter(::isOpen).flatMap { it.songs }.filter { it.uri !in inList }
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier,
+    ) {
+        if (shown.isEmpty()) {
+            item(key = "none") { Note(stringResource(R.string.scan_no_matches)) }
+        }
+        if (choosable.isNotEmpty()) {
+            item(key = "all") {
+                val all = choosable.all { it.uri in selected }
+                CheckRow(
+                    title = stringResource(R.string.scan_select_all),
+                    summary = null,
+                    checked = all,
+                    enabled = true,
+                    onToggle = {
+                        val uris = choosable.map { it.uri }.toSet()
+                        onSelect(if (all) selected - uris else selected + uris)
+                    },
+                )
+            }
+        }
+        var otherHeading = false
+        for (folder in shown) {
+            if (folder.other && !otherHeading) {
+                otherHeading = true
+                item(key = "other") { SectionTitle(stringResource(R.string.scan_other_audio)) }
+            }
+            val open = isOpen(folder)
+            item(key = "folder:${folder.key}") {
+                val free = folder.songs.filter { it.uri !in inList }.map { it.uri }.toSet()
+                FolderHeader(
+                    folder = folder,
+                    open = open,
+                    checked = free.isNotEmpty() && selected.containsAll(free),
+                    canSelect = free.isNotEmpty(),
+                    onOpen = { toggle(folder) },
+                    onSelectAll = { all -> onSelect(if (all) selected + free else selected - free) },
+                )
+            }
+            if (open) {
+                items(folder.songs, key = { it.uri }) { song ->
+                    val added = song.uri in inList
+                    CheckRow(
+                        title = song.title,
+                        summary = if (added) {
+                            stringResource(R.string.scan_added)
+                        } else {
+                            listOfNotNull(song.artist, formatDuration(song.durationMs)).joinToString(" · ")
+                        },
+                        checked = added || song.uri in selected,
+                        enabled = !added,
+                        onToggle = { onSelect(selected.toggled(song.uri)) },
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun Set<String>.toggled(key: String): Set<String> = if (key in this) this - key else this + key
+
+/** A folder's heading: its name and number of songs (tap to open or close it), and a check box for all its songs. */
+@Composable
+private fun FolderHeader(
+    folder: SongFolder,
+    open: Boolean,
+    checked: Boolean,
+    canSelect: Boolean,
+    onOpen: () -> Unit,
+    onSelectAll: (Boolean) -> Unit,
+) {
+    val accent = LocalNeon.current.accent
+    val name = folder.name.ifEmpty { stringResource(R.string.scan_folder_top) }
+    val count = pluralStringResource(R.plurals.scan_folder_songs, folder.songs.size, folder.songs.size)
+    val state = stringResource(if (open) R.string.scan_folder_open else R.string.scan_folder_closed)
+    val selectAll = stringResource(R.string.scan_folder_select_all, name)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+            .background(Neon.SurfaceHigh, NeonShapes.Panel)
+            .border(1.dp, accent.copy(alpha = if (open) 0.6f else 0.3f), NeonShapes.Panel),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .weight(1f)
+                .clickable(role = Role.Button, onClick = onOpen)
+                .semantics { stateDescription = state }
+                .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+        ) {
+            Chevron(open, accent)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, color = Neon.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = if (folder.path.contains('/')) "$count · ${folder.path}" else count,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Neon.TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (canSelect) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(48.dp)
+                    .toggleable(value = checked, role = Role.Checkbox, onValueChange = onSelectAll)
+                    .semantics { contentDescription = selectAll },
+            ) {
+                CheckSquare(checked, accent)
+            }
+            Spacer(Modifier.width(4.dp))
+        }
+    }
+}
+
+/** An arrow: down for an open folder, toward the text's end for a closed one. */
+@Composable
+private fun Chevron(open: Boolean, color: Color) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Canvas(Modifier.size(18.dp)) {
+        val stroke = 2.dp.toPx()
+        val w = size.width
+        val h = size.height
+        if (open) {
+            drawLine(color, Offset(w * 0.2f, h * 0.35f), Offset(w * 0.5f, h * 0.65f), stroke)
+            drawLine(color, Offset(w * 0.5f, h * 0.65f), Offset(w * 0.8f, h * 0.35f), stroke)
+        } else {
+            val tip = if (rtl) 0.35f else 0.65f
+            val back = if (rtl) 0.65f else 0.35f
+            drawLine(color, Offset(w * back, h * 0.2f), Offset(w * tip, h * 0.5f), stroke)
+            drawLine(color, Offset(w * tip, h * 0.5f), Offset(w * back, h * 0.8f), stroke)
         }
     }
 }
@@ -159,11 +327,18 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
 
 /** A song (or Select all) with a sharp check square. */
 @Composable
-private fun CheckRow(title: String, summary: String?, checked: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+private fun CheckRow(
+    title: String,
+    summary: String?,
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val accent = LocalNeon.current.accent
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.5f)
             .background(Neon.Surface, NeonShapes.Panel)
@@ -178,17 +353,24 @@ private fun CheckRow(title: String, summary: String?, checked: Boolean, enabled:
             }
         }
         Spacer(Modifier.width(12.dp))
-        Canvas(
-            Modifier
-                .size(22.dp)
-                .border(1.5.dp, accent),
-        ) {
-            if (checked) {
-                drawRect(accent)
-                val stroke = 2.5.dp.toPx()
-                drawLine(Neon.Background, Offset(size.width * 0.22f, size.height * 0.52f), Offset(size.width * 0.42f, size.height * 0.72f), stroke)
-                drawLine(Neon.Background, Offset(size.width * 0.42f, size.height * 0.72f), Offset(size.width * 0.80f, size.height * 0.30f), stroke)
-            }
+        CheckSquare(checked, accent)
+    }
+}
+
+/** A sharp check square, filled with a tick when [checked]. */
+@Composable
+private fun CheckSquare(checked: Boolean, accent: Color) {
+    val tick = Neon.OnAccent
+    Canvas(
+        Modifier
+            .size(22.dp)
+            .border(1.5.dp, accent),
+    ) {
+        if (checked) {
+            drawRect(accent)
+            val stroke = 2.5.dp.toPx()
+            drawLine(tick, Offset(size.width * 0.22f, size.height * 0.52f), Offset(size.width * 0.42f, size.height * 0.72f), stroke)
+            drawLine(tick, Offset(size.width * 0.42f, size.height * 0.72f), Offset(size.width * 0.80f, size.height * 0.30f), stroke)
         }
     }
 }

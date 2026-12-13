@@ -13,9 +13,13 @@ enum class Difficulty { EASY, NORMAL, HARD, HARDEST }
  * One tile. [beat] is where it sits on the song's beat grid, counted from the first beat (12.5 is
  * halfway between beats 12 and 13), so it lands on the music however the tempo moves. [hold] is
  * how many beats a long tile lasts; 0 for a tap tile.
+ *
+ * A [slide] tile (chart version 8) is reached by sliding the finger from the long tile that ends
+ * where it starts, in the lane next to it: lanes 0 and 1, or 2 and 3, never across the middle. It
+ * can also be tapped.
  */
 @Serializable
-data class Tile(val beat: Double, val lane: Int, val hold: Double = 0.0) {
+data class Tile(val beat: Double, val lane: Int, val hold: Double = 0.0, val slide: Boolean = false) {
     val isHold: Boolean get() = hold > 0.0
     val endBeat: Double get() = beat + hold
 }

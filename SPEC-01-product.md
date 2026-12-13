@@ -31,7 +31,7 @@ Research on 2026-11-29 (GitHub, F-Droid, Google Play, papers). Full notes are in
 1. Any song file on the phone becomes a fun, playable chart, without internet.
 2. Charts feel musical: taps land on what you hear, lanes follow the melody, difficulty is fair.
 3. Calm, native Material 3 design in English and Hebrew ([DESIGN-PHILOSOPHY.md](DESIGN-PHILOSOPHY.md)).
-4. Private by construction: no network; the only permissions are vibration and, for the music scanner, reading the phone's music.
+4. Private by construction: nothing about the player leaves the phone; the network only for a daily update check that can be turned off (D-51); the permissions are vibration, internet (for that check) and, for the music scanner, reading the phone's music.
 
 **Non-goals (for now):** online song catalogs or downloads; sharing charts or songs; leaderboards or accounts; streaming services; a chart editor.
 
@@ -153,13 +153,39 @@ Settings → Tuning → Tile Lab: every rule of the tile maker on a control (D-3
 Watch demo shows the attacks (three bands) and melody notes the analysis heard, scrolling with the tiles, with a legend; a toggle in the demo's heads-up display, on by default (D-38).
 
 ### F-26 Hardest (P1, done in v0.3, #4)
-A fourth level: rows aimed at 165 ms (16th notes up to about 110 BPM), almost every row filled in loud bars, more doubles; at least 4 tiles per second in every bar that isn't near-silent. Hard gets at least 2.5 (D-39).
+A fourth level: rows aimed at 165 ms (16th notes up to about 110 BPM), almost every row filled in loud bars, more doubles; at least 4 tiles per second in every bar that isn't near-silent. Hard gets at least 2.5 (D-39). *Since version 7:* Hard follows the song; Hardest keeps at least 3 a second (2.5 since version 8, where every level also has an effort target, F-32).
 
 ### F-27 Even volume (P1, done in v0.3, #5)
 Songs play at about the same loudness (D-40); a game volume slider (0–100%). Settings → Sound.
 
 ### F-29 Find songs on this phone (P1, done in v0.3)
 A button under Add a song opens the music scanner: every music file of 10 s or more that Android's media store knows, by title, with search, select all, and the songs already in the list dimmed ("In your songs": the same file, or the same title and length). **Add selected (n)** adds the ticked songs, analyzed one after another. The read-audio permission is asked the first time; without it, the scanner explains and offers to ask again (D-43).
+- **By folder** (round 5): a heading per folder (its name, number of songs and path; tap to fold; a check box for all its songs), folders by name; folders that look like recordings or other audio (call and voice recordings, ringtones, notifications, alarms, podcasts, WhatsApp and Telegram audio) last, folded, under **Other audio**. *Select all* takes the songs in open folders.
+- **Forgiving search** (round 5): every word typed must match a word of the title, artist, album or file name, as the word, its start, inside it (3+ letters) or with a typo (one in 4–7 letters, two from 8); case, accents, niqqud, Hebrew final letters and punctuation don't count. Best matches first (the word before its start before inside it before typos; title before artist before the rest), in open folders.
+
+### F-31 Updates inside the app (P1, round 5)
+Once a day Open Tiles asks GitHub whether a newer build is out; a card on Home (**Update** / **Later**) and Settings → About offer it; *Update* opens the APK in the browser, and the app never installs anything itself. *Check for updates* in About asks at once; *Check for updates automatically* (on by default) turns the daily check off (D-51).
+
+### F-32 Every song equally hard (P0, round 5)
+Each level plays at about the same effort on every song (tiles a second, doubles counting extra) and never gets fast and crowded at once: limits on runs of back-to-back tiles and on the busiest four seconds. The song dialog shows each level's stars and tiles a second, played or not. Tile Lab: *Even levels* (D-53).
+
+### F-33 One speed per song (P0, round 5)
+The board scrolls at one speed from the first tile to the last; only the number of tiles changes (D-52).
+
+### F-34 The song's parts (P1, round 5)
+The tile maker finds the song's intro, build-ups, drops, climax, breaks and outro and shapes the tiles by them: build-ups grow toward the drop, the climax is fullest. X-ray shows the parts. Tile Lab: *Song shape* (D-54).
+
+### F-35 Slides (P1, round 5)
+On Normal, Hard and Hardest some taps at a long tile's end are slides: keep the finger down and slide it into the lane beside (1 ↔ 2 or 3 ↔ 4). Tile Lab: *Slides* (D-55).
+
+### F-36 Designs to try (P1, round 5)
+Settings → Design: 30 designs in 12 families with live previews; a tap applies one to every screen and the board. Neon stays the default (D-61).
+
+### F-37 Game screen, round 5 (P1)
+- A tap on an empty lane is a mistake in every mode (D-58).
+- The pause button works before Start: **Start**, **Close**, **Back to songs** (D-59).
+- Long tiles light a row above the finger and flash with rings when held to the end (D-56).
+- X-ray adds beat and bar lines, the parts, bar intensity, why each tile is there and the level's rating (D-60).
 
 ### F-30 Deleted songs leave the list (P1, done in v0.3, #6)
 Songs whose file was deleted from the phone are removed on the next start or return to the app; songs recorded in Tap Studio stay, marked missing (D-44).
@@ -171,7 +197,7 @@ Classic mode: 1 to 9 lives (default 1, Piano Tiles' rule); a mistake takes one a
 
 | Area | Requirement |
 |---|---|
-| Privacy | No permissions; no network access; nothing leaves the phone |
+| Privacy | Permissions: music (asked, for the scanner), vibration and internet (granted at install); the network only for the update check (off with a switch); nothing about the player leaves the phone |
 | Performance | 60 fps (or the screen's rate) while playing; tile making off the main thread; app start under 1 s on a mid-range phone |
 | Sync | Tiles follow the audio's presentation timestamps; a user offset covers what Android can't measure |
 | Size | About 40 MB since v0.2 (build 3: 40.0 MB; the beat model and ONNX Runtime for three ABIs, accepted by the owner); native libraries compressed |

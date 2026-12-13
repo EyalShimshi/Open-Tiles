@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The game screen's words (round 5): X-ray's song summary, parts and tile reasons. -->
+<resources>
+    <string name="xray_bpm">\u2068%1$d BPM\u2069</string>
+    <string name="xray_drives">סוחף</string>
+    <string name="xray_rings">מהדהד</string>
+    <string name="xray_rating">\u2068%1$s★\u2069 · %2$s אריחים בשנייה · שיא %3$s</string>
+    <string name="xray_section_intro">פתיחה</string>
+    <string name="xray_section_calm">רגוע</string>
+    <string name="xray_section_groove">גרוב</string>
+    <string name="xray_section_build_up">בנייה</string>
+    <string name="xray_section_drop">דרופ</string>
+    <string name="xray_section_climax">שיא</string>
+    <string name="xray_section_break">הפוגה</string>
+    <string name="xray_section_outro">סיום</string>
+    <string name="xray_reason_attack">מכה</string>
+    <string name="xray_reason_melody">מנגינה</string>
+    <string name="xray_reason_repeat">חזרה</string>
+    <string name="xray_reason_anchor">עוגן</string>
+    <string name="xray_reason_fill">מילוי</string>
+    <string name="xray_reason_build">בנייה</string>
+</resources>

@@ -2,7 +2,7 @@
 
 **Play your own music as tiles.** Pick any song on your phone and Open Tiles turns it into a Piano Tiles–style game, right on the device: a neural beat tracker finds the song's beat, every tile lands on it, and you tap each one as it reaches the line.
 
-Free and open source (GPL-3.0-or-later). No ads, no accounts, no internet.
+Free and open source (GPL-3.0-or-later). No ads, no accounts; online only to check for updates, which you can switch off.
 
 [![Build APK](https://github.com/EyalShimshi/Open-Tiles/actions/workflows/build.yml/badge.svg)](https://github.com/EyalShimshi/Open-Tiles/actions/workflows/build.yml)
 
@@ -11,17 +11,19 @@ Free and open source (GPL-3.0-or-later). No ads, no accounts, no internet.
 - **Any song you have:** MP3, M4A/AAC, Ogg, Opus, FLAC or WAV, picked with Android's file picker (several at once), or shared to Open Tiles ("Share" / "Open with") from your music or file app.
 - **Tiles on the beat:**
   - **Beat This!**, a 2024 neural beat tracker, finds every beat and bar on your phone;
-  - songs with a steady tempo get a perfectly even beat grid, and tiles only ever sit on it;
+  - songs with a steady tempo get a perfectly even beat grid, and tiles only ever sit on it; every song scrolls at one speed from start to end;
   - tiles go where you'd drum along: on the song's main rhythm, sparse in calm parts and full in the loud ones, with the same rhythm for bars that sound alike; the tile maker was rebuilt on the owner's own Tap Studio sheets, and Hard plays like his natural tapping ([how it works](HOW-IT-WORKS.md));
-  - lanes make a route you can learn: repeated bars repeat their lanes, otherwise they follow the melody (higher notes to the right) or climb and trill; ringing notes become long tiles (more in ballads), big accents double tiles.
+  - **every song equally hard on the same level**: each level aims for the same effort on every song (tiles a second, doubles counting extra), never fast and crowded at once, with a star rating per level in the song's details;
+  - the tiles follow the song's story: sparser intros and breaks, build-ups that grow toward the drop, the fullest tiles in the climax;
+  - lanes make a route you can learn: repeated bars repeat their lanes, otherwise they follow the melody (higher notes to the right) or climb and trill; ringing notes become long tiles (more in ballads), and a tap at a long tile's end may be a **slide**: keep your finger down and slide it into the lane beside; big accents double tiles.
 - **Plays like the classics:** every tile is one row tall and rows are a fixed slice of the beat, so tiles stack when the notes are back to back. Easy, Normal, Hard and Hardest; Hardest stays busy on every song.
 - **Play your way:** forgiving by default, or **Classic mode** with Piano Tiles' rules (tap the lowest tile first; a tile that gets away, or a tap on the empty board, ends the game), with 1 to 9 lives. Slower or faster tiles. Every song at about the same volume.
 - **Timing you can trust:** **Watch demo** plays a song by itself with a tick on every tile, mixed into the music, so you can hear that the tiles sit on the beat. **Calibrate timing** measures your headphones' delay as you tap along to a metronome.
 - **Tap Studio:** tap your own sheet of any song on a blank board while it plays (keep a finger down for a long tile), then play it like any level. **Share my taps** sends your sheets, with what the app made of each song, to help tune the tile maker ([TUNING.md](TUNING.md)).
-- **Tile Lab and X-ray:** every rule of the tile maker on a slider, tried out on a song in an instant and applied to all; Watch demo shows the drum hits and melody notes the app heard, so you can see what the tiles follow.
+- **Tile Lab and X-ray:** every rule of the tile maker on a slider, tried out on a song in an instant and applied to all; Watch demo shows the drum hits and melody notes the app heard, the song's parts, and why each tile is there.
 - **Scores:** Perfect, Great and Good (3, 2 and 1 points), hold bonuses, streaks, 1 to 3 stars and your best per song and level.
 - **Tiles you can feel:** a tile you hit is pressed in under your finger, then shatters into sharp shards, with a diamond shockwave and a flash of light up its lane from your fingertip; long tiles glow while you hold them and shatter on the line when held to the end; a mistake jolts the board. Your phone taps back: a light vibration on every hit, a tick on each beat of a long tile, and a heavier buzz on mistakes (Settings → Vibrate on hits).
-- **Neon look:** dark, glowing and sharp, in eight neon colors; boards in Neon, Classic (black on white) or the colors of the song's artwork. Effects can be turned off.
+- **30 designs to try:** today's **Neon** look (dark, glowing and sharp, in eight neon colors; boards in Neon, Classic black on white, or the colors of the song's artwork) stays the default, and Settings → Design has 29 more, each changing every screen and the board: synthwave and vaporwave, retro arcade and a handheld's greens, grand piano and ivory keys, minimal and Swiss, paper and daylight, black and gold, velvet, forest, ocean and pastel, a green terminal and an amber monitor, frosted glass and aurora, bubblegum and soda (rounded), comic and pop art. Each card in the gallery is a live preview of its board, fonts and buttons; a tap applies it at once. Effects can be turned off.
 - **English and Hebrew.**
 - **A built-in song** to play at once: Beethoven's "Ode to Joy", synthesized by the app.
 
@@ -32,6 +34,7 @@ How the tiles are made, in plain language: [HOW-IT-WORKS.md](HOW-IT-WORKS.md).
 Open Tiles runs on Android 8.0 and newer (ARM phones, 64- or 32-bit; x86-64 emulators and Chromebooks).
 
 - **On your phone:** open the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases), open the newest build and tap the `.apk` file. Allow installing from your browser when Android asks; if Play Protect asks, choose *Install anyway*.
+- **Updates:** once a day Open Tiles asks GitHub whether a newer build is out, and offers it on the home screen and in **Settings → About**. *Update* opens the new `.apk` in your browser; open the downloaded file to install it over the app. Open Tiles never downloads or installs anything itself. If Android refuses the update, uninstall Open Tiles first (early builds were signed with different keys).
 - **Automatic updates:** in [Obtainium](https://github.com/ImranR98/Obtainium), add `https://github.com/EyalShimshi/Open-Tiles` and turn on *Include prereleases*.
 - **From a computer:** `adb install -r open-tiles-<number>.apk`.
 
@@ -39,9 +42,9 @@ The APK is about 40 MB: it carries the beat-tracking model and the engine that r
 
 ## How to play
 
-1. Tap **Add a song** and pick song files (or share one to Open Tiles), or **Find songs on this phone** to tick songs from your music. Open Tiles listens to each whole song; this takes from a few seconds to a couple of minutes a song.
-2. Choose Easy, Normal or Hard at the top, then tap the song.
-3. Tap **Start**. Tap each tile as it reaches the line, in time with the music. Hold long tiles until they end. Never tap the empty board in Classic mode.
+1. Tap **Add a song** and pick song files (or share one to Open Tiles), or **Find songs on this phone** to tick songs from your music, listed by folder (recordings, ringtones and voice messages last, folded away) with a search that forgives small typos. Open Tiles listens to each whole song; this takes from a few seconds to a couple of minutes a song.
+2. Choose Easy, Normal, Hard or Hardest at the top, then tap the song.
+3. Tap **Start** (or the pause button to leave). Tap each tile as it reaches the line, in time with the music. Hold long tiles until they end; where a slide follows, slide your finger into the next lane. A tap on an empty lane is a mistake.
 4. Long-press a song for its details, best scores, **Watch demo**, **Tap Studio** and *Make tiles again*.
 
 If tiles seem early or late (common with Bluetooth headphones), use **Settings → Calibrate timing**.
@@ -52,7 +55,8 @@ Spotify's developer rules forbid games, syncing its recordings with visuals and 
 
 ## Privacy and permissions
 
-- Open Tiles has **no internet access**; the beat model runs on your phone. It asks for **one permission**, to read the music on your phone, and only if you use **Find songs on this phone**.
+- Open Tiles uses the **internet for one thing only: checking for updates.** Once a day, as you open it, it asks GitHub for the list of its releases (one small request; after a failed one it waits an hour). Nothing about you, your phone or your songs is sent; GitHub sees the request like any visit to a web page (your IP address and the app's version). Turn it off in **Settings → About → Check for updates automatically**: Open Tiles then never goes online by itself, only when you tap *Check for updates*. Android grants the internet permission at install, without asking. The beat model runs on your phone.
+- It asks for **one permission**, to read the music on your phone, and only if you use **Find songs on this phone**.
 - **Vibrate on hits** uses Android's vibration permission, which apps get when they're installed, without asking. Open Tiles only vibrates while you play (never in Watch demo); turn it off in Settings.
 - Songs are opened through Android's file picker, which gives the app access to the files you pick and nothing else. Songs shared from another app are copied into the app's private storage (the sharing app's access ends when Open Tiles closes); removing such a song deletes the copy.
 - Everything stays on your phone: the tiles, artwork and scores are stored in the app's private storage. Removing a song you picked doesn't delete the song file.
@@ -72,6 +76,7 @@ Issues and pull requests are welcome. Bugs, crashes and songs whose tiles feel w
 - **[Beat This!](https://github.com/CPJKU/beat_this)** by Francesco Foscarin, Jan Schlüter and Gerhard Widmer (Johannes Kepler University Linz), "Beat this! Accurate beat tracking without DBN postprocessing", ISMIR 2024. Code and model weights under the MIT license.
 - **[ONNX Runtime](https://onnxruntime.ai/)** by Microsoft (MIT) runs the model on the phone.
 - **[Audiowide](https://fonts.google.com/specimen/Audiowide)** by Astigmatic, under the [SIL Open Font License](licenses/Audiowide-OFL.txt).
+- The designs' fonts, all from [Google Fonts](https://github.com/google/fonts) under the SIL Open Font License (each license is in [app/src/main/assets/licenses/fonts](app/src/main/assets/licenses/fonts)): Amatic SC (Vernon Adams, Ben Nathan, Thomas Jockin), Bangers (Vernon Adams), Bellefair (Nick Shinn, Liron Lavi Turkenich), Bungee (David Jonathan Ross), Chakra Petch (Cadson Demak), Cinzel (Natanael Gama), Comic Neue (Craig Rozynski, Hrant Papazian), DM Serif Display (Colophon Foundry), Fredoka (Milena Brandão, Hafontia), Monoton (Vernon Adams), Press Start 2P (CodeMan38), Righteous (Astigmatic), Rubik (Hubert and Fischer, Meir Sadan, Cyreal, Daniel Grumer, Omaima Dajani), Russo One (Jovanny Lemonad), Secular One (Michal Sahar), Share Tech Mono (Carrois Apostrophe), Silkscreen (Jason Kottke), Space Grotesk (Florian Karsten), Suez One (Michal Sahar), VT323 (Peter Hull) and Varela Round (Joe Prince). Cinzel, Space Grotesk, Fredoka and Rubik are bundled as single static weights made from their variable fonts.
 - **[Gato Tiles](https://github.com/elgatolinux/gato-tiles)** (GPL-3.0): ideas from its published approach (sound-persistence weighting, relative salience, density by loudness, melody lanes, demo mode, metronome calibration) were reimplemented; no code was copied.
 - Onsets use the SuperFlux idea of Sebastian Böck and Gerhard Widmer (DAFx 2013); the fallback beat tracker follows Daniel P. W. Ellis, "Beat Tracking by Dynamic Programming" (2007), as in [librosa](https://librosa.org/).
 - Icons are Google's Material Icons in the Sharp style (Apache-2.0), plus a few drawn by the app.

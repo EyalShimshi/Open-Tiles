@@ -19,6 +19,8 @@ object Timing {
     const val MAX_WINDOW = 400.0
     /** Letting go of a hold this close to its end counts as holding it to the end. */
     const val HOLD_GRACE = 150
+    /** A tap that hits nothing this many windows before a tile in its lane is early, not a mistake (forgiving mode). */
+    const val EARLY_GRACE = 1.5
     /** The most bonus points a long tile gives (one per row it spans). */
     const val MAX_HOLD_BONUS = 10
 }
@@ -32,7 +34,7 @@ sealed interface Failure {
     data class WrongTap(val lane: Int, val beat: Double) : Failure
 }
 
-/** A Classic mistake that cost a life but didn't end the game: when, and where on the board. */
+/** A mistake that didn't end the game: when, and where on the board (lane and beat position). */
 data class Mistake(val timeMs: Double, val lane: Int, val beat: Double)
 
 data class GameResult(
@@ -50,16 +52,20 @@ data class GameResult(
 )
 
 /**
- * The rules of one game: which tile a tap hits and how well, misses, holds, score and combo. Times
- * are song times in ms; positions on the board are beat positions.
+ * The rules of one game: which tile a tap hits and how well, misses, holds, slides, score and
+ * combo. Times are song times in ms; positions on the board are beat positions.
  *
  * A tap hits a tile when the finger is on it (as in Piano Tiles) or when the tile is at the line
- * (within about a row's time). How close to the line it was decides the judgement.
- * - Forgiving (the default): any tile can be hit; a missed tile only breaks the combo.
- * - [classic]: plays like Piano Tiles. Only the lowest row can be hit, touching a later tile does
- *   nothing, and a tap on the empty board at or above that row, or a tile that gets away, is a
- *   mistake. With one life (as in Piano Tiles) the first mistake ends the game; with more, each
- *   takes a life and the song plays on.
+ * (within about a row's time). How close to the line it was decides the judgement. A tile that
+ * gets away, or a tap on the empty board at or above the lowest row still to play, is a mistake:
+ * it breaks the combo and counts as a miss (see [isWrongTap] for the taps that don't count).
+ * - Forgiving (the default): any tile can be hit, and the song plays on after mistakes.
+ * - [classic]: plays like Piano Tiles. Only the lowest row can be hit and touching a later tile
+ *   does nothing. With one life (as in Piano Tiles) the first mistake ends the game; with more,
+ *   each takes a life and the song plays on.
+ *
+ * A slide tile starts where a long tile ends, in the lane beside it: the finger keeping the long
+ * tile can slide into it ([move]), or it can be tapped.
  */
 class GameSession(
     val tiles: List<Tile>,
@@ -79,13 +85,34 @@ class GameSession(
     private val beats = DoubleArray(tiles.size) { tiles[it].beat }
     private val longestBeats = max(tileBeats, tiles.maxOfOrNull { it.hold } ?: 0.0)
     private val slackBeats = tileBeats * TOUCH_SLACK
+
+    /** For each long tile, the slide tile that starts where it ends in the lane beside it; else -1. */
+    private val slides = IntArray(tiles.size) { -1 }.also { slideOf ->
+        for (slide in tiles.indices) {
+            val tile = tiles[slide]
+            if (!tile.slide) continue
+            var index = slide - 1
+            while (index >= 0 && beats[index] >= tile.beat - longestBeats - SLIDE_JOIN) {
+                val hold = tiles[index]
+                if (hold.isHold && hold.lane == (tile.lane xor 1) && abs(hold.endBeat - tile.beat) < SLIDE_JOIN) {
+                    slideOf[index] = slide
+                    break
+                }
+                index--
+            }
+        }
+    }
     private val judgements = arrayOfNulls<Judgement>(tiles.size)
     private val judgedTimes = DoubleArray(tiles.size) { Double.NaN }
     private val holds = ByteArray(tiles.size)
     private val holding = HashMap<Long, Int>()
+
+    /** Fingers still down after their long tile ended, which may slide into its slide tile. */
+    private val sliding = HashMap<Long, Int>()
     private val counts = IntArray(Judgement.entries.size)
     private var offsetSum = 0.0
     private var offsetCount = 0
+    private var lastHitMs = Double.NEGATIVE_INFINITY
 
     /** Every tile before this one has been judged. */
     private var cursor = 0
@@ -103,8 +130,12 @@ class GameSession(
     var livesLeft: Int = lives.coerceAtLeast(1)
         private set
 
-    /** The latest mistake that took a life without ending the game. */
+    /** The latest mistake that didn't end the game. */
     var lastMistake: Mistake? = null
+        private set
+
+    /** Taps on the empty board that counted as mistakes. */
+    var wrongTaps = 0
         private set
 
     val isComplete: Boolean get() = cursor >= tiles.size && holding.isEmpty()
@@ -119,21 +150,49 @@ class GameSession(
     /** A long tile that was let go before its end. */
     fun isBroken(index: Int): Boolean = holds[index] == BROKEN
 
+    /** The slide tile that starts where long tile [index] ends, or -1. */
+    fun slideAfter(index: Int): Int = slides[index]
+
+    /** The bonus points long tile [index] gives when held to its end: one per row, at most [Timing.MAX_HOLD_BONUS]. */
+    fun holdBonus(index: Int): Int = min((tiles[index].hold / tileBeats).roundToInt(), Timing.MAX_HOLD_BONUS)
+
     /**
      * A finger went down in [lane] at [timeMs], on the board at beat position [touchBeat]. When the
      * finger is near the edge of its lane, [neighbor] is the lane next to that edge (else -1): a
-     * tile there counts too, as fingers often land a little off.
+     * tile there counts too, as fingers often land a little off. A tap that hits no tile may be a
+     * mistake ([isWrongTap]).
      */
     fun press(lane: Int, pointer: Long, timeMs: Double, touchBeat: Double = Double.NaN, neighbor: Int = -1): TileEvent? {
         if (failure != null) return null
-        if (classic) return pressClassic(lane, neighbor, pointer, timeMs, touchBeat)
-        var index = reachable(lane, timeMs, touchBeat)
-        if (index < 0 && neighbor >= 0) index = reachable(neighbor, timeMs, touchBeat)
-        return if (index >= 0) hit(index, pointer, timeMs) else null
+        var index = if (classic) lowestRow(lane, neighbor, timeMs, touchBeat) else reachable(lane, timeMs, touchBeat)
+        if (index < 0 && !classic && neighbor >= 0) index = reachable(neighbor, timeMs, touchBeat)
+        if (index >= 0) return hit(index, pointer, timeMs)
+        if (isWrongTap(lane, neighbor, timeMs, touchBeat)) wrongTap(lane, timeMs, touchBeat)
+        return null
+    }
+
+    /**
+     * A finger that is down moved into [lane]. From the long tile it keeps (or kept until its end)
+     * into the lane of that tile's slide tile: the long tile ends there (held to its end if within
+     * [Timing.HOLD_GRACE] of it) and the slide tile is pressed, judged like a tap.
+     */
+    fun move(pointer: Long, lane: Int, timeMs: Double, touchBeat: Double = Double.NaN): TileEvent? {
+        if (failure != null) return null
+        val held = holding[pointer]
+        val slide = if (held != null) slides[held] else (sliding[pointer] ?: -1)
+        if (slide < 0 || tiles[slide].lane != lane) return null
+        if (held != null) {
+            holding.remove(pointer)
+            if (timeMs >= ends[held] - Timing.HOLD_GRACE) completeHold(held) else holds[held] = BROKEN
+        }
+        sliding.remove(pointer)
+        if (judgements[slide] != null || !(inTime(slide, timeMs) || covers(slide, touchBeat))) return null
+        return hit(slide, pointer, timeMs)
     }
 
     /** A finger went up: ends the hold it was keeping, with a bonus if held (nearly) to the end. */
     fun release(pointer: Long, timeMs: Double) {
+        sliding.remove(pointer)
         val index = holding.remove(pointer) ?: return
         if (timeMs >= ends[index] - Timing.HOLD_GRACE) completeHold(index) else holds[index] = BROKEN
     }
@@ -144,10 +203,13 @@ class GameSession(
         if (holding.isNotEmpty()) {
             val iterator = holding.entries.iterator()
             while (iterator.hasNext()) {
-                val index = iterator.next().value
+                val entry = iterator.next()
+                val index = entry.value
                 if (timeMs >= ends[index]) {
                     iterator.remove()
                     completeHold(index)
+                    // The finger is still down: it may slide on into the slide tile.
+                    if (slides[index] >= 0) sliding[entry.key] = slides[index]
                 }
             }
         }
@@ -161,7 +223,7 @@ class GameSession(
             judge(cursor, Judgement.MISS, timeMs)
             if (events == null) events = ArrayList(2)
             events.add(TileEvent(cursor, Judgement.MISS, timeMs))
-            if (classic && loseLife(timeMs, tiles[cursor].lane, beats[cursor], wrongTap = false)) {
+            if (mistake(timeMs, tiles[cursor].lane, beats[cursor] + tileBeats / 2)) {
                 failure = Failure.Missed(cursor)
                 cursor++
                 break
@@ -192,7 +254,9 @@ class GameSession(
         val perfect = counts[Judgement.PERFECT.ordinal]
         val great = counts[Judgement.GREAT.ordinal]
         val good = counts[Judgement.GOOD.ordinal]
-        val accuracy = if (total == 0) 1.0 else (perfect + great * 0.75 + good * 0.5) / total
+        // A tap on the empty board counts as a miss.
+        val chances = total + wrongTaps
+        val accuracy = if (chances == 0) 1.0 else (perfect + great * 0.75 + good * 0.5) / chances
         return GameResult(
             score = score,
             accuracy = accuracy,
@@ -200,7 +264,7 @@ class GameSession(
             perfect = perfect,
             great = great,
             good = good,
-            missed = total - perfect - great - good,
+            missed = chances - perfect - great - good,
             maxCombo = maxCombo,
             completed = failure == null && cursor >= total,
             meanOffsetMs = if (offsetCount == 0) 0 else (offsetSum / offsetCount).roundToInt(),
@@ -218,36 +282,77 @@ class GameSession(
         return -1
     }
 
-    private fun pressClassic(lane: Int, neighbor: Int, pointer: Long, timeMs: Double, touchBeat: Double): TileEvent? {
-        while (cursor < tiles.size && judgements[cursor] != null) cursor++
-        if (cursor >= tiles.size) return null
-        val rowBeat = beats[cursor]
-        // Only the lowest row (two tiles for a double) can be hit.
-        var index = cursor
-        while (index < tiles.size && beats[index] - rowBeat < SAME_ROW) {
+    /** Classic: a tile of the lowest row still to play (two for a double) that the tap reaches, or -1. */
+    private fun lowestRow(lane: Int, neighbor: Int, timeMs: Double, touchBeat: Double): Int {
+        val first = firstUnjudged()
+        var index = first
+        while (index < tiles.size && beats[index] - beats[first] < SAME_ROW) {
             val tileLane = tiles[index].lane
             if (judgements[index] == null && (tileLane == lane || tileLane == neighbor) && (inTime(index, timeMs) || covers(index, touchBeat))) {
-                return hit(index, pointer, timeMs)
+                return index
             }
             index++
         }
-        // Below that row the board is already cleared, and a tile further up just isn't due yet.
-        if (touchBeat.isNaN() || touchBeat < rowBeat - slackBeats || tileUnder(lane, touchBeat)) return null
-        if (loseLife(timeMs, lane, touchBeat, wrongTap = true)) failure = Failure.WrongTap(lane, touchBeat)
-        return null
+        return -1
+    }
+
+    /** The earliest tile not judged yet ([tiles].size when there is none). */
+    private fun firstUnjudged(): Int {
+        while (cursor < tiles.size && judgements[cursor] != null) cursor++
+        return cursor
     }
 
     /**
-     * Takes a life for a Classic mistake; true when it was the last (the game is lost). Wrong taps
-     * right after a mistake (several fingers at once) cost no more.
+     * Whether a tap that hit no tile is a mistake: a tap on the empty board at or above the lowest
+     * row still to play. Not mistakes: a tap without a known place; one on the cleared part of the
+     * board below that row; one on a tile (hit, held, or further up and not due yet); one that
+     * lands with another finger's hit (as on a double); one in the lane of a long tile being held;
+     * and, in the forgiving mode, one near the edge of a lane with a tile under the finger in the
+     * next lane, or a little early ([Timing.EARLY_GRACE]) for a tile in its lane.
      */
-    private fun loseLife(timeMs: Double, lane: Int, beat: Double, wrongTap: Boolean): Boolean {
+    private fun isWrongTap(lane: Int, neighbor: Int, timeMs: Double, touchBeat: Double): Boolean {
+        if (touchBeat.isNaN()) return false
+        val first = firstUnjudged()
+        if (first >= tiles.size || touchBeat < beats[first] - slackBeats) return false
+        if (tileUnder(lane, touchBeat) || timeMs - lastHitMs < SAME_ROW_MS) return false
+        for (held in holding.values) {
+            if (tiles[held].lane == lane) return false
+        }
+        if (classic) return true
+        if (neighbor >= 0 && tileUnder(neighbor, touchBeat)) return false
+        return !dueSoon(lane, timeMs) && (neighbor < 0 || !dueSoon(neighbor, timeMs))
+    }
+
+    /** Whether a tile in [lane] not judged yet reaches the line within [Timing.EARLY_GRACE] windows after [timeMs]. */
+    private fun dueSoon(lane: Int, timeMs: Double): Boolean {
+        var index = firstUnjudged()
+        while (index < tiles.size && times[index] <= timeMs + windowMs * Timing.EARLY_GRACE) {
+            if (tiles[index].lane == lane && judgements[index] == null) return true
+            index++
+        }
+        return false
+    }
+
+    /** A tap on the empty board: a mistake, unless one was made just before (several fingers at once). */
+    private fun wrongTap(lane: Int, timeMs: Double, touchBeat: Double) {
         val previous = lastMistake
-        if (wrongTap && previous != null && timeMs - previous.timeMs < MISTAKE_GRACE_MS) return false
-        livesLeft--
-        if (livesLeft <= 0) {
-            livesLeft = 0
-            return true
+        if (previous != null && timeMs - previous.timeMs < MISTAKE_GRACE_MS) return
+        wrongTaps++
+        if (mistake(timeMs, lane, touchBeat)) failure = Failure.WrongTap(lane, touchBeat)
+    }
+
+    /**
+     * A mistake at beat position [beat]: it breaks the combo and, in Classic, takes a life. True
+     * when that was the last life (the game is lost).
+     */
+    private fun mistake(timeMs: Double, lane: Int, beat: Double): Boolean {
+        combo = 0
+        if (classic) {
+            livesLeft--
+            if (livesLeft <= 0) {
+                livesLeft = 0
+                return true
+            }
         }
         lastMistake = Mistake(timeMs, lane, beat)
         return false
@@ -280,6 +385,7 @@ class GameSession(
             offsetSum += offset
             offsetCount++
         }
+        lastHitMs = timeMs
         judge(index, judgement, timeMs)
         if (tiles[index].isHold) {
             holds[index] = HOLDING
@@ -291,7 +397,7 @@ class GameSession(
 
     private fun completeHold(index: Int) {
         holds[index] = DONE
-        score += min((tiles[index].hold / tileBeats).roundToInt(), Timing.MAX_HOLD_BONUS)
+        score += holdBonus(index)
     }
 
     private fun judge(index: Int, judgement: Judgement, timeMs: Double) {
@@ -316,8 +422,12 @@ class GameSession(
         private const val TOUCH_SLACK = 0.25
         /** Tiles closer than this (in beats) are in the same row: a double. */
         private const val SAME_ROW = 1e-6
+        /** A slide tile starts this close (in beats) to the end of its long tile. */
+        private const val SLIDE_JOIN = 1e-6
         /** Wrong taps this soon after a mistake are part of it. */
         private const val MISTAKE_GRACE_MS = 250.0
+        /** A tap on the empty board this soon after another finger's hit landed with it, as on a double. */
+        private const val SAME_ROW_MS = 100.0
 
         fun starsFor(accuracy: Double): Int = when {
             accuracy >= 0.9 -> 3

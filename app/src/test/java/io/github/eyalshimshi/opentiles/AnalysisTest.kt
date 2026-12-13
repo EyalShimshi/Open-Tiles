@@ -26,6 +26,8 @@ import io.github.eyalshimshi.opentiles.game.BeatClock
 import io.github.eyalshimshi.opentiles.game.Chart
 import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.game.LANES
+import io.github.eyalshimshi.opentiles.game.rate
+import io.github.eyalshimshi.opentiles.analysis.Section
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +41,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import kotlin.math.exp
 import kotlin.math.log10
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -321,6 +324,115 @@ class AnalysisTest {
         checkPlayable(chart)
     }
 
+    @Test
+    fun theGridKeepsOneTempoWhenTheTrackerDoublesIt() {
+        // The tracker followed double time for the first 10 s (an intro), then the song's 120 BPM.
+        val raw = (0 until 40).map { 0.3 + it * 0.25 } + (0 until 80).map { 10.3 + it * 0.5 }
+        val grid = BeatGridBuilder.build(raw.toDoubleArray(), DoubleArray(0), 52.0, null)!!
+        val gaps = grid.beats.toList().zipWithNext { a, b -> b - a }
+        println("Grid after a double-time intro: ${grid.beats.size} beats, steady ${grid.steady}, gaps ${"%.3f".format(gaps.min())} to ${"%.3f".format(gaps.max())} s")
+        assertTrue("one steady grid", grid.steady)
+        assertTrue("every beat half a second: $gaps", gaps.all { abs(it - 0.5) < 0.002 })
+        assertEquals("the intro's beats are on it", 0.3, grid.timeOf(grid.positionAt(0.3)), 1e-6)
+    }
+
+    @Test
+    fun levelsAreEquallyHardOnEverySong() {
+        // A busy song (eighth-note clicks with accents) and the demo: Hard is about as busy on both.
+        val rate8 = LogMel.SAMPLE_RATE
+        val busy = clickTrack((0 until 240).map { 0.5 + it * 0.25 }, 62.0)
+        val loudness = FloatArray(busy.size) { (0.05 * sin(2 * PI * 110.0 * it / rate8)).toFloat() }
+        val busyAudio = MonoAudio(ShortArray(busy.size) { ((busy[it] + loudness[it]) * 32767).roundToInt().coerceIn(-32768, 32767).toShort() }, busy.size)
+        val charts = listOf(
+            "busy clicks" to SongAnalysis.analyze(busyAudio, tracker = null, seed = 21) {}.chart,
+            "demo song" to SongAnalysis.analyze(demoAudio(), tracker = null, seed = 22) {}.chart,
+        )
+        val efforts = charts.map { (name, chart) ->
+            val levels = Difficulty.entries.map { rate(chart.level(it), chart.beats) }
+            println("Effort per second, $name: " + Difficulty.entries.zip(levels).joinToString { (d, r) -> "$d ${"%.2f".format(r.notesPerSecond)} (peak ${"%.2f".format(r.peakPerSecond)}, ${r.stars} stars)" })
+            checkPlayable(chart)
+            levels.map { it.notesPerSecond }
+        }
+        for (level in Difficulty.entries.indices) {
+            val (a, b) = efforts[0][level] to efforts[1][level]
+            assertTrue("${Difficulty.entries[level]}: $a and $b per second are close", abs(a - b) <= 0.3 * max(a, b))
+        }
+        assertTrue("levels get harder", efforts.all { it.zipWithNext().all { (a, b) -> b > a } })
+    }
+
+    @Test
+    fun fastSongsGetShortRunsAndNoCrowdedStretches() {
+        // Sixteenth-note clicks at 170 BPM: as busy as music gets.
+        val clicks = clickTrack((0 until 360).map { 0.5 + it * 60.0 / 170 / 4 }, 34.0)
+        val audio = MonoAudio(ShortArray(clicks.size) { ((clicks[it] + 0.05 * sin(2 * PI * 110.0 * it / LogMel.SAMPLE_RATE)) * 32767).roundToInt().coerceIn(-32768, 32767).toShort() }, clicks.size)
+        val chart = SongAnalysis.analyze(audio, tracker = null, seed = 23) {}.chart
+        describe("Sixteenths at 170 BPM", chart)
+        val clock = BeatClock(chart.beats)
+        for (difficulty in Difficulty.entries) {
+            val level = chart.level(difficulty)
+            val rowMs = level.tileBeats * clock.medianBeatMs
+            val rows = level.tiles.map { it.beat }.distinct().sorted()
+            var longest = 1
+            var run = 1
+            for ((a, b) in rows.zipWithNext()) {
+                run = if (b - a <= level.tileBeats + 1e-6) run + 1 else 1
+                longest = maxOf(longest, run)
+            }
+            val rating = rate(level, chart.beats)
+            println("Sixteenths at 170 BPM, $difficulty: rows of ${"%.0f".format(rowMs)} ms, longest run $longest, peak ${"%.2f".format(rating.peakPerSecond)} per second")
+            assertTrue("$difficulty rows of $rowMs ms aren't too fast", rowMs >= 160)
+            assertTrue("$difficulty: a run of $longest back-to-back rows at $rowMs ms is short", longest <= maxOf(3.0, 10.0 * (rowMs / 215) * (rowMs / 215)).roundToInt())
+            assertTrue("$difficulty: the busiest stretch (${rating.peakPerSecond} per second) stays playable", rating.peakPerSecond <= 5.4)
+        }
+        checkPlayable(chart)
+    }
+
+    @Test
+    fun aDropAfterABuildUpIsFound() {
+        // 8 calm bars, 4 bars rising (clicks getting denser and louder), then 12 loud bars with a kick.
+        val rate8 = LogMel.SAMPLE_RATE
+        val clicks = ArrayList<Double>()
+        val gains = HashMap<Double, Float>()
+        for (beat in 0 until 32) clicks.add(0.5 + beat * 0.5).also { gains[clicks.last()] = 0.15f }
+        for (bar in 0 until 4) for (sixteenth in 0 until 16 step (if (bar < 2) 4 else 2)) {
+            val time = 16.5 + bar * 2.0 + sixteenth * 0.125
+            clicks.add(time)
+            gains[time] = 0.25f + 0.15f * bar
+        }
+        for (eighth in 0 until 96) clicks.add(24.5 + eighth * 0.25).also { gains[clicks.last()] = 1f }
+        val samples = FloatArray((50.0 * rate8).toInt())
+        val noise = Random(5)
+        for (click in clicks) {
+            val start = (click * rate8).roundToInt()
+            for (i in 0 until (0.03 * rate8).toInt()) {
+                if (start + i >= samples.size) break
+                samples[start + i] += ((noise.nextFloat() * 2 - 1) * 0.8f * gains.getValue(click) * exp(-i / (0.005 * rate8))).toFloat()
+            }
+        }
+        for (i in samples.indices) {
+            val time = i.toDouble() / rate8
+            // A soft pad all along, louder in the drop, as real music never falls silent.
+            samples[i] += ((if (time < 24.5) 0.02 else 0.08) * sin(2 * PI * 220.0 * time)).toFloat()
+            if (time >= 24.5 && ((time - 24.5) % 0.5) < 0.08) samples[i] += (0.5 * sin(2 * PI * 55.0 * time) * exp(-((time - 24.5) % 0.5) / 0.03)).toFloat()
+        }
+        val audio = MonoAudio(ShortArray(samples.size) { (samples[it] * 32767).roundToInt().coerceIn(-32768, 32767).toShort() }, samples.size)
+        val result = SongAnalysis.analyze(audio, tracker = null, seed = 24) {}
+        val sounds = result.sounds
+        val insight = ChartGenerator.insight(sounds.features, sounds.grid, sounds.onsets, 24)
+        val clock = BeatClock(result.chart.beats)
+        val parts = insight.sections.joinToString { "${"%.1f".format(clock.timeOf(it.startBeat) / 1000)} s ${it.role}" }
+        println("Calm, build-up, drop: parts $parts")
+        val loud = insight.sections.firstOrNull { it.role == Section.Role.DROP || it.role == Section.Role.CLIMAX }
+        assertNotNull("a drop or a climax in $parts", loud)
+        assertEquals("it starts with the loud bars, give or take two bars ($parts)", 24.5, clock.timeOf(loud!!.startBeat) / 1000, 4.0)
+        val index = insight.sections.indexOf(loud)
+        assertTrue("a build-up leads into it ($parts)", index > 0 && insight.sections[index - 1].role == Section.Role.BUILD_UP)
+        fun rows(from: Double, to: Double) = result.chart.hard.tiles.map { it.beat }.distinct().count { clock.timeOf(it) / 1000 in from..to }
+        println("Calm, build-up, drop: Hard has ${rows(2.0, 15.5)} rows in the calm part, ${rows(24.5, 48.0)} in the drop")
+        assertTrue("the drop is busier than the calm part", rows(24.5, 48.0) > 1.5 * rows(2.0, 15.5) * (23.5 / 13.5))
+        checkPlayable(result.chart)
+    }
+
     private fun demoAudio(): MonoAudio {
         val samples = DemoSong.render()
         return MonoAudio(ShortArray(samples.size) { (samples[it] * 32767).roundToInt().coerceIn(-32768, 32767).toShort() }, samples.size)
@@ -411,6 +523,14 @@ class AnalysisTest {
                     }
                 }
                 for (tile in tiles.filter { it.isHold }) assertTrue("$difficulty holds last two rows or more", tile.hold >= 2 * unit - 1e-6)
+                for (slide in tiles.filter { it.slide }) {
+                    val row = tiles.filter { abs(it.beat - slide.beat) < 1e-6 }
+                    assertEquals("$difficulty: a slide is alone in its row", 1, row.size)
+                    val from = tiles.firstOrNull { it.isHold && abs(it.endBeat - slide.beat) < 1e-6 }
+                    assertNotNull("$difficulty: a slide at ${slide.beat} starts where a long tile ends", from)
+                    assertEquals("$difficulty: a slide goes to the lane paired with its long tile's (0-1, 2-3)", from!!.lane xor 1, slide.lane)
+                }
+                if (difficulty == Difficulty.EASY) assertTrue("Easy has no slides", tiles.none { it.slide })
             }
         }
 

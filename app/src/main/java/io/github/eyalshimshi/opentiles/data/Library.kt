@@ -3,6 +3,8 @@ package io.github.eyalshimshi.opentiles.data
 import io.github.eyalshimshi.opentiles.analysis.SongSounds
 import io.github.eyalshimshi.opentiles.analysis.SongSoundsFile
 import io.github.eyalshimshi.opentiles.game.Chart
+import io.github.eyalshimshi.opentiles.game.Difficulty
+import io.github.eyalshimshi.opentiles.game.rate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,7 +58,20 @@ data class Song(
     /** How loud the song is and its highest sample, in dB below full scale; null until analyzed (v0.3). */
     val loudnessDb: Double? = null,
     val peakDb: Double? = null,
+    /** Each level's rating ([rate]), by difficulty name; empty before chart version 8. */
+    val ratings: Map<String, Rating> = emptyMap(),
 )
+
+/** How hard a level plays: effort per second and 0 to 5 stars (game/Rating.kt). */
+@Serializable
+data class Rating(val perSecond: Double, val stars: Double)
+
+/** The ratings of [chart]'s levels, by difficulty name. */
+fun ratingsOf(chart: Chart): Map<String, Rating> =
+    Difficulty.entries.associate { difficulty ->
+        val rated = rate(chart.level(difficulty), chart.beats)
+        difficulty.name to Rating(Math.round(rated.notesPerSecond * 100) / 100.0, rated.stars)
+    }
 
 /** The song list, charts and artwork, stored as files in the app's private storage. */
 class LibraryRepository(private val directory: File, private val scope: CoroutineScope) {

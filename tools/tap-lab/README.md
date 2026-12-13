@@ -1,47 +1,55 @@
-# Tap lab: comparing the tile maker with your Tap Studio sheets
+# Tap lab: the tile maker on real songs, against your Tap Studio sheets
 
-These scripts are how round 4 studied the owner's own sheets (SPEC-04 §13) and how the next
-round can check the tile maker against new ones. They run on a PC, not in the app.
+These tools run Open Tiles' real tile maker (the Kotlin code, with the Beat This! model) on the
+songs in `tuning/songs/` on a PC, and compare its levels with each other and with your Tap Studio
+sheets. Round 4 studied the owner's sheets with them (SPEC-04 §13); round 5 used them to make every
+song's levels equally hard (§7.7). They don't run in the app.
 
 ## Setup
 
-1. Python 3.11 or later, then `pip install -r tools/tap-lab/requirements.txt` (numpy, scipy,
-   soundfile; soundfile reads MP3 since libsndfile 1.1).
-2. Tap Studio files (Settings → Tuning → *Share my Tap Studio sheets*) in `tuning/taps/`, and the
-   same songs' audio files in `tuning/songs/` (the file name must contain the song's title).
-   Both folders are git-ignored, as is `tuning/cache/` where decoded audio and features are kept.
+1. Python 3.11 or later: `pip install -r tools/tap-lab/requirements.txt` (numpy, scipy, soundfile;
+   soundfile reads MP3 since libsndfile 1.1).
+2. The build toolchain CI uses: JDK 21, Gradle 9.5.0 and the Android SDK (platform 37), with
+   `local.properties` pointing at the SDK.
+3. The beat model: `app/src/main/assets/beat_this_small0.onnx` from an APK (it's a zip: extract
+   `assets/beat_this_small0.onnx`) or from `tools/beat_model/export.py`. Put it anywhere and point
+   `TAPLAB_MODEL` at it.
+4. Songs in `tuning/songs/`, and Tap Studio files (Settings → Tuning → *Share my Tap Studio
+   sheets*) in `tuning/taps/`. Both folders and `tuning/cache/` are git-ignored.
 
 ## Run
 
 ```
-python tools/tap-lab/compare.py            # every take: how each level compares with your taps
-python tools/tap-lab/compare.py --grids    # plus a few bars of each song as a 16th-note grid
+python tools/tap-lab/decode.py
+TAPLAB_DIR=tuning/cache/taplab TAPLAB_MODEL=/path/to/beat_this_small0.onnx \
+  gradle :app:testDebugUnitTest --tests io.github.eyalshimshi.opentiles.TapLabHarness
+python tools/tap-lab/report.py
 ```
 
-For each take it prints the song's drive and sustain (SPEC-04 §7.2), then for each level made by
-version 7 (and the levels the app had made when you recorded):
+(On Windows PowerShell: `$env:TAPLAB_DIR = "..."` and `$env:TAPLAB_MODEL = "..."` before `gradle`;
+use absolute paths, since Gradle runs the test from the `app` folder.)
 
-| Column | Meaning |
-|---|---|
-| rows/s | Rows with a tile per second (a double counts once) |
-| F | How well the level's tiles and your taps coincide (1 = exactly the same notes), within 100 ms, after taking off your own lateness for that song |
-| lag ms | That lateness: how much later (or earlier) than the music you tapped, on average |
-| density | Correlation, two bars at a time, between your number of taps and the level's tiles (does it get busy where you did?) |
-| holds, doubles | Share of long tiles (a beat or longer) and of doubles |
-| lane steps | How far each tile's lane is from the one before: 0, 1, 2 or 3 lanes |
+1. `decode.py` writes each song as 22,050 Hz mono PCM to `tuning/cache/taplab/pcm/`.
+2. The harness (`app/src/test/.../TapLabHarness.kt`, skipped unless `TAPLAB_DIR` is set) analyzes
+   each as the phone does and writes `out/<name>.json`: the grid, the four levels, the song's parts
+   and why each tile is there. The model's beats are kept in `beats/<name>.txt`, so later runs take
+   about a second a song: change the tile maker, run the harness again, read the report. Set
+   `TAPLAB_ONLY=name1,name2` to run only some songs.
+3. `report.py` prints, per song: the tempo, its parts (intro, build-up, drop, climax…), and per level
+   the row length (scroll speed), effort per second and the busiest four seconds (as the app rates
+   levels, `game/Rating.kt`), the longest run of back-to-back rows, long tiles, slides and doubles;
+   for songs with Tap Studio takes, how well Hard's tiles match your taps (F: 1 means exactly the
+   same notes, within 100 ms, after taking off your own lateness).
 
 ## Files
 
 | File | What it is |
 |---|---|
 | `taps.py` | Reads Tap Studio files (format in TUNING.md) and finds and decodes their songs |
-| `appfeatures.py` | The app's feature extractor and attack detector, ported line by line (`FeatureExtractor.kt`, `Onsets.kt`): the same numbers the phone computes |
-| `engine_v7.py` | The tile maker, version 7, mirrored line by line from `ChartGenerator.kt`, with the playability rules of `AnalysisTest.checkPlayable`. **Keep it in step with the Kotlin**: try a change here first, then port it |
-| `score.py` | Scoring a chart against a take |
-| `compare.py` | The report above |
-| `research/` | The round 4 study itself: which sounds the taps follow (`follow.py`), with the two vocal and note models that were tried and not shipped (`models.py`, `vocal.py`; SPEC.md D-46) |
+| `decode.py` | Songs to PCM for the harness |
+| `score.py` | Matching a chart's rows with taps |
+| `report.py` | The report above |
+| `research/` | The round 4 study: which sounds the taps follow (`follow.py`), with the two vocal and note models that were tried and not shipped (`models.py`, `vocal.py`; SPEC.md D-46) |
 
-The beat grid comes from the Tap Studio file (the phone's Beat This! grid), so no beat model is
-needed here. Decoding on a PC and on the phone agree to within a few milliseconds for these MP3s:
-the attacks found here sit 5–6 ms after the file's beats, exactly where the app puts its grid
-(SPEC-04 §5).
+Round 4's Python copy of the tile maker (`engine_v7.py`, `appfeatures.py`, `compare.py`) was
+replaced in round 5 by the harness, which runs the app's own code and so can't drift from it.

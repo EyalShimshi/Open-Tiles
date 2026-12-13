@@ -11,19 +11,8 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.json.Json
 
-/** How the game board looks. */
-enum class BoardStyle {
-    /** Glowing tiles on a dark board, in the app's neon color. */
-    NEON,
 
-    /** Black tiles on a white board, like the original piano-tiles games. */
-    CLASSIC,
-
-    /** Neon, in the color of the song's artwork. */
-    SONG,
-}
-
-/** The app's neon color, and the [partner] color it is paired with in gradients. */
+/** The neon colors of the Neon, Album art and Classic designs, each with the [partner] color it is paired with. */
 enum class NeonColor(val argb: Int, val partner: Int) {
     CYAN(0xFF00F0FF.toInt(), 0xFFFF2BD6.toInt()),
     MAGENTA(0xFFFF2BD6.toInt(), 0xFF00F0FF.toInt()),
@@ -39,8 +28,10 @@ enum class NeonColor(val argb: Int, val partner: Int) {
 enum class TileSpeed(val factor: Float) { SLOWER(1.25f), NORMAL(1f), FASTER(0.8f) }
 
 data class AppSettings(
+    /** The app's look (Settings → Design): one of [DesignIds.ALL]. */
+    val design: String = DesignIds.NEON,
+    /** The color of the designs that come in the neon colors (Neon, Album art, Classic). */
     val neonColor: NeonColor = NeonColor.CYAN,
-    val boardStyle: BoardStyle = BoardStyle.NEON,
     /** One missed tile, or a tap on the empty board, ends the game. */
     val classic: Boolean = false,
     val speed: TileSpeed = TileSpeed.NORMAL,
@@ -63,7 +54,10 @@ data class AppSettings(
     val lives: Int = 1,
     /** A light tap felt on every tile hit, and a heavier one on mistakes. */
     val vibration: Boolean = true,
+    /** Once a day, ask GitHub whether a newer Open Tiles is out (D-51); off, the app never goes online by itself. */
+    val autoUpdateCheck: Boolean = true,
 )
+
 
 fun Context.openTilesPreferences(): SharedPreferences =
     applicationContext.getSharedPreferences("open_tiles", Context.MODE_PRIVATE)
@@ -72,7 +66,10 @@ fun Context.openTilesPreferences(): SharedPreferences =
 class SettingsRepository(private val prefs: SharedPreferences) {
 
     private object Keys {
+        const val DESIGN = "design"
         const val NEON_COLOR = "neon_color"
+
+        /** The board picked before designs existed; read once to choose the matching design. */
         const val BOARD_STYLE = "board_style"
         const val CLASSIC = "classic"
         const val SPEED = "speed"
@@ -86,6 +83,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val XRAY = "xray"
         const val LIVES = "lives"
         const val VIBRATION = "vibration"
+        const val AUTO_UPDATE_CHECK = "auto_update_check"
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -93,8 +91,8 @@ class SettingsRepository(private val prefs: SharedPreferences) {
     val settings: Flow<AppSettings> = prefs
         .observe { p ->
             AppSettings(
+                design = DesignIds.resolve(p.getString(Keys.DESIGN, null), p.getString(Keys.BOARD_STYLE, null)),
                 neonColor = p.getString(Keys.NEON_COLOR, null).toEnum(NeonColor.CYAN),
-                boardStyle = p.getString(Keys.BOARD_STYLE, null).toEnum(BoardStyle.NEON),
                 classic = p.getBoolean(Keys.CLASSIC, false),
                 speed = p.getString(Keys.SPEED, null).toEnum(TileSpeed.NORMAL),
                 offsetMs = p.getInt(Keys.OFFSET, 0),
@@ -107,6 +105,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
                 xray = p.getBoolean(Keys.XRAY, true),
                 lives = p.getInt(Keys.LIVES, 1).coerceIn(1, MAX_LIVES),
                 vibration = p.getBoolean(Keys.VIBRATION, true),
+                autoUpdateCheck = p.getBoolean(Keys.AUTO_UPDATE_CHECK, true),
             )
         }
         .distinctUntilChanged()
@@ -137,6 +136,11 @@ class SettingsRepository(private val prefs: SharedPreferences) {
 
     fun setVibration(value: Boolean) = putBoolean(Keys.VIBRATION, value)
 
+    fun setAutoUpdateCheck(value: Boolean) = putBoolean(Keys.AUTO_UPDATE_CHECK, value)
+
+    /** Whether the daily update check is on, as it is now (read as the app comes to the screen). */
+    fun autoUpdateCheck(): Boolean = prefs.getBoolean(Keys.AUTO_UPDATE_CHECK, true)
+
     private fun readTuning(p: SharedPreferences): ChartTuning {
         val text = p.getString(Keys.TUNING, null) ?: return ChartTuning()
         return runCatching { json.decodeFromString(ChartTuning.serializer(), text).limited() }.getOrDefault(ChartTuning())
@@ -144,7 +148,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
 
     fun setNeonColor(value: NeonColor) = putString(Keys.NEON_COLOR, value.name)
 
-    fun setBoardStyle(value: BoardStyle) = putString(Keys.BOARD_STYLE, value.name)
+    fun setDesign(value: String) = putString(Keys.DESIGN, DesignIds.resolve(value, null))
 
     fun setClassic(value: Boolean) = putBoolean(Keys.CLASSIC, value)
 

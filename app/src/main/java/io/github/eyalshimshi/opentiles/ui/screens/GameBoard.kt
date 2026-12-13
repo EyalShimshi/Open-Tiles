@@ -1,0 +1,342 @@
+package io.github.eyalshimshi.opentiles.ui.screens
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import io.github.eyalshimshi.opentiles.game.Failure
+import io.github.eyalshimshi.opentiles.game.Judgement
+import io.github.eyalshimshi.opentiles.game.LANES
+import io.github.eyalshimshi.opentiles.play.GameController
+import io.github.eyalshimshi.opentiles.play.GameController.Strike
+import io.github.eyalshimshi.opentiles.ui.board.BoardPainter
+import io.github.eyalshimshi.opentiles.ui.board.LongTileState
+import io.github.eyalshimshi.opentiles.ui.board.StrikeKind
+import io.github.eyalshimshi.opentiles.ui.board.noise
+import kotlin.math.PI
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+// The game board: what to draw where and when (tiles, long tiles, slides, the touch effects). How
+// each thing looks comes from the design's board skin, through its BoardPainter.
+
+/** Sizes in pixels, worked out once per density (also for X-ray). */
+internal class Ink(density: Float) {
+    val gap = 2f * density
+    val thin = 1f * density
+    val line = 2.5f * density
+    val edge = 2f * density
+    val particle = 5f * density
+    val glowWide = Stroke(12f * density)
+    val glowNarrow = Stroke(5f * density)
+    val outline = Stroke(1.5f * density)
+    val holdLine = 3f * density
+
+    /** How far a mistake jolts the board sideways. */
+    val shake = 7f * density
+}
+
+/**
+ * The board at [frameNanos]: the lanes, the beat grid, the tiles and the line. It scrolls at one
+ * speed in time: [GameController.msOnBoard] ms of the song fit from top to bottom, and a tile
+ * reaches the line at its time.
+ */
+internal fun DrawScope.drawBoard(
+    controller: GameController,
+    frameNanos: Long,
+    painter: BoardPainter,
+    effects: Boolean,
+    measurer: TextMeasurer,
+    bonusStyle: TextStyle,
+) = with(painter) {
+    val width = size.width
+    val height = size.height
+    val laneWidth = width / LANES
+    val lineY = height * GameController.LINE_POSITION
+    val pxPerMs = (height / controller.msOnBoard).toFloat()
+    val boardMs = controller.boardMs
+    val nowMs = controller.drawnMs
+    val clock = controller.clock
+    val session = controller.session
+    val tiles = controller.tiles
+    val fromMs = boardMs - (height - lineY) / pxPerMs
+    val toMs = boardMs + lineY / pxPerMs
+    fun yAt(timeMs: Double): Float = lineY - ((timeMs - boardMs) * pxPerMs).toFloat()
+    val rowHeight = (controller.msPerRow * pxPerMs).toFloat()
+
+    drawBackground(nowMs, (boardMs * pxPerMs).toFloat(), lineY, rowHeight)
+    for (lane in 0 until LANES) {
+        if (controller.lanePressed[lane]) drawPressedLane(lane, laneWidth)
+    }
+    // A hit sends a short column of light up its lane, behind the tiles.
+    if (effects) drawBeams(controller, frameNanos, laneWidth, painter)
+    // The beat grid scrolls with the tiles; bar lines are brighter.
+    var beat = ceil(clock.beatAt(fromMs)).toInt()
+    val lastBeat = floor(clock.beatAt(toMs)).toInt()
+    while (beat <= lastBeat) {
+        drawBeatLine(yAt(clock.timeOf(beat.toDouble())), Math.floorMod(beat - controller.downbeat, controller.beatsPerBar) == 0)
+        beat++
+    }
+    drawLaneLines(laneWidth)
+
+    val failure = session.failure
+    val failedMs = controller.msSinceFailure(frameNanos)
+    val blinkOn = failure == null || failedMs > FAIL_BLINK_MS || ((failedMs / BLINK_STEP_MS).toInt() % 2 == 0)
+    val first = controller.firstVisible(fromMs)
+    var index = first
+    while (index < tiles.size && session.times[index] <= toMs) {
+        val tile = tiles[index]
+        val left = tile.lane * laneWidth + gap
+        val tileWidth = laneWidth - 2 * gap
+        val bottom = yAt(session.times[index]) - gap
+        val top = yAt(controller.tileEndMs[index]) + gap
+        if (bottom > top) {
+            val judgement = session.judgementOf(index)
+            when {
+                judgement == Judgement.MISS -> {
+                    if (blinkOn) drawMissTile(left, top, tileWidth, bottom - top, seed = index)
+                }
+                tile.isHold -> {
+                    val headTop = yAt(clock.timeOf(tile.beat + controller.tileBeats))
+                    val state = when {
+                        judgement == null -> LongTileState.WAITING
+                        session.isHolding(index) -> LongTileState.HOLDING
+                        session.isBroken(index) -> LongTileState.BROKEN
+                        else -> LongTileState.DONE
+                    }
+                    drawLongTile(tile.lane, left, top, bottom, tileWidth, headTop, lineY, rowHeight, state, effects, index)
+                }
+                judgement == null -> {
+                    drawTile(tile.lane, left, top, tileWidth, bottom - top, index)
+                    if (tile.slide) drawSlideMark(left, top, tileWidth, bottom - top, slideDirection(tile.lane))
+                }
+                else -> drawHitTile(tile.lane, left, top, tileWidth, bottom - top, (nowMs - session.judgedAt(index)).toFloat(), effects, index)
+            }
+        }
+        index++
+    }
+    // A long tile's end turns into its slide tile, while both are still to play.
+    index = first
+    while (index < tiles.size && session.times[index] <= toMs) {
+        val slide = session.slideAfter(index)
+        if (slide >= 0 && session.judgementOf(slide) == null && !session.isBroken(index) && session.judgementOf(index) != Judgement.MISS) {
+            drawSlideLink(tiles[index].lane, tiles[slide].lane, yAt(session.ends[index]), rowHeight, laneWidth)
+        }
+        index++
+    }
+
+    // The line pulses on every beat (harder on the first beat of a bar).
+    val nowBeat = controller.drawnBeat
+    val sinceBeat = nowBeat - floor(nowBeat)
+    val bar = Math.floorMod(floor(nowBeat).toInt() - controller.downbeat, controller.beatsPerBar) == 0
+    val pulse = if (effects && failure == null && nowMs > 0) (1.0 - sinceBeat / PULSE_BEATS).coerceAtLeast(0.0).toFloat() * (if (bar) 1f else 0.6f) else 0f
+    drawHitLine(lineY, pulse)
+
+    // A tap on the empty board that ended a Classic game: that cell blinks red.
+    if (failure is Failure.WrongTap && blinkOn) {
+        drawCell(painter, failure.lane, yAt(clock.timeOf(failure.beat)), rowHeight, laneWidth, 0.85f)
+    }
+    // A mistake that didn't end the game: its cell flashes red and fades.
+    val mistake = session.lastMistake
+    if (mistake != null && failure == null && nowMs - mistake.timeMs in 0.0..MISTAKE_FLASH_MS) {
+        val fade = (1 - (nowMs - mistake.timeMs) / MISTAKE_FLASH_MS).toFloat()
+        drawCell(painter, mistake.lane, yAt(clock.timeOf(mistake.beat)), rowHeight, laneWidth, 0.8f * fade)
+    }
+    // Where fingers struck: tiles hit, and long tiles held under the finger.
+    if (effects) drawStrikes(controller, frameNanos, painter, laneWidth, lineY, pxPerMs)
+    // Long tiles held to their end: the success, with their bonus.
+    drawHoldEnds(controller, frameNanos, effects, painter, laneWidth, lineY, pxPerMs, rowHeight, measurer, bonusStyle)
+    // Streak milestones flash the board.
+    val sinceMilestone = (nowMs - controller.hud.value.milestoneAt).toFloat()
+    if (effects && sinceMilestone in 0f..MILESTONE_FLASH_MS) drawMilestoneFlash(1f - sinceMilestone / MILESTONE_FLASH_MS)
+    drawOverlay()
+}
+
+/** A cell one row tall centered on [centerY] in [lane], in the miss color: where a mistake was. */
+private fun DrawScope.drawCell(painter: BoardPainter, lane: Int, centerY: Float, rowHeight: Float, laneWidth: Float, alpha: Float) = with(painter) {
+    drawMistakeCell(lane * laneWidth + gap, centerY - rowHeight / 2, laneWidth - 2 * gap, rowHeight, alpha)
+}
+
+/** Which way the finger slides into a slide tile in [lane]: from the lane on its left (1) or right (-1). */
+private fun slideDirection(lane: Int): Float = if (lane % 2 == 1) 1f else -1f
+
+/** A short column of light up each lane just hit, behind the tiles (effects on, where the skin has them). */
+private fun DrawScope.drawBeams(controller: GameController, frameNanos: Long, laneWidth: Float, painter: BoardPainter) = with(painter) {
+    for (strike in controller.strikes) {
+        if (strike.index < 0 || strike.kind == Strike.Kind.END) continue
+        val age = max(0f, (frameNanos - strike.nanos) / 1_000_000f)
+        drawBeam(strike.lane, laneWidth, strike.y * size.height, age, strike.judgement)
+    }
+}
+
+/**
+ * Where fingers struck, on the frame clock (effects on): each hit in the skin's hit style, newest
+ * first so the latest get the particles when there are many; and where a long tile is held, its
+ * contact under the finger, throbbing on the beat and throwing sparks.
+ */
+private fun DrawScope.drawStrikes(
+    controller: GameController,
+    frameNanos: Long,
+    painter: BoardPainter,
+    laneWidth: Float,
+    lineY: Float,
+    pxPerMs: Float,
+) = with(painter) {
+    val strikes = controller.strikes
+    val newest = controller.newestStrike
+    var particles = BoardPainter.MAX_PARTICLES
+    if (newest >= 0) {
+        for (back in strikes.indices) {
+            val strike = strikes[(newest - back + strikes.size) % strikes.size]
+            if (strike.index < 0) break
+            val kind = when (strike.kind) {
+                Strike.Kind.TAP -> StrikeKind.TAP
+                Strike.Kind.HOLD -> StrikeKind.HOLD
+                Strike.Kind.END -> StrikeKind.END
+            }
+            val age = max(0f, (frameNanos - strike.nanos) / 1_000_000f)
+            if (age >= strikeLife(kind)) continue
+            particles -= drawStrike(
+                kind = kind,
+                judgement = strike.judgement,
+                ageMs = age,
+                lane = strike.lane,
+                left = strike.lane * laneWidth + gap,
+                top = strike.top * size.height + gap,
+                right = (strike.lane + 1) * laneWidth - gap,
+                bottom = strike.bottom * size.height - gap,
+                fingerX = strike.x * size.width,
+                fingerY = strike.y * size.height,
+                laneWidth = laneWidth,
+                seed = strike.index,
+                particles = particles >= strikeParticles,
+            )
+        }
+    }
+    if (controller.failure != null) return@with
+    val held = controller.heldTiles
+    for (slot in held.indices) {
+        val index = held[slot]
+        if (index < 0 || !controller.session.isHolding(index)) continue
+        val centerX = (controller.tiles[index].lane + 0.5f) * laneWidth
+        // Touched before it reached the line, the contact rides the tile's bottom edge down to the line.
+        val contactY = min(lineY, lineY - ((controller.session.times[index] - controller.boardMs) * pxPerMs).toFloat())
+        drawHoldSparks(controller, index, centerX, contactY, laneWidth, painter)
+        val nowBeat = controller.drawnBeat
+        drawHoldContact(centerX, contactY, laneWidth, (nowBeat - floor(nowBeat)).toFloat())
+    }
+}
+
+/** Sparks rising from a held long tile's contact at ([centerX], [baseY]), a few times a beat. */
+private fun DrawScope.drawHoldSparks(controller: GameController, index: Int, centerX: Float, baseY: Float, laneWidth: Float, painter: BoardPainter) = with(painter) {
+    val tile = controller.tiles[index]
+    val nowMs = controller.drawnMs
+    var emission = floor(controller.drawnBeat * SPARKS_PER_BEAT).toInt()
+    var steps = 0
+    while (steps < MAX_SPARK_STEPS) {
+        val beat = emission.toDouble() / SPARKS_PER_BEAT
+        if (beat < tile.beat) break
+        val age = (nowMs - controller.clock.timeOf(beat)).toFloat()
+        if (age >= HOLD_SPARK_MS) break
+        if (age >= 0f && beat <= tile.endBeat) {
+            val progress = age / HOLD_SPARK_MS
+            val rise = 1f - (1f - progress) * (1f - progress)
+            val side = particle * (1f - 0.5f * progress)
+            for (spark in 0 until SPARKS_EACH) {
+                val seed = index * 7919 + emission * SPARKS_EACH + spark
+                val x = centerX + (noise(seed) - 0.5f) * laneWidth * SPARK_SPREAD * (0.3f + 0.7f * progress)
+                val y = baseY - laneWidth * SPARK_RISE * (0.5f + noise(seed + 101)) * rise
+                drawHoldSpark(x, y, side, 1f - progress, spark)
+            }
+        }
+        emission--
+        steps++
+    }
+}
+
+/**
+ * Long tiles held to their end, on the frame clock: the whole tile flashes and its bonus ("+4")
+ * pops up over the line, rising and fading. Without effects: a shorter flash and a still bonus.
+ */
+private fun DrawScope.drawHoldEnds(
+    controller: GameController,
+    frameNanos: Long,
+    effects: Boolean,
+    painter: BoardPainter,
+    laneWidth: Float,
+    lineY: Float,
+    pxPerMs: Float,
+    rowHeight: Float,
+    measurer: TextMeasurer,
+    bonusStyle: TextStyle,
+) = with(painter) {
+    val newest = controller.newestStrike
+    if (newest < 0) return@with
+    val strikes = controller.strikes
+    val flashMs = if (effects) HOLD_FLASH_MS else HOLD_FLASH_CALM_MS
+    for (back in strikes.indices) {
+        val strike = strikes[(newest - back + strikes.size) % strikes.size]
+        if (strike.index < 0) break
+        if (strike.kind != Strike.Kind.END) continue
+        val age = max(0f, (frameNanos - strike.nanos) / 1_000_000f)
+        if (age >= HOLD_BONUS_MS) continue
+        if (age < flashMs) {
+            val bottom = lineY - ((controller.session.times[strike.index] - controller.boardMs) * pxPerMs).toFloat() - gap
+            val top = lineY - ((controller.tileEndMs[strike.index] - controller.boardMs) * pxPerMs).toFloat() + gap
+            if (bottom > top) drawHoldFlash(strike.lane * laneWidth + gap, top, laneWidth - 2 * gap, bottom - top, 0.85f * (1f - age / flashMs))
+        }
+        if (strike.bonus > 0) {
+            val text = measurer.measure("+${strike.bonus}", style = bonusStyle)
+            val progress = age / HOLD_BONUS_MS
+            val x = (strike.lane + 0.5f) * laneWidth
+            val y = lineY - rowHeight * BONUS_HEIGHT - (if (effects) rowHeight * BONUS_RISE * (1f - (1f - progress) * (1f - progress)) else 0f)
+            val alpha = if (progress < 0.6f) 1f else (1f - progress) / 0.4f
+            val pop = if (effects) 1f + (BONUS_POP - 1f) * (1f - (age / BONUS_POP_MS).coerceIn(0f, 1f)) else 1f
+            scale(pop, Offset(x, y)) {
+                drawText(text, topLeft = Offset(x - text.size.width / 2f, y - text.size.height / 2f), alpha = alpha)
+            }
+        }
+    }
+}
+
+/** The board's sideways jolt [nanosSince] a mistake, as a share of its widest swing: quick swings that die down. */
+internal fun shakeOffset(nanosSince: Long): Float {
+    val progress = (nanosSince / 1_000_000f / SHAKE_MS).coerceAtLeast(0f)
+    if (progress >= 1f) return 0f
+    return (1f - progress) * (1f - progress) * sin(progress * SHAKE_SWINGS * 2f * PI.toFloat())
+}
+
+private const val PULSE_BEATS = 0.3
+private const val FAIL_BLINK_MS = 1000.0
+private const val BLINK_STEP_MS = 125.0
+private const val MILESTONE_FLASH_MS = 450f
+private const val MISTAKE_FLASH_MS = 600.0
+
+/** Sparks from a held long tile: [SPARKS_EACH] at a time, [SPARKS_PER_BEAT] times a beat, each living [HOLD_SPARK_MS]. */
+private const val SPARKS_PER_BEAT = 3
+private const val SPARKS_EACH = 2
+private const val HOLD_SPARK_MS = 420f
+private const val SPARK_SPREAD = 0.6f
+private const val SPARK_RISE = 0.9f
+private const val MAX_SPARK_STEPS = 8
+
+/** A mistake jolts the board for [SHAKE_MS], swinging [SHAKE_SWINGS] times. */
+private const val SHAKE_MS = 280f
+private const val SHAKE_SWINGS = 3.5f
+
+/** A long tile held to its end flashes for [HOLD_FLASH_MS] ([HOLD_FLASH_CALM_MS] without effects); its bonus shows for [HOLD_BONUS_MS]. */
+private const val HOLD_FLASH_MS = 320f
+private const val HOLD_FLASH_CALM_MS = 200f
+private const val HOLD_BONUS_MS = 750f
+
+/** The bonus pops from [BONUS_POP] times its size, settling in [BONUS_POP_MS], [BONUS_HEIGHT] rows over the line, and rises [BONUS_RISE] rows. */
+private const val BONUS_POP = 1.5f
+private const val BONUS_POP_MS = 140f
+private const val BONUS_HEIGHT = 0.75f
+private const val BONUS_RISE = 0.5f
