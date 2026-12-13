@@ -4,8 +4,8 @@
 # built-in demo song's tiles, watches its demo, starts it, lets it play, goes to the home screen
 # (which pauses the game), comes back, plays on to the results, opens the settings and the
 # calibration, records a sheet in Tap Studio, shares it and plays it, opens Tile Lab, watches its
-# song with X-ray and remakes every song's tiles, then opens the music scanner (allowing its
-# permission). Fails if the app crashes or a screen doesn't appear; crashes are shown with the
+# song with X-ray and remakes every song's tiles, opens the music scanner (allowing its
+# permission), then the design gallery, choosing the Classic board. Fails if the app crashes or a screen doesn't appear; crashes are shown with the
 # original names,
 # decoded with the build's mapping file. Taps elements by their English labels (the Start tile's is
 # shown in capitals).
@@ -319,43 +319,42 @@ adb shell input keyevent KEYCODE_BACK
 sleep 2
 check_no_crash "after the music scanner"
 
-# Like tap_scrolling_to, but only says whether $1 was found (at most $2 swipes).
-try_scrolling_to() {
-  local attempt
-  for ((attempt = 1; attempt <= $2; attempt++)); do
-    if tap_text "$1"; then return 0; fi
-    check_no_crash "while looking for \"$1\""
-    adb shell input swipe $((screen_width / 2)) $((screen_height * 7 / 10)) $((screen_width / 2)) $((screen_height * 3 / 10)) 600
-    sleep 1
-  done
-  return 1
-}
-
-# The gallery's previews keep moving, which can keep the screen dump from working: a design that
-# can't be reached is a warning, not a failure.
+# The design gallery's previews keep moving. On the emulator's software graphics, scrolling
+# through them once stopped the emulator itself (build 12, after which adb waited for it until the
+# job timed out). So the gallery is only opened and a design chosen at its top (the Classic board),
+# in the background with a time limit: running out of time is a warning; a crash or a missing
+# screen still fails the test.
 echo "Trying another design"
-tap_when_shown "Settings" 10 "The home screen showed no Settings button"
-sleep 2
-if try_scrolling_to "Design" 10; then
+(
+  tap_when_shown "Settings" 10 "The home screen showed no Settings button"
+  sleep 2
+  tap_scrolling_to "Design" "The settings showed no Design row" 10
   sleep 3
   check_no_crash "in the design gallery"
   screenshot designs
-  if try_scrolling_to "Arcade" 12; then
-    sleep 2
-    check_no_crash "after choosing the Arcade design"
-    screenshot design-arcade
-  else
-    warn "The design gallery showed no Arcade design"
-  fi
+  tap_when_shown "CLASSIC" 10 "The design gallery showed no Classic board"
+  sleep 2
+  check_no_crash "after choosing the Classic design"
+  screenshot design-classic
   adb shell input keyevent KEYCODE_BACK
   sleep 2
-else
-  warn "The settings showed no Design row"
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  check_no_crash "after the design gallery"
+  screenshot home-design
+) &
+design=$!
+for ((waited = 0; waited < 180; waited++)); do
+  if ! kill -0 "$design" 2> /dev/null; then break; fi
+  sleep 1
+done
+if kill -0 "$design" 2> /dev/null; then
+  pkill -P "$design" 2> /dev/null || true
+  kill "$design" 2> /dev/null || true
+  warn "Trying another design took more than 3 minutes: the emulator may have stopped (the screenshots so far are kept)"
+elif ! wait "$design"; then
+  exit 1
 fi
-adb shell input keyevent KEYCODE_BACK
-sleep 2
-check_no_crash "after the design gallery"
-screenshot home-design
 
 echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, opened the music scanner and tried another design."
 echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, opened the music scanner and tried another design." >> "$summary"

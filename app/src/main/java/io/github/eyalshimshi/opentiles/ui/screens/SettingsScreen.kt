@@ -70,6 +70,8 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                     LivesRow(settings.lives, viewModel::setLives)
                 }
                 RowDivider()
+                AccuracyRow(settings.accuracy, viewModel::setAccuracy)
+                RowDivider()
                 ChoiceRow(
                     title = stringResource(R.string.settings_speed),
                     summary = stringResource(R.string.settings_speed_summary),
@@ -131,7 +133,7 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
             SettingsGroup(stringResource(R.string.settings_tuning)) {
                 ClickRow(
                     title = stringResource(R.string.lab_title),
-                    summary = stringResource(if (settings.tuning.isDefault) R.string.settings_lab_summary else R.string.settings_lab_changed),
+                    summary = stringResource(if (settings.tunings.isDefault) R.string.settings_lab_summary else R.string.settings_lab_changed),
                     onClick = viewModel::openLab,
                 )
                 RowDivider()
@@ -245,6 +247,40 @@ private fun VolumeRow(volume: Int, onChange: (Int) -> Unit) {
         )
     }
 }
+
+/** How exactly taps must land (GitHub #7): 0% forgiving, 100% only a finger on the tile. */
+@Composable
+private fun AccuracyRow(accuracy: Int, onChange: (Int) -> Unit) {
+    val value = stringResource(R.string.percent, accuracy)
+    Column(Modifier.padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.settings_accuracy), style = MaterialTheme.typography.bodyLarge, color = Neon.Text, modifier = Modifier.weight(1f))
+            Text(value, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = Neon.Text)
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            stringResource(
+                when {
+                    accuracy <= 0 -> R.string.settings_accuracy_forgiving
+                    accuracy >= SettingsRepository.MAX_ACCURACY -> R.string.settings_accuracy_exact
+                    else -> R.string.settings_accuracy_summary
+                },
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Neon.TextMuted,
+        )
+        Spacer(Modifier.height(8.dp))
+        NeonSlider(
+            value = accuracy.toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            valueRange = 0f..SettingsRepository.MAX_ACCURACY.toFloat(),
+            step = ACCURACY_STEP,
+            description = value,
+        )
+    }
+}
+
+private const val ACCURACY_STEP = 10f
 
 private const val VOLUME_STEP = 5f
 

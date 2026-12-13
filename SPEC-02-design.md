@@ -271,7 +271,7 @@ song reaches the rest; no permission: why it is needed and **ALLOW ACCESS**.
 
 ### Tile Lab
 
-A settings-style screen (top bar with back): a short explanation; **Try it on** (the song's title, tap to choose another; the level choice EASY / NORMAL / HARD / HARDEST; one line of numbers: tiles, per second, long, doubles, row length; **WATCH DEMO** and **PLAY**); then four groups of slider rows (name, value on the right, what it does, the slider) and switch rows; at the end **APPLY TO ALL SONGS** (filled), **BACK TO THE DEFAULTS** (enabled when changed) and **SHARE THESE SETTINGS** (partner color), and a line saying whether the tile maker's own settings or the player's are on.
+A settings-style screen (top bar with back): a short explanation; **Try it on** (the song's title, tap to choose another; the level choice EASY / NORMAL / HARD / HARDEST, which is also **the level the sliders tune**, with a line saying so (GitHub #9); one line of numbers: tiles, per second, long, doubles, row length; **WATCH DEMO** and **PLAY**); then four groups of slider rows (name, value on the right, what it does, the slider) and switch rows (*How many* has **Max speed**, 1–8 tiles a second, its right end *Off*; GitHub #8); at the end **APPLY TO ALL SONGS** (filled), **USE THESE SETTINGS ON EVERY LEVEL** (enabled when the levels differ), **THIS LEVEL BACK TO THE DEFAULTS** (enabled when this level is changed) and **SHARE THESE SETTINGS** (partner color), and a line saying whether the tile maker's own settings or the player's are on (or that only other levels are tuned).
 
 ### Results
 
@@ -282,7 +282,7 @@ were 30 ms+ off on average (20+ hits), a line saying so and **CALIBRATE TIMING**
 
 ### Settings
 
-1. **Game:** Classic mode (and, while it is on, a Lives slider 1–9); tile speed (Slower / Normal / Faster); tile ticks.
+1. **Game:** Classic mode (and, while it is on, a Lives slider 1–9); **Accuracy** (0–100%, 10% steps; what the value means under its name: forgiving, stricter, or exact; GitHub #7); tile speed (Slower / Normal / Faster); tile ticks.
 2. **Sound:** even volume; game volume slider (0–100%, 5% steps); vibrate on hits (on by default;
    only on phones that can vibrate).
 3. **Timing:** offset slider (−300…+300 ms, 5 ms steps) and **CALIBRATE TIMING**.

@@ -12,6 +12,7 @@ import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.data.Song
 import io.github.eyalshimshi.opentiles.game.BeatClock
 import io.github.eyalshimshi.opentiles.game.Chart
+import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.game.Failure
 import io.github.eyalshimshi.opentiles.game.GameResult
 import io.github.eyalshimshi.opentiles.game.GameSession
@@ -111,7 +112,7 @@ class GameController(
     /** Index of a beat that starts a bar. */
     val downbeat: Int = chart.downbeat
     val beatsPerBar: Int = chart.beatsPerBar.coerceAtLeast(1)
-    val session = GameSession(tiles, clock, tileBeats, classic = settings.classic && !demo, lives = settings.lives)
+    val session = GameSession(tiles, clock, tileBeats, classic = settings.classic && !demo, lives = settings.lives, accuracy = settings.accuracy)
 
     /** Classic lives at the start; the heads-up display shows them when there is more than one. */
     val lives: Int = if (settings.classic && !demo) session.livesLeft else 0
@@ -362,13 +363,13 @@ class GameController(
      * tile maker again, so call it off the main thread.
      */
     fun xrayOf(sounds: SongSounds): Xray {
+        val difficulty = (sheet as? Sheet.Made)?.difficulty
         val insight = try {
-            ChartGenerator.insight(sounds.features, sounds.grid, sounds.onsets, song.id.hashCode().toLong(), settings.tuning)
+            ChartGenerator.insight(sounds.features, sounds.grid, sounds.onsets, song.id.hashCode().toLong(), settings.tunings, difficulty ?: Difficulty.HARD)
         } catch (e: RuntimeException) {
             Log.w(TAG, "No X-ray insight for this song", e)
             null
         }
-        val difficulty = (sheet as? Sheet.Made)?.difficulty
         val reasons = if (insight != null && difficulty != null) insight.reasons(difficulty) else emptyList()
         return Xray(sounds, insight, reasons, tiles, rate(level, chartBeats))
     }

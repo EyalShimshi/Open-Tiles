@@ -1,5 +1,6 @@
 package io.github.eyalshimshi.opentiles.analysis
 
+import io.github.eyalshimshi.opentiles.game.Difficulty
 import kotlinx.serialization.Serializable
 
 /**
@@ -26,6 +27,8 @@ data class ChartTuning(
     val songShape: Double = 1.0,
     /** Some taps right where a long tile ends become slides into the lane beside it (Normal and harder). */
     val slides: Boolean = true,
+    /** At most this many tiles a second in any stretch of the song, however busy it is (0: no cap, the level's own limits; GitHub #8). */
+    val maxSpeed: Double = 0.0,
     /** How much more intense bars get than calm ones, and how sparse quiet passages stay (0: the same everywhere). */
     val contrast: Double = 1.0,
     /** Row length, a factor on each level's target: higher gives longer, slower rows. */
@@ -53,6 +56,7 @@ data class ChartTuning(
         repeatBars = repeatBars.coerceIn(0.0, 0.95),
         density = density.coerceIn(0.3, 2.0),
         songShape = songShape.coerceIn(0.0, 2.0),
+        maxSpeed = if (maxSpeed <= 0.0 || maxSpeed >= MAX_SPEED_OFF) 0.0 else maxSpeed.coerceAtLeast(MIN_MAX_SPEED),
         contrast = contrast.coerceIn(0.0, 2.0),
         rowLength = rowLength.coerceIn(0.5, 2.0),
         holds = holds.coerceIn(0.0, 3.0),
@@ -64,4 +68,49 @@ data class ChartTuning(
     )
 
     val isDefault: Boolean get() = this == ChartTuning()
+
+    companion object {
+        /** The slowest max speed (tiles a second), and the value at which it means no cap. */
+        const val MIN_MAX_SPEED = 1.0
+        const val MAX_SPEED_OFF = 8.0
+    }
+}
+
+/**
+ * Tile Lab's tuning for each level (GitHub #9): what suits Easy can spoil Hard, so each level has
+ * its own. The tile maker makes each level with its own tuning.
+ */
+@Serializable
+data class LevelTunings(
+    val easy: ChartTuning = ChartTuning(),
+    val normal: ChartTuning = ChartTuning(),
+    val hard: ChartTuning = ChartTuning(),
+    val hardest: ChartTuning = ChartTuning(),
+) {
+    operator fun get(difficulty: Difficulty): ChartTuning = when (difficulty) {
+        Difficulty.EASY -> easy
+        Difficulty.NORMAL -> normal
+        Difficulty.HARD -> hard
+        Difficulty.HARDEST -> hardest
+    }
+
+    /** These tunings with [difficulty]'s replaced by [tuning]. */
+    fun with(difficulty: Difficulty, tuning: ChartTuning): LevelTunings = when (difficulty) {
+        Difficulty.EASY -> copy(easy = tuning)
+        Difficulty.NORMAL -> copy(normal = tuning)
+        Difficulty.HARD -> copy(hard = tuning)
+        Difficulty.HARDEST -> copy(hardest = tuning)
+    }
+
+    fun limited(): LevelTunings = LevelTunings(easy.limited(), normal.limited(), hard.limited(), hardest.limited())
+
+    val isDefault: Boolean get() = this == LevelTunings()
+
+    /** Whether every level has the same tuning. */
+    val isUniform: Boolean get() = easy == normal && normal == hard && hard == hardest
+
+    companion object {
+        /** [tuning] on every level. */
+        fun all(tuning: ChartTuning): LevelTunings = LevelTunings(tuning, tuning, tuning, tuning)
+    }
 }

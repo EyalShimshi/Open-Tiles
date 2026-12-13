@@ -58,14 +58,14 @@ object SongAnalysis {
     const val SIMPLE = "built-in tracker"
 
     /**
-     * Analyzes [audio]. [tracker] finds the beats (null: the built-in tracker); [tuning] is Tile
-     * Lab's. [onProgress] gets 0 to 1 and may throw [CancellationException] to stop.
+     * Analyzes [audio]. [tracker] finds the beats (null: the built-in tracker); [tunings] are Tile
+     * Lab's, one per level. [onProgress] gets 0 to 1 and may throw [CancellationException] to stop.
      */
     fun analyze(
         audio: MonoAudio,
         tracker: BeatTracking?,
         seed: Long,
-        tuning: ChartTuning = ChartTuning(),
+        tunings: LevelTunings = LevelTunings(),
         onProgress: (Double) -> Unit,
     ): AnalysisResult {
         val features = features(audio)
@@ -94,7 +94,7 @@ object SongAnalysis {
         }
         onProgress(MODEL_DONE)
         val beats = grid ?: simpleGrid(features, onsets)
-        val chart = ChartGenerator.generate(features, beats, onsets, seed, tuning)
+        val chart = ChartGenerator.generate(features, beats, onsets, seed, tunings)
         val sounds = SongSounds(
             features = features,
             grid = beats,

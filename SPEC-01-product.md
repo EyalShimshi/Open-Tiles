@@ -187,6 +187,12 @@ Settings → Design: 30 designs in 12 families with live previews; a tap applies
 - Long tiles light a row above the finger and flash with rings when held to the end (D-56).
 - X-ray adds beat and bar lines, the parts, bar intensity, why each tile is there and the level's rating (D-60).
 
+### F-38 Accuracy (P1, round 5, #7)
+Settings → Game → Accuracy, 0–100% (default 0: as forgiving as before). Higher values narrow the time window, the room around a tile and the next lane's edge, and forgive fewer early taps; at 100% only a finger on the tile hits it and every other tap is a mistake (D-65).
+
+### F-39 Tile Lab per level, Max speed (P1, round 5, #8 and #9)
+Tile Lab tunes the level chosen at its top; **Use these settings on every level** copies them to the others (D-63). **Max speed** caps the tiles a second anywhere in the song, per level (D-64).
+
 ### F-30 Deleted songs leave the list (P1, done in v0.3, #6)
 Songs whose file was deleted from the phone are removed on the next start or return to the app; songs recorded in Tap Studio stay, marked missing (D-44).
 

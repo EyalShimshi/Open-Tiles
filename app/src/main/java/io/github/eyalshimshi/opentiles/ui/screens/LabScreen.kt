@@ -49,9 +49,9 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Tile Lab: every rule of the tile maker on a slider. One song is remade as the sliders move (from
- * what its analysis heard, in a fraction of a second), with how busy each level came out; Watch
- * demo plays it. Apply to all songs when it feels right.
+ * Tile Lab: every rule of the tile maker on a slider, for each level on its own (GitHub #9). One
+ * song is remade as the sliders move (from what its analysis heard, in a fraction of a second),
+ * with how busy the level came out; Watch demo plays it. Apply to all songs when it feels right.
  */
 @Composable
 fun LabScreen(
@@ -60,6 +60,7 @@ fun LabScreen(
     songs: List<Song>,
     onBack: () -> Unit,
     onTuning: (ChartTuning) -> Unit,
+    onEveryLevel: () -> Unit,
     onDifficulty: (Difficulty) -> Unit,
     onChooseSong: (Song) -> Unit,
     onDemo: () -> Unit,
@@ -70,7 +71,8 @@ fun LabScreen(
     onShare: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
-    val tuning = settings.tuning
+    val tunings = settings.tunings
+    val tuning = tunings[settings.difficulty]
     var choosing by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         NeonTopBar(stringResource(R.string.lab_title), onBack)
@@ -94,6 +96,11 @@ fun LabScreen(
                         options = Difficulty.entries.map { stringResource(difficultyName(it)) },
                         selected = settings.difficulty.ordinal,
                         onSelect = { onDifficulty(Difficulty.entries[it]) },
+                    )
+                    Text(
+                        stringResource(R.string.lab_level_note, stringResource(difficultyName(settings.difficulty))),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Neon.TextMuted,
                     )
                     val stats = lab.stats[settings.difficulty]
                     Text(
@@ -139,6 +146,16 @@ fun LabScreen(
             SettingsGroup(stringResource(R.string.lab_how_many)) {
                 LabSlider(R.string.lab_density, R.string.lab_density_summary, tuning.density, 0.3f..2f, 0.05f, factor(tuning.density)) { onTuning(tuning.copy(density = it)) }
                 RowDivider()
+                val speedOff = tuning.maxSpeed <= 0.0
+                LabSlider(
+                    R.string.lab_max_speed,
+                    R.string.lab_max_speed_summary,
+                    if (speedOff) ChartTuning.MAX_SPEED_OFF else tuning.maxSpeed,
+                    ChartTuning.MIN_MAX_SPEED.toFloat()..ChartTuning.MAX_SPEED_OFF.toFloat(),
+                    0.25f,
+                    if (speedOff) stringResource(R.string.lab_max_speed_off) else stringResource(R.string.lab_per_second, number(tuning.maxSpeed)),
+                ) { onTuning(tuning.copy(maxSpeed = if (it >= ChartTuning.MAX_SPEED_OFF - 0.01) 0.0 else it)) }
+                RowDivider()
                 LabSlider(R.string.lab_contrast, R.string.lab_contrast_summary, tuning.contrast, 0f..2f, 0.1f, factor(tuning.contrast)) { onTuning(tuning.copy(contrast = it)) }
                 RowDivider()
                 LabSlider(R.string.lab_row_length, R.string.lab_row_length_summary, tuning.rowLength, 0.5f..2f, 0.05f, factor(tuning.rowLength)) { onTuning(tuning.copy(rowLength = it)) }
@@ -171,11 +188,18 @@ fun LabScreen(
             Spacer(Modifier.height(20.dp))
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 NeonButton(stringResource(R.string.action_apply_all), onApplyAll, Modifier.fillMaxWidth(), icon = AppIcons.Refresh)
+                NeonButton(stringResource(R.string.action_every_level), onEveryLevel, Modifier.fillMaxWidth(), filled = false, enabled = !tunings.isUniform)
                 NeonButton(stringResource(R.string.action_reset_tuning), onReset, Modifier.fillMaxWidth(), filled = false, enabled = !tuning.isDefault)
                 NeonButton(stringResource(R.string.action_share_tuning), onShare, Modifier.fillMaxWidth(), icon = AppIcons.Share, filled = false, color = LocalNeon.current.partner)
             }
             Text(
-                text = stringResource(if (tuning.isDefault) R.string.lab_defaults else R.string.lab_changed),
+                text = stringResource(
+                    when {
+                        tunings.isDefault -> R.string.lab_defaults
+                        tuning.isDefault -> R.string.lab_level_default_others
+                        else -> R.string.lab_changed
+                    },
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = Neon.TextMuted,
                 modifier = Modifier.padding(vertical = 16.dp),

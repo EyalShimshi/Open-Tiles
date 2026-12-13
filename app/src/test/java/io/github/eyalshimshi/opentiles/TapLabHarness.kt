@@ -4,7 +4,7 @@ import io.github.eyalshimshi.opentiles.analysis.BeatGridBuilder
 import io.github.eyalshimshi.opentiles.analysis.BeatPicker
 import io.github.eyalshimshi.opentiles.analysis.BeatThisModel
 import io.github.eyalshimshi.opentiles.analysis.ChartGenerator
-import io.github.eyalshimshi.opentiles.analysis.ChartTuning
+import io.github.eyalshimshi.opentiles.analysis.LevelTunings
 import io.github.eyalshimshi.opentiles.analysis.FeatureExtractor
 import io.github.eyalshimshi.opentiles.analysis.LogMel
 import io.github.eyalshimshi.opentiles.analysis.OnsetDetector
@@ -72,9 +72,9 @@ class TapLabHarness {
             }
             val grid = BeatGridBuilder.build(beats, downbeats, features.durationSeconds, features, onsets)!!
             val seed = name.hashCode().toLong()
-            val tuning = ChartTuning()
-            val chart = ChartGenerator.generate(features, grid, onsets, seed, tuning)
-            val insight = ChartGenerator.insight(features, grid, onsets, seed, tuning)
+            val tunings = LevelTunings()
+            val chart = ChartGenerator.generate(features, grid, onsets, seed, tunings)
+            val insight = ChartGenerator.insight(features, grid, onsets, seed, tunings)
             val result = buildJsonObject {
                 put("name", name)
                 put("bpm", grid.bpm)

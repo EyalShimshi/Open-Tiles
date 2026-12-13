@@ -99,7 +99,6 @@ import kotlinx.coroutines.delay
 private const val JUDGEMENT_SHOW_MS = 550.0
 private const val MIN_COMBO_SHOWN = 5
 /** A finger this close to the edge of its lane (share of the lane's width) may also hit the next lane's tile. */
-private const val LANE_EDGE = 0.22f
 private const val FAIL_PANEL_DELAY_MS = 1100L
 
 @Composable
@@ -258,8 +257,8 @@ private fun Board(controller: GameController, frameNanos: () -> Long, skin: Boar
                             if (change.changedToDown()) {
                                 val within = position - lane
                                 val neighbor = when {
-                                    within < LANE_EDGE && lane > 0 -> lane - 1
-                                    within > 1 - LANE_EDGE && lane < LANES - 1 -> lane + 1
+                                    within < controller.session.laneEdge && lane > 0 -> lane - 1
+                                    within > 1 - controller.session.laneEdge && lane < LANES - 1 -> lane + 1
                                     else -> -1
                                 }
                                 controller.press(lane, neighbor, change.id.value, change.uptimeMillis, x, y)

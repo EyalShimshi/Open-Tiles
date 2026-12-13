@@ -149,6 +149,7 @@ private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: Ap
                 songs = songs.orEmpty(),
                 onBack = viewModel::openSettings,
                 onTuning = viewModel::setTuning,
+                onEveryLevel = viewModel::useTuningOnEveryLevel,
                 onDifficulty = viewModel::setDifficulty,
                 onChooseSong = viewModel::chooseLabSong,
                 onDemo = { lab.song?.let { viewModel.play(it, demo = true) } },

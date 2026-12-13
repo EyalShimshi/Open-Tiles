@@ -123,7 +123,14 @@
     <string name="lab_even_levels">אותה רמה, אותו מאמץ</string>
     <string name="lab_even_levels_summary">הקל, הרגיל, הקשה והקשה ביותר עמוסים באותה מידה בכל שיר, בטווח קטן.</string>
     <string name="lab_slides">החלקות</string>
-    <string name="lab_slides_summary">אריח ארוך שמיד אחריו הקשה בנתיב הסמוך הופך להחלקה לנתיב הזה (רגיל ומעלה).</string>
+    <string name="lab_slides_summary">חלק מההקשות בסוף אריח ארוך הופכות להחלקה לנתיב הסמוך (רגיל ומעלה).</string>
+    <string name="lab_level_note">ההגדרות למטה משנות רק את %1$s. אפשר לבחור רמה אחרת למעלה כדי לכוונן אותה.</string>
+    <string name="lab_level_default_others">הרמה הזאת משתמשת בהגדרות של יוצר האריחים עצמו; לרמות אחרות יש הגדרות שלך.</string>
+    <string name="action_every_level">אותן הגדרות לכל הרמות</string>
+    <string name="lab_max_speed">מהירות מרבית</string>
+    <string name="lab_max_speed_summary">לכל היותר כך וכך אריחים לשנייה בכל מקום בשיר, כדי ששום קטע לא יהיה מהיר מדי בשבילך. כבוי: המגבלות של הרמה עצמה.</string>
+    <string name="lab_max_speed_off">כבוי</string>
+    <string name="lab_per_second">%1$s לשנייה</string>
     <string name="lab_contrast">חלקים רועשים מול שקטים</string>
     <string name="lab_contrast_summary">כמה חלקים עוצמתיים עמוסים יותר, וכמה חלקים שקטים נשארים דלילים. 0: אותו דבר בכל מקום.</string>
     <string name="lab_row_length">אורך שורה</string>
@@ -146,7 +153,7 @@
     <string name="lab_alternate">החלפת אגודלים</string>
     <string name="lab_alternate_summary">אריחים צמודים מתחלפים בין מסלולים זוגיים ואי־זוגיים, כך ששני האגודלים עובדים.</string>
     <string name="action_apply_all">החלה על כל השירים</string>
-    <string name="action_reset_tuning">חזרה לברירת המחדל</string>
+    <string name="action_reset_tuning">הרמה הזאת חזרה לברירת המחדל</string>
     <string name="action_share_tuning">שיתוף ההגדרות</string>
     <string name="lab_defaults">אלה ההגדרות של יוצר האריחים עצמו.</string>
     <string name="lab_changed">ההגדרות שלך נשמרות ומשמשות לכל שיר שינותח מעכשיו. החלה על כל השירים יוצרת מחדש את השאר.</string>
@@ -186,6 +193,10 @@
     <string name="settings_vibration_summary">רטט קל על כל אריח שפוגעים בו, וחזק יותר על טעות.</string>
     <string name="settings_lives">חיים</string>
     <string name="settings_lives_summary">כל טעות עולה חיים אחד; המשחק נגמר כשלא נשארו. 1 הוא החוק המקורי.</string>
+    <string name="settings_accuracy">דיוק</string>
+    <string name="settings_accuracy_forgiving">סלחני: הקשה ליד אריח, או מעט לא בזמן, עדיין פוגעת בו.</string>
+    <string name="settings_accuracy_summary">גבוה יותר: ההקשות צריכות לנחות קרוב יותר לאריח, במקום ובזמן, ויותר החטאות נחשבות לטעויות.</string>
+    <string name="settings_accuracy_exact">מדויק: רק אצבע על האריח פוגעת בו, וכל הקשה אחרת היא טעות.</string>
     <string name="settings_lab_summary">כל כלל של יוצר האריחים על מחוון, עם ניסיון על שיר.</string>
     <string name="settings_lab_changed">הכוונון שלך פעיל.</string>    <string name="settings_timing">תזמון</string>
     <string name="settings_offset">היסט תזמון</string>

@@ -146,21 +146,26 @@ check, SPEC.md D-51).
 
 ## Tile Lab settings
 
-**Share these settings** (Tile Lab) writes `open-tiles-tuning`, version 1: the app version, the
-tile maker's version and `tuning`, Tile Lab's controls by their names in `ChartTuning`
-(SPEC-04 §12):
+**Share these settings** (Tile Lab) writes `open-tiles-tuning`, version 2: the app version, the
+tile maker's version and `tunings`, Tile Lab's controls for each level (`easy`, `normal`, `hard`,
+`hardest`) by their names in `ChartTuning` (SPEC-04 §12). Version 1 (before v0.5) had one
+`tuning` for every level.
 
 ```json
 {
   "format": "open-tiles-tuning",
-  "formatVersion": 1,
-  "app": "0.3.14",
-  "chartVersion": 6,
+  "formatVersion": 2,
+  "app": "0.5.13",
+  "chartVersion": 8,
   "exportedAt": 1765372800000,
-  "tuning": {
-    "melody": 1.4, "sensitivity": 1.0, "offBeats": 0.8, "pulse": true, "repeatBars": 0.35,
-    "density": 1.1, "contrast": 1.0, "rowLength": 1.0, "holds": 1.5, "holdFade": 9.0,
-    "doubles": 1.0, "laneMelody": 1.5, "alternate": true, "jumps": 0.6, "variety": 0.35
+  "tunings": {
+    "easy": { "melody": 0.8, "density": 0.9, "maxSpeed": 0.0, "…": "…" },
+    "normal": { "…": "…" },
+    "hard": { "melody": 1.4, "sensitivity": 1.0, "offBeats": 0.8, "pulse": false, "repeatBars": 0.7,
+      "density": 1.1, "evenLevels": true, "songShape": 1.0, "slides": true, "maxSpeed": 4.0,
+      "contrast": 1.0, "rowLength": 1.0, "holds": 1.5, "holdFade": 9.0, "doubles": 1.0,
+      "laneMelody": 1.5, "alternate": true, "jumps": 0.6, "variety": 0.35 },
+    "hardest": { "…": "…" }
   }
 }
 ```

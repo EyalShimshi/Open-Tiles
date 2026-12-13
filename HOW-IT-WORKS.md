@@ -254,6 +254,10 @@ hear the beat:
   before a tile reaches its window is ignored, not counted.
 - **Long tiles** light up a row above your finger, like Magic Tiles, and flash with rings when
   you hold them to the end.
+- **Accuracy** (Settings → Game, round 5, GitHub #7): at 0% (the default) a tap hits a tile when
+  your finger is on it **or** the tile is at the line within about a row's time, with a little room
+  around the tile and the lane's edge. Raising it narrows all of that; at 100% only a finger on the
+  tile counts, and every other tap is a mistake.
 
 ## 7. Tuning it yourself: Tile Lab
 
@@ -262,6 +266,11 @@ melody or the drums, how quiet a note may be, how many off-beat notes, how busy 
 whether every song's levels are evened out, how much the song's parts shape it, how busy loud
 parts are against quiet ones, the row length, long tiles, slides, doubles, and how the lanes
 move. Defaults are the rules described here.
+
+Since round 5 **each level has its own settings** (GitHub #9): the sliders tune the level chosen
+at the top, and *Use these settings on every level* copies them to the others. **Max speed**
+(GitHub #8) caps how many tiles a second any part of the song may have on that level: over any
+four seconds and any two, the weakest tiles go first.
 
 To make that instant, the analysis keeps what it heard in each song (its sound features, beat
 grid and attacks, about 1 MB a song). Moving a slider remakes the song shown in a fraction of a

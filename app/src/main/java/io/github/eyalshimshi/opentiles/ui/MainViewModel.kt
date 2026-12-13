@@ -10,6 +10,7 @@ import io.github.eyalshimshi.opentiles.CrashReporter
 import io.github.eyalshimshi.opentiles.OpenTilesApplication
 import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.analysis.ChartTuning
+import io.github.eyalshimshi.opentiles.analysis.LevelTunings
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.data.AppUpdates
 import io.github.eyalshimshi.opentiles.data.FoundSong
@@ -287,18 +288,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshLab(remake = false)
     }
 
-    /** Keeps [value] as the tuning and remakes Tile Lab's song with it (after a short pause while sliding). */
+    /**
+     * Keeps [value] as the tuning of the level Tile Lab shows (GitHub #9) and remakes Tile Lab's
+     * song with it (after a short pause while sliding).
+     */
     fun setTuning(value: ChartTuning) {
-        val limited = value.limited()
-        container.settings.setTuning(limited)
-        refreshLab(remake = true, tuning = limited)
+        val tunings = container.settings.currentTunings().with(labDifficulty(), value.limited())
+        container.settings.setTunings(tunings)
+        refreshLab(remake = true, tunings = tunings)
     }
 
+    /** The shown level's tuning back to the defaults. */
     fun resetTuning() = setTuning(ChartTuning())
 
-    /** Remakes every song's tiles with the current tuning. */
+    /** Every level gets the tuning of the level Tile Lab shows. */
+    fun useTuningOnEveryLevel() {
+        val tunings = LevelTunings.all(container.settings.currentTunings()[labDifficulty()])
+        container.settings.setTunings(tunings)
+        refreshLab(remake = true, tunings = tunings)
+    }
+
+    /** The level Tile Lab shows and tunes: the one chosen to play. */
+    private fun labDifficulty(): Difficulty = settings.value?.difficulty ?: Difficulty.NORMAL
+
+    /** Remakes every song's tiles with the current tunings. */
     fun applyTuningToAll() {
-        library.remakeAll(container.settings.currentTuning())
+        library.remakeAll(container.settings.currentTunings())
         show(R.string.message_remaking_all)
     }
 
@@ -312,7 +327,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun shareTuning() {
         viewModelScope.launch {
             try {
-                shareState.value = container.exporter.exportTuning(container.settings.currentTuning())
+                shareState.value = container.exporter.exportTuning(container.settings.currentTunings())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -322,13 +337,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun refreshLab(remake: Boolean, tuning: ChartTuning = container.settings.currentTuning()) {
+    private fun refreshLab(remake: Boolean, tunings: LevelTunings = container.settings.currentTunings()) {
         val song = labState.value.song ?: return
         labJob?.cancel()
         labJob = viewModelScope.launch {
             if (remake) delay(LAB_PAUSE_MS)
             labState.value = labState.value.copy(busy = true)
-            val chart = (if (remake) library.remake(song, tuning) else null) ?: container.loadChart(song.id)
+            val chart = (if (remake) library.remake(song, tunings) else null) ?: container.loadChart(song.id)
             val canRemake = library.hasSounds(song)
             val stats = chart?.let { made -> Difficulty.entries.associateWith { statsOf(made, it) } }.orEmpty()
             labState.value = LabState(song = song, canRemake = canRemake, stats = stats, busy = false)
@@ -384,6 +399,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setVolume(value: Int) = container.settings.setVolume(value)
     fun setXray(value: Boolean) = container.settings.setXray(value)
     fun setLives(value: Int) = container.settings.setLives(value)
+
+    fun setAccuracy(value: Int) = container.settings.setAccuracy(value)
     fun setVibration(value: Boolean) = container.settings.setVibration(value)
 
     fun setAutoUpdateCheck(value: Boolean) {

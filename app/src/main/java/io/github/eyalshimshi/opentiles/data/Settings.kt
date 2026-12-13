@@ -3,6 +3,7 @@ package io.github.eyalshimshi.opentiles.data
 import android.content.Context
 import android.content.SharedPreferences
 import io.github.eyalshimshi.opentiles.analysis.ChartTuning
+import io.github.eyalshimshi.opentiles.analysis.LevelTunings
 import io.github.eyalshimshi.opentiles.game.Difficulty
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -42,8 +43,8 @@ data class AppSettings(
     /** A tick on every tile's beat, mixed into the song. */
     val clicks: Boolean = false,
     val difficulty: Difficulty = Difficulty.NORMAL,
-    /** How the tile maker is tuned (Tile Lab). */
-    val tuning: ChartTuning = ChartTuning(),
+    /** How the tile maker is tuned for each level (Tile Lab). */
+    val tunings: LevelTunings = LevelTunings(),
     /** Every song at about the same loudness. */
     val evenVolume: Boolean = true,
     /** The game's volume, 0 to 100%. */
@@ -52,6 +53,8 @@ data class AppSettings(
     val xray: Boolean = true,
     /** Mistakes allowed in Classic mode: the game ends at the [lives]th. */
     val lives: Int = 1,
+    /** How exactly taps must land: 0 (forgiving) to 100 (only a finger on the tile hits it; GitHub #7). */
+    val accuracy: Int = 0,
     /** A light tap felt on every tile hit, and a heavier one on mistakes. */
     val vibration: Boolean = true,
     /** Once a day, ask GitHub whether a newer Open Tiles is out (D-51); off, the app never goes online by itself. */
@@ -77,11 +80,14 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val EFFECTS = "animations"
         const val CLICKS = "clicks"
         const val DIFFICULTY = "difficulty"
+        /** One tuning for every level (before Tile Lab tuned each level): read once, to carry it over. */
         const val TUNING = "chart_tuning"
+        const val TUNINGS = "level_tunings"
         const val EVEN_VOLUME = "even_volume"
         const val VOLUME = "volume"
         const val XRAY = "xray"
         const val LIVES = "lives"
+        const val ACCURACY = "accuracy"
         const val VIBRATION = "vibration"
         const val AUTO_UPDATE_CHECK = "auto_update_check"
     }
@@ -99,27 +105,30 @@ class SettingsRepository(private val prefs: SharedPreferences) {
                 effects = p.getBoolean(Keys.EFFECTS, true),
                 clicks = p.getBoolean(Keys.CLICKS, false),
                 difficulty = p.getString(Keys.DIFFICULTY, null).toEnum(Difficulty.NORMAL),
-                tuning = readTuning(p),
+                tunings = readTunings(p),
                 evenVolume = p.getBoolean(Keys.EVEN_VOLUME, true),
                 volume = p.getInt(Keys.VOLUME, MAX_VOLUME).coerceIn(0, MAX_VOLUME),
                 xray = p.getBoolean(Keys.XRAY, true),
                 lives = p.getInt(Keys.LIVES, 1).coerceIn(1, MAX_LIVES),
+                accuracy = p.getInt(Keys.ACCURACY, 0).coerceIn(0, MAX_ACCURACY),
                 vibration = p.getBoolean(Keys.VIBRATION, true),
                 autoUpdateCheck = p.getBoolean(Keys.AUTO_UPDATE_CHECK, true),
             )
         }
         .distinctUntilChanged()
 
-    /** Tile Lab's tuning as it is now (read when a song is analyzed). */
-    fun currentTuning(): ChartTuning = readTuning(prefs)
+    /** Tile Lab's tuning of each level as it is now (read when a song is analyzed). */
+    fun currentTunings(): LevelTunings = readTunings(prefs)
 
-    fun setTuning(value: ChartTuning) {
+    fun setTunings(value: LevelTunings) {
         val limited = value.limited()
+        val edit = prefs.edit().remove(Keys.TUNING)
         if (limited.isDefault) {
-            prefs.edit().remove(Keys.TUNING).apply()
+            edit.remove(Keys.TUNINGS)
         } else {
-            prefs.edit().putString(Keys.TUNING, json.encodeToString(ChartTuning.serializer(), limited)).apply()
+            edit.putString(Keys.TUNINGS, json.encodeToString(LevelTunings.serializer(), limited))
         }
+        edit.apply()
     }
 
     fun setEvenVolume(value: Boolean) = putBoolean(Keys.EVEN_VOLUME, value)
@@ -136,14 +145,22 @@ class SettingsRepository(private val prefs: SharedPreferences) {
 
     fun setVibration(value: Boolean) = putBoolean(Keys.VIBRATION, value)
 
+    fun setAccuracy(value: Int) {
+        prefs.edit().putInt(Keys.ACCURACY, value.coerceIn(0, MAX_ACCURACY)).apply()
+    }
+
     fun setAutoUpdateCheck(value: Boolean) = putBoolean(Keys.AUTO_UPDATE_CHECK, value)
 
     /** Whether the daily update check is on, as it is now (read as the app comes to the screen). */
     fun autoUpdateCheck(): Boolean = prefs.getBoolean(Keys.AUTO_UPDATE_CHECK, true)
 
-    private fun readTuning(p: SharedPreferences): ChartTuning {
-        val text = p.getString(Keys.TUNING, null) ?: return ChartTuning()
-        return runCatching { json.decodeFromString(ChartTuning.serializer(), text).limited() }.getOrDefault(ChartTuning())
+    private fun readTunings(p: SharedPreferences): LevelTunings {
+        p.getString(Keys.TUNINGS, null)?.let { text ->
+            return runCatching { json.decodeFromString(LevelTunings.serializer(), text).limited() }.getOrDefault(LevelTunings())
+        }
+        // A tuning from before Tile Lab tuned each level applies to every level.
+        val old = p.getString(Keys.TUNING, null) ?: return LevelTunings()
+        return runCatching { LevelTunings.all(json.decodeFromString(ChartTuning.serializer(), old).limited()) }.getOrDefault(LevelTunings())
     }
 
     fun setNeonColor(value: NeonColor) = putString(Keys.NEON_COLOR, value.name)
@@ -177,6 +194,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val MAX_OFFSET_MS = 300
         const val MAX_VOLUME = 100
         const val MAX_LIVES = 9
+        const val MAX_ACCURACY = 100
     }
 }
 

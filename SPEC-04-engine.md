@@ -431,8 +431,10 @@ taps too close, triplets, nothing playable) and that every sheet stays playable.
 
 ## 12. Tile Lab tuning
 
-`ChartTuning` (D-37), kept in the settings and passed to `ChartGenerator.generate`; values are
-limited to the ranges below. Its defaults are the rules above.
+`ChartTuning` (D-37), **one per level** since v0.5 (`LevelTunings`, D-63, GitHub #9), kept in
+the settings and passed to `ChartGenerator.generate`, which makes each level from a song map of its
+own tuning (one map for levels that share one). Values are limited to the ranges below; the
+defaults are the rules above.
 
 | Control | Default (range) | What it changes |
 |---|---|---|
@@ -445,6 +447,7 @@ limited to the ranges below. Its defaults are the rules above.
 | Even levels | on | Every song's levels brought to the same effort (§7.7); off: each song as busy as it sounds |
 | Song shape | ×1 (0–2) | How far each part's factor is from 1 (§7.8); 0: build-ups, drops and the climax don't change how busy a bar is |
 | Slides | on | Slides on Normal and harder (§7.9) |
+| Max speed | off (1–8 tiles a second) | At most this many tiles a second in any 4 s **and** any 2 s (doubles counting extra), the weakest going first (§7.7); the level's effort and Hardest's floor are kept 25% under it (D-64, GitHub #8) |
 | Loud vs. quiet parts | ×1 (0–2) | The fills' spread around their middle (0: every bar the same), and how much strength is judged against the whole song (0.75 × this, at most 1; 0: only the 12 s around) |
 | Row length | ×1 (0.5–2) | Every level's target row length |
 | Long tiles | ×1 (0–3) | Every level's share of holds (at most 60%) and its legato (at most 1) |

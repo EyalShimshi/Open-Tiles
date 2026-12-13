@@ -6,7 +6,7 @@ import android.os.Build
 import android.provider.OpenableColumns
 import io.github.eyalshimshi.opentiles.BuildConfig
 import io.github.eyalshimshi.opentiles.analysis.ChartGenerator
-import io.github.eyalshimshi.opentiles.analysis.ChartTuning
+import io.github.eyalshimshi.opentiles.analysis.LevelTunings
 import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.game.Level
 import io.github.eyalshimshi.opentiles.game.Take
@@ -71,7 +71,7 @@ class ExportedAttack(val ms: Int, val strength: Float, val low: Float, val high:
 @Serializable
 class ExportedNote(val ms: Int, val pitch: Float, val strength: Float)
 
-/** Tile Lab's settings as a file, to share with whoever tunes the tile maker. */
+/** Tile Lab's settings as a file, to share with whoever tunes the tile maker (version 2: one tuning per level). */
 @Serializable
 class TuningExport(
     val format: String,
@@ -79,7 +79,7 @@ class TuningExport(
     val app: String,
     val chartVersion: Int,
     val exportedAt: Long,
-    val tuning: ChartTuning,
+    val tunings: LevelTunings,
 )
 
 /** Writes Tap Studio recordings (and Tile Lab's settings) to a file in the cache, to share. */
@@ -135,15 +135,15 @@ class TapExporter(
         freshFile(name).apply { writeText(json.encodeToString(TapExport.serializer(), export)) }
     }
 
-    /** Writes Tile Lab's [tuning] to a file. */
-    suspend fun exportTuning(tuning: ChartTuning): File = withContext(Dispatchers.IO) {
+    /** Writes Tile Lab's [tunings] to a file. */
+    suspend fun exportTuning(tunings: LevelTunings): File = withContext(Dispatchers.IO) {
         val export = TuningExport(
             format = TUNING_FORMAT,
             formatVersion = TUNING_FORMAT_VERSION,
             app = BuildConfig.VERSION_NAME,
             chartVersion = ChartGenerator.VERSION,
             exportedAt = System.currentTimeMillis(),
-            tuning = tuning,
+            tunings = tunings,
         )
         freshFile("open-tiles-tuning-${stamp()}.json").apply { writeText(json.encodeToString(TuningExport.serializer(), export)) }
     }
@@ -184,7 +184,7 @@ class TapExporter(
     companion object {
         const val FORMAT = "open-tiles-taps"
         const val TUNING_FORMAT = "open-tiles-tuning"
-        const val TUNING_FORMAT_VERSION = 1
+        const val TUNING_FORMAT_VERSION = 2
         /** 2 (v0.3, build 10): attacks, melody notes and loudness added. */
         const val FORMAT_VERSION = 2
         /** The cache folder shared through the file provider (res/xml/file_paths.xml). */

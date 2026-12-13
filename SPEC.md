@@ -107,14 +107,18 @@
 | D-60 | X-ray | X-ray also shows beat and bar lines (numbered every 4 bars), the song's parts by role, each bar's intensity, why each tile is there (attack, melody, repeat, anchor, fill, build-up), and a header with the BPM, drive, ringing and the level's rating | Owner, round 5: "more comprehensive, makes it clear what the app picked up" |
 | D-61 | Designs to try | **30 designs in 12 families** (neon, synthwave, retro arcade, classic piano, minimal, light, luxury, nature and pastel, terminal, frosted glass, rounded, comic), each with its palette, fonts, shapes, glow and board skin (tiles, hits, background); a gallery in Settings → Design with live previews. **Neon stays the default**; old Board and colour settings carry over. 21 OFL fonts (about 1.8 MB) ([SPEC-02 §8](SPEC-02-design.md)) | Owner, round 5: "an absurd amount of different designs… I would let you know in the next version which ones to keep"; form: about 30, all families including rounded and light |
 | D-62 | Magic Tiles 3 lessons | Eight gameplay clips were rebuilt into charts on the PC and compared with the music ([SPEC-04 §14](SPEC-04-engine.md#14-lessons-from-magic-tiles-3-videos-round-5)). Taken: jumps after long tiles, repeat-then-mirror, a long last note, accents at drops. Not taken: near-continuous streams (they contradict the owner's taps and his ask for density to follow the song) and speeding up the song. The clips and derived charts stay off the repository | Owner, round 5: "study the choice of notes there according to the sound… if it's a valuable lesson then also implement it" |
+| D-63 | Tile Lab per level | **Each level has its own Tile Lab settings** (`LevelTunings`); the sliders tune the level chosen at the top of Tile Lab (the one shown and played), **Use these settings on every level** copies them to the others, and *This level back to the defaults* resets one. A tuning from before carries over to every level; *Share these settings* writes all four (`open-tiles-tuning` v2) | glxguard (#9): "settings good for an Easy mode can absolutely ruin Medium mode"; owner: address the new issues in this release |
+| D-64 | Max speed | Tile Lab's **Max speed** (per level, off by default, 1–8 tiles a second): no 4 s and no 2 s of the level hold more, the weakest tiles going first; the level's effort target and Hardest's floor stay 25% under it. The scroll speed no longer changes mid-song anyway (D-52) | glxguard (#8): "tiles can speed up in the middle of a song so much that it's impossible to play… add a slider for max speed" |
+| D-65 | Accuracy | Settings → Game → **Accuracy**, 0–100% (0, the default, is today's forgiving play). Higher shrinks the time window (0.8 → 0.3 rows, 160–400 → 80–160 ms), the room around a tile (¼ row → none) and the next lane's edge (22% → none), and forgives fewer early taps. At **100%** only a finger on the tile hits it, and every other tap on the board, below the lowest tile too, is a mistake | glxguard (#7): "the game allows big mistyping… add a slider for accuracy… on the maximum accuracy, any miss will count as error" |
 ## Next steps
 
 1. **Owner:** install v0.5 (the newest build) from the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases) by hand, as before (uninstall first if Android refuses). From then on the app tells you about newer builds itself (D-51). On first start every song is analyzed once more (the analysis now keeps more, D-52).
 2. **Play the same songs on the same level** and say whether they now feel equally hard; *Axel F* should keep one speed and stay playable. The song dialog shows each level's stars.
 3. **Slides and long tiles:** whether slides come too often or too rarely (Tile Lab → *Slides* turns them off), and whether the long tiles now read well.
 4. **Designs:** try them in Settings → Design and say which to keep and which should be the default.
-5. **Empty-lane taps** are mistakes now: say if the shake and vibration on each one is too much.
-6. Still open: *Create release signing key* (MAINTAINING.md), so builds install as updates (the update check needs it too); F-Droid / Obtainium listing (#1).
+5. **Empty-lane taps** are mistakes now: say if the shake and vibration on each one is too much. **Accuracy** (Settings → Game) makes hits stricter, for those who want it.
+6. **Tile Lab** now tunes each level on its own and has **Max speed**.
+7. Still open: *Create release signing key* (MAINTAINING.md), so builds install as updates (the update check needs it too); F-Droid / Obtainium listing (#1).
 
 ## Implementation notes — round 5 (v0.5)
 
@@ -134,6 +138,7 @@
 | Fuzzy search, songs by folder | D-43 (amended) | — |
 | An absurd amount of designs | D-61 | Owner picks next round |
 | (form) Tapping an empty lane is a mistake | D-58 | — |
+| GitHub issues #7, #8, #9 (address them in this release) | D-65, D-64, D-63 | #1 (F-Droid and Orion Store) waits for the release signing key |
 
 ## Implementation notes — round 4 (v0.4)
 

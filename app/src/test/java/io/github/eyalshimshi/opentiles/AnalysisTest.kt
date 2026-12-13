@@ -7,6 +7,7 @@ import io.github.eyalshimshi.opentiles.analysis.BeatThisModel
 import io.github.eyalshimshi.opentiles.analysis.BeatTracker
 import io.github.eyalshimshi.opentiles.analysis.ChartGenerator
 import io.github.eyalshimshi.opentiles.analysis.ChartTuning
+import io.github.eyalshimshi.opentiles.analysis.LevelTunings
 import io.github.eyalshimshi.opentiles.analysis.Downmixer
 import io.github.eyalshimshi.opentiles.analysis.FeatureExtractor
 import io.github.eyalshimshi.opentiles.analysis.Features
@@ -276,6 +277,24 @@ class AnalysisTest {
         checkPlayable(plain)
         checkPlayable(free)
         describe("Demo song at half density", sparse)
+
+        // Each level has its own tuning (GitHub #9): Normal without long tiles leaves the others as they were.
+        val normalPlain = ChartGenerator.generate(sounds.features, sounds.grid, sounds.onsets, 5L, LevelTunings().with(Difficulty.NORMAL, ChartTuning(holds = 0.0)))
+        assertTrue("Normal usually has long tiles", usual.normal.tiles.any { it.isHold })
+        assertTrue("Normal alone loses them", normalPlain.normal.tiles.none { it.isHold })
+        for (difficulty in Difficulty.entries.filter { it != Difficulty.NORMAL }) {
+            assertEquals("$difficulty as usual", usual.level(difficulty), normalPlain.level(difficulty))
+        }
+
+        // Max speed (GitHub #8): at most so many rows in any two seconds, on every level.
+        val capped = chart(ChartTuning(maxSpeed = 2.0))
+        val clock = BeatClock(capped.beats)
+        for (difficulty in Difficulty.entries) {
+            val times = capped.level(difficulty).tiles.map { it.beat }.distinct().map { clock.timeOf(it) }
+            val busiest = times.maxOf { start -> times.count { it >= start && it < start + 2000.0 } }
+            assertTrue("$difficulty: at most 2 tiles a second in any 2 s ($busiest)", busiest <= 4)
+        }
+        checkPlayable(capped)
     }
 
     @Test

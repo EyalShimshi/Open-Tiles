@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.Uri
 import io.github.eyalshimshi.opentiles.analysis.AnalysisResult
 import io.github.eyalshimshi.opentiles.analysis.BeatTracking
-import io.github.eyalshimshi.opentiles.analysis.ChartTuning
+import io.github.eyalshimshi.opentiles.analysis.LevelTunings
 import io.github.eyalshimshi.opentiles.analysis.MonoCollector
 import io.github.eyalshimshi.opentiles.analysis.SongAnalysis
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +25,7 @@ object SongAnalyzer {
 
     /**
      * Makes the charts for the audio at [uri], finding the beat with [tracker] (null: the built-in
-     * tracker), with Tile Lab's [tuning]. [onProgress] gets 0 to 99 (from a background thread).
+     * tracker), with Tile Lab's [tunings]. [onProgress] gets 0 to 99 (from a background thread).
      * Throws if the file can't be read or is too short.
      */
     suspend fun analyze(
@@ -33,7 +33,7 @@ object SongAnalyzer {
         uri: Uri,
         seed: Long,
         tracker: BeatTracking?,
-        tuning: ChartTuning,
+        tunings: LevelTunings,
         onProgress: (Int) -> Unit,
     ): AnalysisResult =
         withContext(Dispatchers.Default) {
@@ -58,7 +58,7 @@ object SongAnalyzer {
             }
             if (audio.seconds < MIN_SECONDS) throw TooShortException()
             var lastProgress = -1
-            SongAnalysis.analyze(audio, tracker, seed, tuning) { share ->
+            SongAnalysis.analyze(audio, tracker, seed, tunings) { share ->
                 ensureActive()
                 val progress = (100 * (DECODING_SHARE + (1 - DECODING_SHARE) * share)).roundToInt().coerceIn(0, 99)
                 if (progress != lastProgress) {

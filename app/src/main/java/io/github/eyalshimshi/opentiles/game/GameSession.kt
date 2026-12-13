@@ -21,6 +21,13 @@ object Timing {
     const val HOLD_GRACE = 150
     /** A tap that hits nothing this many windows before a tile in its lane is early, not a mistake (forgiving mode). */
     const val EARLY_GRACE = 1.5
+    /** A finger this close to its lane's edge (a share of the lane's width) may hit a tile in the next lane. */
+    const val LANE_EDGE = 0.22
+    /** At full accuracy (GitHub #7): the window in rows, at least and at most this many ms. */
+    const val STRICT_WINDOW_ROWS = 0.3
+    const val STRICT_MIN_WINDOW = 80.0
+    const val STRICT_MAX_WINDOW = 160.0
+    const val MAX_ACCURACY = 100
     /** The most bonus points a long tile gives (one per row it spans). */
     const val MAX_HOLD_BONUS = 10
 }
@@ -64,6 +71,10 @@ data class GameResult(
  *   does nothing. With one life (as in Piano Tiles) the first mistake ends the game; with more,
  *   each takes a life and the song plays on.
  *
+ * [accuracy] (0 to 100, Settings; GitHub #7) takes the slack away step by step: a shorter window
+ * in time, less room around a tile's edges and a lane's, and fewer early taps forgiven. At 100 only
+ * a finger on the tile hits it, and every other tap on the board is a mistake.
+ *
  * A slide tile starts where a long tile ends, in the lane beside it: the finger keeping the long
  * tile can slide into it ([move]), or it can be tapped.
  */
@@ -74,17 +85,30 @@ class GameSession(
     private val classic: Boolean,
     /** Mistakes a Classic game survives, plus one. */
     lives: Int = 1,
+    /** How exactly taps must land, 0 (the most forgiving) to [Timing.MAX_ACCURACY]. */
+    accuracy: Int = 0,
 ) {
+    private val strictness = accuracy.coerceIn(0, Timing.MAX_ACCURACY) / Timing.MAX_ACCURACY.toDouble()
+
+    /** At full accuracy a tap must be on the tile; time alone doesn't hit it. */
+    private val touchOnly = strictness >= 1.0
+    private fun relaxed(loose: Double, strict: Double): Double = loose + (strict - loose) * strictness
+
     /** When each tile reaches the line, and when a long tile ends. */
     val times = DoubleArray(tiles.size) { clock.timeOf(tiles[it].beat) }
     val ends = DoubleArray(tiles.size) { if (tiles[it].isHold) clock.timeOf(tiles[it].endBeat) else times[it] }
 
     /** How far from its time a tile can be hit (and when it is missed), in ms. */
-    val windowMs: Double = (tileBeats * clock.medianBeatMs * Timing.WINDOW_ROWS).coerceIn(Timing.MIN_WINDOW, Timing.MAX_WINDOW)
+    val windowMs: Double = (tileBeats * clock.medianBeatMs * relaxed(Timing.WINDOW_ROWS, Timing.STRICT_WINDOW_ROWS))
+        .coerceIn(relaxed(Timing.MIN_WINDOW, Timing.STRICT_MIN_WINDOW), relaxed(Timing.MAX_WINDOW, Timing.STRICT_MAX_WINDOW))
+
+    /** How close to its lane's edge a finger may hit a tile in the next lane (a share of the lane's width). */
+    val laneEdge: Float = relaxed(Timing.LANE_EDGE, 0.0).toFloat()
+    private val earlyGrace = relaxed(Timing.EARLY_GRACE, 0.0)
 
     private val beats = DoubleArray(tiles.size) { tiles[it].beat }
     private val longestBeats = max(tileBeats, tiles.maxOfOrNull { it.hold } ?: 0.0)
-    private val slackBeats = tileBeats * TOUCH_SLACK
+    private val slackBeats = tileBeats * relaxed(TOUCH_SLACK, 0.0)
 
     /** For each long tile, the slide tile that starts where it ends in the lane beside it; else -1. */
     private val slides = IntArray(tiles.size) { -1 }.also { slideOf ->
@@ -276,7 +300,7 @@ class GameSession(
         val reachBeat = if (touchBeat.isNaN()) Double.NEGATIVE_INFINITY else touchBeat + slackBeats
         var index = cursor
         while (index < tiles.size && (times[index] <= timeMs + windowMs || beats[index] <= reachBeat)) {
-            if (tiles[index].lane == lane && judgements[index] == null && (inTime(index, timeMs) || covers(index, touchBeat))) return index
+            if (tiles[index].lane == lane && judgements[index] == null && reaches(index, timeMs, touchBeat)) return index
             index++
         }
         return -1
@@ -288,7 +312,7 @@ class GameSession(
         var index = first
         while (index < tiles.size && beats[index] - beats[first] < SAME_ROW) {
             val tileLane = tiles[index].lane
-            if (judgements[index] == null && (tileLane == lane || tileLane == neighbor) && (inTime(index, timeMs) || covers(index, touchBeat))) {
+            if (judgements[index] == null && (tileLane == lane || tileLane == neighbor) && reaches(index, timeMs, touchBeat)) {
                 return index
             }
             index++
@@ -313,7 +337,7 @@ class GameSession(
     private fun isWrongTap(lane: Int, neighbor: Int, timeMs: Double, touchBeat: Double): Boolean {
         if (touchBeat.isNaN()) return false
         val first = firstUnjudged()
-        if (first >= tiles.size || touchBeat < beats[first] - slackBeats) return false
+        if (first >= tiles.size || (!touchOnly && touchBeat < beats[first] - slackBeats)) return false
         if (tileUnder(lane, touchBeat) || timeMs - lastHitMs < SAME_ROW_MS) return false
         for (held in holding.values) {
             if (tiles[held].lane == lane) return false
@@ -323,10 +347,11 @@ class GameSession(
         return !dueSoon(lane, timeMs) && (neighbor < 0 || !dueSoon(neighbor, timeMs))
     }
 
-    /** Whether a tile in [lane] not judged yet reaches the line within [Timing.EARLY_GRACE] windows after [timeMs]. */
+    /** Whether a tile in [lane] not judged yet reaches the line within [Timing.EARLY_GRACE] windows (less with [accuracy]) after [timeMs]. */
     private fun dueSoon(lane: Int, timeMs: Double): Boolean {
+        if (earlyGrace <= 0.0) return false
         var index = firstUnjudged()
-        while (index < tiles.size && times[index] <= timeMs + windowMs * Timing.EARLY_GRACE) {
+        while (index < tiles.size && times[index] <= timeMs + windowMs * earlyGrace) {
             if (tiles[index].lane == lane && judgements[index] == null) return true
             index++
         }
@@ -359,6 +384,10 @@ class GameSession(
     }
 
     private fun inTime(index: Int, timeMs: Double): Boolean = abs(timeMs - times[index]) <= windowMs
+
+    /** Whether a tap reaches tile [index]: the finger on it, or (unless only touches count) the tile at the line in time. */
+    private fun reaches(index: Int, timeMs: Double, touchBeat: Double): Boolean =
+        covers(index, touchBeat) || (inTime(index, timeMs) && (!touchOnly || touchBeat.isNaN()))
 
     /** Whether beat position [beat] is on the tile, or within a little slack of its edges. */
     private fun covers(index: Int, beat: Double): Boolean =

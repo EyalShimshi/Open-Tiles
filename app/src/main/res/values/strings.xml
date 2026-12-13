@@ -124,7 +124,14 @@
     <string name="lab_even_levels">Same level, same effort</string>
     <string name="lab_even_levels_summary">Every song\'s Easy, Normal, Hard and Hardest are equally busy, within a margin.</string>
     <string name="lab_slides">Slides</string>
-    <string name="lab_slides_summary">A long tile followed right away by a tap beside it becomes a slide into that lane (Normal and harder).</string>
+    <string name="lab_slides_summary">Some taps right at a long tile\'s end become slides into the lane beside it (Normal and harder).</string>
+    <string name="lab_level_note">The settings below change %1$s only. Pick another level above to tune it.</string>
+    <string name="lab_level_default_others">This level uses the tile maker\'s own settings; other levels have yours.</string>
+    <string name="action_every_level">Use these settings on every level</string>
+    <string name="lab_max_speed">Max speed</string>
+    <string name="lab_max_speed_summary">At most this many tiles a second anywhere in the song, so no part gets too fast for you. Off: the level\'s own limits.</string>
+    <string name="lab_max_speed_off">Off</string>
+    <string name="lab_per_second">%1$s/s</string>
     <string name="lab_contrast">Loud vs. quiet parts</string>
     <string name="lab_contrast_summary">How much busier intense parts are, and how sparse calm ones stay. 0: the same everywhere.</string>
     <string name="lab_row_length">Row length</string>
@@ -147,7 +154,7 @@
     <string name="lab_alternate">Alternate thumbs</string>
     <string name="lab_alternate_summary">Back-to-back tiles alternate between odd and even lanes, so both thumbs share the work.</string>
     <string name="action_apply_all">Apply to all songs</string>
-    <string name="action_reset_tuning">Back to the defaults</string>
+    <string name="action_reset_tuning">This level back to the defaults</string>
     <string name="action_share_tuning">Share these settings</string>
     <string name="lab_defaults">These are the tile maker\'s own settings.</string>
     <string name="lab_changed">Your settings are kept and used for every song analyzed from now on. Apply to all songs remakes the others.</string>
@@ -187,6 +194,10 @@
     <string name="settings_vibration_summary">A light tick on every tile you hit; a heavier one on mistakes.</string>
     <string name="settings_lives">Lives</string>
     <string name="settings_lives_summary">Each mistake costs one; the game ends when none are left. 1 is the original rule.</string>
+    <string name="settings_accuracy">Accuracy</string>
+    <string name="settings_accuracy_forgiving">Forgiving: a tap near a tile, or a little off in time, still hits it.</string>
+    <string name="settings_accuracy_summary">Higher: taps must land closer to the tile, in place and in time, and more misses count as mistakes.</string>
+    <string name="settings_accuracy_exact">Exact: only a finger on the tile hits it, and every other tap is a mistake.</string>
     <string name="settings_lab_summary">Every rule of the tile maker on a slider, tried out on a song.</string>
     <string name="settings_lab_changed">Your own tuning is on.</string>    <string name="settings_timing">Timing</string>
     <string name="settings_offset">Timing offset</string>

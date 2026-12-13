@@ -33,7 +33,7 @@ class AppContainer(private val application: Application) {
         takes = takes,
         scope = scope,
         beatTracker = { beatModel },
-        tuning = { settings.currentTuning() },
+        tunings = { settings.currentTunings() },
     )
 
     /** Tap Studio recordings as a file to share, for tuning the tile maker. */

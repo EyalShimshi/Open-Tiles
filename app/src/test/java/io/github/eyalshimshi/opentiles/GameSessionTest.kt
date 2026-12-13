@@ -57,6 +57,29 @@ class GameSessionTest {
     }
 
     @Test
+    fun accuracyTakesTheSlackAway() {
+        val forgiving = session(classic = false)
+        assertEquals("forgiving: a tile at the line is hit in time, finger on it or not", Judgement.PERFECT, forgiving.press(0, 1, 1020.0, touchBeat = 2.7)?.judgement)
+        assertEquals(0.22f, forgiving.laneEdge, 1e-6f)
+
+        val exact = GameSession(tiles, clock, tileBeats = 0.5, classic = false, accuracy = 100)
+        assertEquals("a window of 0.3 rows, at least 80 ms", 80.0, exact.windowMs, 1e-9)
+        assertEquals("no help from the next lane", 0f, exact.laneEdge, 1e-6f)
+        assertNull("exact: in time but beside the tile hits nothing", exact.press(0, 1, 1020.0, touchBeat = 2.7))
+        assertEquals("and is a mistake", 1, exact.wrongTaps)
+        assertEquals("a finger on the tile hits it", Judgement.PERFECT, exact.press(0, 2, 1030.0, touchBeat = 2.2)?.judgement)
+        exact.press(3, 3, 3300.0, touchBeat = 6.0)
+        assertEquals("an early tap in a tile's lane is a mistake too", 2, exact.wrongTaps)
+
+        val below = GameSession(tiles, clock, tileBeats = 0.5, classic = false, accuracy = 100)
+        below.press(2, 1, 900.0, touchBeat = 1.5)
+        assertEquals("and so is a tap below the lowest tile", 1, below.wrongTaps)
+
+        val half = GameSession(tiles, clock, tileBeats = 0.5, classic = false, accuracy = 50)
+        assertTrue("half way: a narrower window than forgiving", half.windowMs < forgiving.windowMs && half.windowMs > exact.windowMs)
+    }
+
+    @Test
     fun forgivingModeCountsMissesAndPlaysOn() {
         val session = session(classic = false)
         assertNull("a tap on the empty board is ignored", session.press(2, 1, 500.0, touchBeat = 1.0))

@@ -53,20 +53,59 @@ import kotlin.random.Random
  *   melody, or climb and turn back through quick runs, mostly a lane at a time. Back-to-back rows
  *   never share a lane and switch between odd and even lanes, so both thumbs share the work.
  *
- * The same input, seed and [ChartTuning] always give the same charts.
+ * The same input, seed and [ChartTuning]s always give the same charts.
  */
 object ChartGenerator {
 
     /** Raise when the charts change, so that stored charts are made again. */
     const val VERSION = 8
 
-    fun generate(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tuning: ChartTuning = ChartTuning()): Chart =
-        SongMap(features, grid, onsets, tuning.limited()).chart(seed).first
+    /** The four levels, each made with its own tuning from [tunings]. */
+    fun generate(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tunings: LevelTunings = LevelTunings()): Chart =
+        make(features, grid, onsets, seed, tunings).chart
 
-    /** What the tile maker made of the song (for X-ray), from the same input as [generate]. */
-    fun insight(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tuning: ChartTuning = ChartTuning()): SongInsight {
-        val map = SongMap(features, grid, onsets, tuning.limited())
-        return map.insight(map.chart(seed).second)
+    /** The four levels, all made with [tuning]. */
+    fun generate(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tuning: ChartTuning): Chart =
+        generate(features, grid, onsets, seed, LevelTunings.all(tuning))
+
+    /** What the tile maker made of the song (for X-ray), from the same input as [generate]; the bars and parts as [difficulty]'s tuning hears them. */
+    fun insight(
+        features: Features,
+        grid: BeatGrid,
+        onsets: List<Onset>,
+        seed: Long,
+        tunings: LevelTunings = LevelTunings(),
+        difficulty: Difficulty = Difficulty.HARD,
+    ): SongInsight {
+        val made = make(features, grid, onsets, seed, tunings)
+        return made.maps.getValue(difficulty).insight(made.reasons)
+    }
+
+    private class Made(val chart: Chart, val maps: Map<Difficulty, SongMap>, val reasons: Map<Difficulty, List<TileReason>>)
+
+    /** Every level from the song map of its own tuning (one map for levels that share a tuning). */
+    private fun make(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tunings: LevelTunings): Made {
+        val byTuning = HashMap<ChartTuning, SongMap>()
+        val maps = Difficulty.entries.associateWith { difficulty ->
+            val tuning = tunings[difficulty].limited()
+            byTuning.getOrPut(tuning) { SongMap(features, grid, onsets, tuning) }
+        }
+        val levels = Difficulty.entries.associateWith { difficulty ->
+            maps.getValue(difficulty).level(difficulty, Random(seed + difficulty.ordinal))
+        }
+        val chart = Chart(
+            version = VERSION,
+            durationMs = (features.durationSeconds * 1000).roundToInt(),
+            bpm = (grid.bpm * 10).roundToInt() / 10.0,
+            beats = grid.beats.map { (it * 1000).roundToInt() },
+            downbeat = grid.downbeat,
+            beatsPerBar = grid.beatsPerBar,
+            easy = levels.getValue(Difficulty.EASY).first,
+            normal = levels.getValue(Difficulty.NORMAL).first,
+            hard = levels.getValue(Difficulty.HARD).first,
+            hardest = levels.getValue(Difficulty.HARDEST).first,
+        )
+        return Made(chart, maps, levels.mapValues { it.value.second })
     }
 }
 
@@ -99,6 +138,8 @@ private class Rules(
     val runRows: Double,
     /** Long tiles followed right away by a tap become slides. */
     val slides: Boolean,
+    /** Tile Lab's max speed: at most this many tiles a second in any stretch (0: no cap beyond [peakEffort]). */
+    val maxSpeed: Double = 0.0,
 )
 
 private fun rulesFor(difficulty: Difficulty): Rules = when (difficulty) {
@@ -125,14 +166,21 @@ private fun Rules.tuned(tuning: ChartTuning): Rules {
         holdShare = (holdShare * tuning.holds).coerceAtMost(0.6),
         doubleShare = (doubleShare * tuning.doubles).coerceAtMost(0.5),
         doubleGapBeats = doubleGapBeats,
-        minPerSecond = minPerSecond * tuning.density,
+        minPerSecond = capped(minPerSecond * tuning.density, tuning.maxSpeed * UNDER_MAX_SPEED),
         legato = (legato * tuning.holds).coerceIn(0.0, 1.0),
-        effort = effort * tuning.density,
-        peakEffort = peakEffort * tuning.density,
+        effort = capped(effort * tuning.density, tuning.maxSpeed * UNDER_MAX_SPEED),
+        peakEffort = capped(peakEffort * tuning.density, tuning.maxSpeed),
         runRows = runRows * tuning.density,
         slides = slides && tuning.slides,
+        maxSpeed = tuning.maxSpeed,
     )
 }
+
+/** A level's effort aims this far under Tile Lab's max speed. */
+private const val UNDER_MAX_SPEED = 0.75
+
+/** [value], at most [cap] when there is one (above 0). */
+private fun capped(value: Double, cap: Double): Double = if (cap > 0) min(value, cap) else value
 
 /** A position on the beat grid where a tile may go. */
 private class Point(
@@ -247,24 +295,7 @@ private class SongMap(
         }
     }
 
-    /** The four levels, and how each was made (for [insight]). */
-    fun chart(seed: Long): Pair<Chart, Map<Difficulty, List<TileReason>>> {
-        val made = Difficulty.entries.associateWith { difficulty -> level(difficulty, Random(seed + difficulty.ordinal)) }
-        val chart = Chart(
-            version = ChartGenerator.VERSION,
-            durationMs = (features.durationSeconds * 1000).roundToInt(),
-            bpm = (grid.bpm * 10).roundToInt() / 10.0,
-            beats = beatsMs,
-            downbeat = grid.downbeat,
-            beatsPerBar = grid.beatsPerBar,
-            easy = made.getValue(Difficulty.EASY).first,
-            normal = made.getValue(Difficulty.NORMAL).first,
-            hard = made.getValue(Difficulty.HARD).first,
-            hardest = made.getValue(Difficulty.HARDEST).first,
-        )
-        return Pair(chart, made.mapValues { it.value.second })
-    }
-
+    /** The song as this map hears it, with [reasons] for each level's tiles (for X-ray). */
     fun insight(reasons: Map<Difficulty, List<TileReason>>): SongInsight {
         val sectionOfBar = IntArray(barCount) { -1 }
         for ((index, span) in sections.withIndex()) for (bar in span.from until min(span.to, barCount)) sectionOfBar[bar] = index
@@ -279,7 +310,8 @@ private class SongMap(
     /** Beat position where bar [bar] starts. */
     private fun barStart(bar: Int): Double = ((bar + firstBar) * beatsPerBar + grid.downbeat).toDouble()
 
-    private fun level(difficulty: Difficulty, random: Random): Pair<Level, List<TileReason>> {
+    /** One level with this map's tuning, and why each of its rows is there. */
+    fun level(difficulty: Difficulty, random: Random): Pair<Level, List<TileReason>> {
         val rules = rulesFor(difficulty).tuned(tuning)
         val unit = rowBeats(rules)
         val seed = random.nextLong()
@@ -696,9 +728,9 @@ private class SongMap(
 
     /**
      * Keeps every stretch playable at the level's speed (§7.7): runs of back-to-back rows at most as
-     * long as the row length allows (shorter rows, shorter runs), and at most the level's peak
-     * effort in any [PEAK_SECONDS] seconds. The weakest tiles
-     * go first.
+     * long as the row length allows (shorter rows, shorter runs), at most the level's peak effort in
+     * any [PEAK_SECONDS] seconds, and, with Tile Lab's max speed, at most that many tiles a second in
+     * any [SPEED_WINDOW_SECONDS] seconds too. The weakest tiles go first.
      */
     private fun limit(chosen: TreeMap<Double, Point>, rules: Rules, unit: Double) {
         val rowMs = unit * grid.beatSeconds * 1000
@@ -719,22 +751,26 @@ private class SongMap(
             chosen.remove(cut.position)
         }
         val expectedDoubles = rules.doubleShare * (1 + DRIVE_DOUBLES * drive)
-        val most = floor(rules.peakEffort * PEAK_SECONDS / (1 + (DOUBLE_EFFORT - 1) * expectedDoubles)).toInt()
-        val window = PEAK_SECONDS
-        while (true) {
-            val list = chosen.values.toList()
-            var start = 0
-            var cut: Point? = null
-            for (k in list.indices) {
-                while (list[k].time - list[start].time >= window) start++
-                if (k - start + 1 > most) {
-                    cut = (start..k).map { list[it] }.minByOrNull { keepWeight(it) }
-                    break
+        fun thin(window: Double, perSecond: Double) {
+            val most = max(1, floor(perSecond * window / (1 + (DOUBLE_EFFORT - 1) * expectedDoubles)).toInt())
+            while (true) {
+                val list = chosen.values.toList()
+                var start = 0
+                var cut: Point? = null
+                for (k in list.indices) {
+                    while (list[k].time - list[start].time >= window) start++
+                    if (k - start + 1 > most) {
+                        cut = (start..k).map { list[it] }.minByOrNull { keepWeight(it) }
+                        break
+                    }
                 }
+                if (cut == null) break
+                chosen.remove(cut.position)
             }
-            if (cut == null) break
-            chosen.remove(cut.position)
         }
+        thin(PEAK_SECONDS, rules.peakEffort)
+        // Tile Lab's max speed (GitHub #8) also holds over shorter stretches.
+        if (rules.maxSpeed > 0) thin(SPEED_WINDOW_SECONDS, rules.maxSpeed)
     }
 
     /**
@@ -1257,6 +1293,9 @@ private class SongMap(
         const val REFERENCE_ROW_MS = 215.0
         const val MIN_RUN = 2
         const val MAX_RUN = 32
+
+        /** Tile Lab's max speed also holds over stretches this short. */
+        const val SPEED_WINDOW_SECONDS = 2.0
 
         /** Rows outside the level's accepted lengths count this much against them when choosing. */
         const val OUTSIDE_PENALTY = 6.0
