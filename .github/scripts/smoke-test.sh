@@ -123,13 +123,13 @@ wait_for_text() {
   done
 }
 
-# Taps the element $1 on a screen that scrolls, scrolling down until it's in view (at most $3
-# swipes, 6 if not given); fails the test with $2 if it never is. (The emulator's screen is small:
-# 320 x 640.)
+# Taps the element $1 on a screen that scrolls (a long press when $4 is "long"), scrolling down
+# until it's in view (at most $3 swipes, 6 if not given); fails the test with $2 if it never is.
+# (The emulator's screen is small: 320 x 640.)
 tap_scrolling_to() {
   local attempt
   for ((attempt = 1; attempt <= ${3:-6}; attempt++)); do
-    if tap_text "$1"; then return 0; fi
+    if tap_text "$1" "${4:-}"; then return 0; fi
     check_no_crash "while looking for \"$1\""
     adb shell input swipe $((screen_width / 2)) $((screen_height * 7 / 10)) $((screen_width / 2)) $((screen_height * 3 / 10)) 600
     sleep 1
@@ -181,7 +181,8 @@ model=$(adb logcat -d -s OpenTiles:I | grep -E 'Beat model loaded|No beat model'
 if [ -n "$model" ]; then echo "- $model" >> "$summary"; fi
 
 echo "Watching the demo song play itself"
-tap_text "Ode to Joy" long || { collect_diagnostics; fail "There is no \"Ode to Joy\" row to long-press" decoded.txt; }
+# The home screen's buttons can push the song list below the emulator's small screen: scroll to it.
+tap_scrolling_to "Ode to Joy" "There is no \"Ode to Joy\" row to long-press" 4 long
 sleep 2
 screenshot song-dialog
 tap_when_shown "WATCH DEMO" 10 "The song dialog showed no Watch demo button"
@@ -193,7 +194,7 @@ sleep 3
 check_no_crash "after leaving the demo"
 
 echo "Playing the demo song"
-tap_when_shown "Ode to Joy" 10 "There is no \"Ode to Joy\" row to tap after the demo"
+tap_scrolling_to "Ode to Joy" "There is no \"Ode to Joy\" row to tap after the demo" 4
 tap_when_shown "START" 30 "The game showed no Start tile within 30 seconds"
 sleep 6
 screenshot game
@@ -246,7 +247,7 @@ sleep 2
 check_no_crash "after the settings"
 
 echo "Recording a sheet in Tap Studio"
-tap_text "Ode to Joy" long || { collect_diagnostics; fail "There is no \"Ode to Joy\" row to long-press for Tap Studio" decoded.txt; }
+tap_scrolling_to "Ode to Joy" "There is no \"Ode to Joy\" row to long-press for Tap Studio" 4 long
 sleep 2
 tap_scrolling_to "TAP STUDIO" "The song dialog showed no Tap Studio button"
 tap_when_shown "START" 30 "Tap Studio showed no Start button"
