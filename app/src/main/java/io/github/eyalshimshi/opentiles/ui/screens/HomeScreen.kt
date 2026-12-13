@@ -29,6 +29,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,7 +52,6 @@ import io.github.eyalshimshi.opentiles.ui.components.NeonChoice
 import io.github.eyalshimshi.opentiles.ui.components.NeonDialog
 import io.github.eyalshimshi.opentiles.ui.components.NeonIconButton
 import io.github.eyalshimshi.opentiles.ui.components.NeonPanel
-import io.github.eyalshimshi.opentiles.ui.components.NeonProgress
 import io.github.eyalshimshi.opentiles.ui.components.SectionTitle
 import io.github.eyalshimshi.opentiles.ui.components.SongArtwork
 import io.github.eyalshimshi.opentiles.ui.components.Stars
@@ -76,6 +81,10 @@ fun HomeScreen(
     onRemove: (Song) -> Unit,
     onDifficulty: (Difficulty) -> Unit,
     onSettings: () -> Unit,
+    /** The timing offset now (ms), shown on the calibration button. */
+    offsetMs: Int = 0,
+    /** Opens the timing calibration (round 6: on the home screen, it matters that much). */
+    onCalibrate: () -> Unit = {},
     /** A newer Open Tiles on GitHub (D-51), offered in a card; null for none. */
     update: UpdateRules.Release? = null,
     onUpdateLater: () -> Unit = {},
@@ -116,6 +125,15 @@ fun HomeScreen(
                     text = stringResource(R.string.action_find_songs),
                     onClick = onFind,
                     filled = false,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            item(key = "calibrate") {
+                NeonButton(
+                    text = stringResource(R.string.action_calibrate_now, stringResource(R.string.offset_value, signedMs(offsetMs))),
+                    onClick = onCalibrate,
+                    filled = false,
+                    color = LocalNeon.current.partner,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -191,9 +209,12 @@ private fun Logo(onSettings: () -> Unit) {
             .padding(top = 18.dp, bottom = 8.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Row {
-                GlowText("OPEN ", style = MaterialTheme.typography.headlineLarge, color = neon.accent, maxLines = 1)
-                GlowText("TILES", style = MaterialTheme.typography.headlineLarge, color = neon.partner, maxLines = 1)
+            // The name reads left to right in Hebrew too ("OPEN TILES", not "TILES OPEN").
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row {
+                    GlowText("OPEN ", style = MaterialTheme.typography.headlineLarge, color = neon.accent, maxLines = 1)
+                    GlowText("TILES", style = MaterialTheme.typography.headlineLarge, color = neon.partner, maxLines = 1)
+                }
             }
             Box(
                 Modifier
@@ -240,6 +261,14 @@ private fun SongRow(
             .fillMaxWidth()
             .background(Neon.Surface, NeonShapes.Panel)
             .border(1.dp, accent.copy(alpha = if (progress != null) 0.7f else 0.25f), NeonShapes.Panel)
+            // Progress runs along the bottom edge, so the row keeps its height and the list doesn't jump.
+            .drawWithContent {
+                drawContent()
+                if (progress != null) {
+                    val bar = PROGRESS_BAR.toPx()
+                    drawRect(accent, Offset(0f, size.height - bar), Size(size.width * progress / 100f, bar))
+                }
+            }
             .combinedClickable(
                 onClickLabel = stringResource(R.string.action_play),
                 onLongClickLabel = stringResource(R.string.action_song_details),
@@ -260,10 +289,6 @@ private fun SongRow(
                 overflow = TextOverflow.Ellipsis,
                 color = if (progress == null && problem != null) Neon.Danger else Neon.TextMuted,
             )
-            if (progress != null) {
-                Spacer(Modifier.height(8.dp))
-                NeonProgress({ progress / 100f })
-            }
         }
         if (best != null) {
             Spacer(Modifier.width(8.dp))
@@ -405,3 +430,9 @@ fun difficultyMeter(stars: Double): String {
 private fun bpmText(song: Song): String? = if (song.chartVersion > 0 && song.bpm > 0) "${Math.round(song.bpm)} BPM" else null
 
 private fun formatSeconds(ms: Long): String = String.format(Locale.ROOT, "%.1f", ms / 1000.0)
+
+/** The analysis progress along a song row's bottom edge. */
+private val PROGRESS_BAR = 3.dp
+
+/** [ms] with its sign: +20, 0, -94. */
+private fun signedMs(ms: Int): String = if (ms > 0) "+$ms" else ms.toString()

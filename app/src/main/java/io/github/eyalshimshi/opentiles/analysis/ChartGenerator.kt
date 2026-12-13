@@ -6,6 +6,7 @@ import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.game.LANES
 import io.github.eyalshimshi.opentiles.game.Level
 import io.github.eyalshimshi.opentiles.game.PEAK_SECONDS
+import io.github.eyalshimshi.opentiles.game.SpeedPoint
 import io.github.eyalshimshi.opentiles.game.Tile
 import io.github.eyalshimshi.opentiles.game.rate
 import java.util.TreeMap
@@ -58,7 +59,7 @@ import kotlin.random.Random
 object ChartGenerator {
 
     /** Raise when the charts change, so that stored charts are made again. */
-    const val VERSION = 8
+    const val VERSION = 9
 
     /** The four levels, each made with its own tuning from [tunings]. */
     fun generate(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tunings: LevelTunings = LevelTunings()): Chart =
@@ -79,6 +80,13 @@ object ChartGenerator {
     ): SongInsight {
         val made = make(features, grid, onsets, seed, tunings)
         return made.maps.getValue(difficulty).insight(made.reasons)
+    }
+
+    /** [insight] for [difficulty] alone (X-ray in Watch demo): a quarter of the work, so the demo's X-ray is ready sooner. */
+    fun levelInsight(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tunings: LevelTunings, difficulty: Difficulty): SongInsight {
+        val map = SongMap(features, grid, onsets, tunings[difficulty].limited())
+        val reasons = map.level(difficulty, Random(seed + difficulty.ordinal)).second
+        return map.insight(mapOf(difficulty to reasons))
     }
 
     private class Made(val chart: Chart, val maps: Map<Difficulty, SongMap>, val reasons: Map<Difficulty, List<TileReason>>)
@@ -142,11 +150,14 @@ private class Rules(
     val maxSpeed: Double = 0.0,
 )
 
+// Round 6: the scale moved up (owner: "Hardest should be normal/hard, and there should be two more
+// difficult versions"). Normal now plays about like the old Hard and Hardest together; Hard and
+// Hardest go beyond, with rows down to sixteenth notes.
 private fun rulesFor(difficulty: Difficulty): Rules = when (difficulty) {
     Difficulty.EASY -> Rules(420.0, 330.0, 750.0, 0.10, 0.85, doubleArrayOf(0.14, 0.20, 9.0, 9.0), true, 0.22, 0.0, 99.0, 0.0, 0.5, 1.05, 2.0, 3.0, false)
-    Difficulty.NORMAL -> Rules(280.0, 230.0, 480.0, 0.08, 0.70, doubleArrayOf(0.14, 0.17, 0.60, 1.1), true, 0.16, 0.03, 4.0, 0.0, 0.6, 1.6, 3.0, 4.0, true)
-    Difficulty.HARD -> Rules(215.0, 190.0, 380.0, 0.09, 0.90, doubleArrayOf(0.14, 0.17, 0.42, 0.77), false, 0.15, 0.07, 2.0, 0.0, 0.7, 2.3, 4.2, 6.0, true)
-    Difficulty.HARDEST -> Rules(190.0, 165.0, 340.0, 0.25, 1.0, doubleArrayOf(0.07, 0.085, 0.21, 0.35), false, 0.10, 0.10, 1.0, 2.5, 0.4, 3.0, 5.2, 8.0, true)
+    Difficulty.NORMAL -> Rules(215.0, 190.0, 380.0, 0.09, 0.90, doubleArrayOf(0.14, 0.17, 0.42, 0.77), false, 0.15, 0.07, 2.0, 0.0, 0.7, 2.6, 4.2, 6.0, true)
+    Difficulty.HARD -> Rules(180.0, 150.0, 320.0, 0.25, 1.0, doubleArrayOf(0.07, 0.085, 0.21, 0.35), false, 0.12, 0.10, 1.0, 2.5, 0.55, 3.4, 5.4, 12.0, true)
+    Difficulty.HARDEST -> Rules(150.0, 115.0, 260.0, 0.40, 1.0, doubleArrayOf(0.05, 0.06, 0.14, 0.22), false, 0.10, 0.14, 1.0, 3.5, 0.4, 4.3, 6.8, 28.0, true)
 }
 
 /** These rules with Tile Lab's [tuning] applied. */
@@ -340,7 +351,7 @@ private class SongMap(
             }
         }
         val tiles = route(best, unit, Random(seed))
-        return Pair(Level(unit, tiles), best.reasons)
+        return Pair(Level(unit, tiles, speedProfile()), best.reasons)
     }
 
     /** The level's places, holds, doubles and slides with every bar's share of tiles times [scale]. */
@@ -742,7 +753,9 @@ private class SongMap(
             for (k in 1..list.size) {
                 if (k < list.size && list[k].position - list[k - 1].position <= unit + EPSILON) continue
                 if (k - start > longest) {
-                    cut = (start + 1..min(start + longest, k - 2)).map { list[it] }.minByOrNull { keepWeight(it) }
+                    // Cut in the second half of the run's allowed length, so the piece before stays
+                    // long enough: cutting near its start (where tiles are alike) would thin it out.
+                    cut = (start + max(1, longest / 2)..min(start + longest, k - 2)).map { list[it] }.minByOrNull { keepWeight(it) }
                     break
                 }
                 start = k
@@ -1205,6 +1218,58 @@ private class SongMap(
 
     private fun key(position: Double): Long = (position * steps).roundToLong()
 
+    /**
+     * How fast the board scrolls through the song (§7.11): each part gets an excitement from how
+     * intense it is among the song's parts and how far into the song it is; the first part is calm,
+     * later parts may dip only a little below the most exciting so far (a quiet outro may go back
+     * down), and build-ups ramp into what follows. Excitement 0 to 1 maps to the level's speed ×
+     * (1 ± [SPEED_RANGE] × [ChartTuning.speedChanges]). A change takes the first bar of the new
+     * part; the points are where each bar ends.
+     */
+    private fun speedProfile(): List<SpeedPoint> {
+        val range = (SPEED_RANGE * tuning.speedChanges).coerceIn(0.0, MAX_SPEED_RANGE)
+        val sounding = sections.filter { it.energy >= 0 }
+        if (range <= 0.0 || sounding.size < 2 || barCount < 2) return emptyList()
+        val low = sounding.minOf { it.energy }
+        val spread = sounding.maxOf { it.energy } - low
+        val excitement = DoubleArray(sections.size)
+        var previous = 0.0
+        var highest = 0.0
+        for ((index, span) in sections.withIndex()) {
+            val progress = (span.from + span.to) / 2.0 / barCount
+            var value = when {
+                span.energy < 0 -> previous
+                spread < MIN_ENERGY_SPREAD -> SPEED_ENERGY * 0.5 + (1 - SPEED_ENERGY) * progress
+                else -> SPEED_ENERGY * (span.energy - low) / spread + (1 - SPEED_ENERGY) * progress
+            }
+            if (index == 0) value = min(value, START_EXCITEMENT)
+            val quietEnd = index == sections.lastIndex && (span.role == Section.Role.OUTRO || span.energy < 0)
+            if (index > 0 && !quietEnd) value = max(value, max(highest - MAX_SPEED_DIP, excitement[0]))
+            excitement[index] = value.coerceIn(0.0, 1.0)
+            previous = excitement[index]
+            highest = max(highest, excitement[index])
+        }
+        val perBar = DoubleArray(barCount)
+        for ((index, span) in sections.withIndex()) {
+            val from = excitement[index]
+            val to = if (span.role == Section.Role.BUILD_UP && index + 1 < sections.size) excitement[index + 1] else from
+            for (bar in span.from until min(span.to, barCount)) {
+                val share = if (span.length > 0) (bar - span.from + 1).toDouble() / span.length else 1.0
+                perBar[bar] = from + (to - from) * share
+            }
+        }
+        val points = ArrayList<SpeedPoint>()
+        fun add(beat: Double, value: Double) {
+            val factor = Math.round((1 + range * (2 * value - 1)) * 1000.0) / 1000.0
+            // A point between two of the same factor says nothing.
+            if (points.size >= 2 && points[points.size - 1].factor == factor && points[points.size - 2].factor == factor) points.removeAt(points.size - 1)
+            points.add(SpeedPoint(round6(beat), factor))
+        }
+        add(barStart(0), perBar[0])
+        for (bar in 0 until barCount) add(barStart(bar) + beatsPerBar, perBar[bar])
+        return points
+    }
+
     private fun roleFactor(role: Section.Role): Double = when (role) {
         Section.Role.INTRO -> 0.85
         Section.Role.CALM -> 0.9
@@ -1284,7 +1349,7 @@ private class SongMap(
         const val PART_ACCENT = 3.0
 
         /** Every level's effort is brought within this share of its target, scaling each bar's share of tiles by at most these. */
-        const val EFFORT_MARGIN = 0.12
+        const val EFFORT_MARGIN = 0.06
         const val MIN_SCALE = 0.3
         const val MAX_SCALE = 3.0
         const val SCALE_STEPS = 10
@@ -1296,6 +1361,20 @@ private class SongMap(
 
         /** Tile Lab's max speed also holds over stretches this short. */
         const val SPEED_WINDOW_SECONDS = 2.0
+
+        /**
+         * The board's speed (§7.11): ± this share of the level's speed at the default speed changes
+         * (and at most [MAX_SPEED_RANGE]); a part's excitement is this much its intensity among the
+         * song's parts, the rest how far into the song it is; the first part's at most
+         * [START_EXCITEMENT]; later parts dip at most [MAX_SPEED_DIP] below the highest so far;
+         * parts this close in intensity count as alike.
+         */
+        const val SPEED_RANGE = 0.1
+        const val MAX_SPEED_RANGE = 0.2
+        const val SPEED_ENERGY = 0.65
+        const val START_EXCITEMENT = 0.25
+        const val MAX_SPEED_DIP = 0.3
+        const val MIN_ENERGY_SPREAD = 0.1
 
         /** Rows outside the level's accepted lengths count this much against them when choosing. */
         const val OUTSIDE_PENALTY = 6.0

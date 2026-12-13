@@ -49,7 +49,8 @@ class AppContainer(private val application: Application) {
 
     private fun loadBeatModel(): BeatTracking? = try {
         val bytes = application.assets.open(BEAT_MODEL_ASSET).use { it.readBytes() }
-        val threads = Runtime.getRuntime().availableProcessors().coerceAtMost(MAX_THREADS)
+        // Leave cores for the screen and the game (round 6: analyses made everything stutter).
+        val threads = (Runtime.getRuntime().availableProcessors() - SPARE_CORES).coerceIn(1, MAX_THREADS)
         BeatThisModel(bytes, threads).also { Log.i(TAG, "Beat model loaded (${bytes.size / 1024} KB, $threads threads)") }
     } catch (e: Throwable) {
         // A missing model (a build without it) or a phone ONNX Runtime can't run on: use the built-in tracker.
@@ -60,6 +61,7 @@ class AppContainer(private val application: Application) {
     private companion object {
         const val BEAT_MODEL_ASSET = "beat_this_small0.onnx"
         const val MAX_THREADS = 4
+        const val SPARE_CORES = 2
         const val TAG = "OpenTiles"
     }
 }

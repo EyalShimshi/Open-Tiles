@@ -1,4 +1,4 @@
-# SPEC-04 — Tile engine (chart version 8)
+# SPEC-04 — Tile engine (chart version 9)
 
 [← Spec index](SPEC.md) · Plain-language version: [HOW-IT-WORKS.md](HOW-IT-WORKS.md)
 
@@ -6,10 +6,11 @@ How a song becomes charts. Code: `app/src/main/java/io/github/eyalshimshi/openti
 Android side (decoding) is `audio/SongAnalyzer.kt`; the model export is `tools/beat_model/`.
 
 Version 2 replaces v1's engine after the owner found v0.1's beat wrong and its tiles of mixed
-lengths (D-21…D-27). `ChartGenerator.VERSION` is 8 (2: build 3; 3: build 4, before holds could
+lengths (D-21…D-27). `ChartGenerator.VERSION` is 9 (2: build 3; 3: build 4, before holds could
 ring over drums; 4: build 5, before lanes after a hold were freed; 5: builds 6–7, before Hardest
 and the floor on Hard; 6: up to build 10; 7: build 11, before even levels, song parts and
-slides), so older charts are remade on the first launch. Every rule below can be
+slides; 8: builds 12–13, before the harder scale and the speed profile), so older charts are
+remade on the first launch. Every rule below can be
 scaled in Tile Lab (§12); the numbers here are its defaults.
 
 ## 1. Goals
@@ -185,19 +186,19 @@ the end are dropped.
 
 | | Easy | Normal | Hard | Hardest |
 |---|---|---|---|---|
-| Target row length | 420 ms | 280 ms | 215 ms | 190 ms |
-| Accepted row lengths (the scroll speed) | 330–750 ms | 230–480 ms | 190–380 ms | 165–340 ms |
+| Target row length | 420 ms | 215 ms | 180 ms | 150 ms |
+| Accepted row lengths (the scroll speed) | 330–750 ms | 190–380 ms | 150–320 ms | 115–260 ms |
 | Row length | the grid step (2, 1, ½, ¼ beat; ⅓ when swung) nearest the target on a log scale; outside the accepted lengths a step counts 6 × its log distance more ||||
-| Least strength: downbeat / beat / half / finer | 0.14 / 0.20 / – / – | 0.14 / 0.17 / 0.60 / 1.1 | 0.14 / 0.17 / 0.42 / 0.77 | 0.07 / 0.085 / 0.21 / 0.35 |
-| Rows that may get a tile, calmest → most intense bar | 10% → 85% | 8% → 70% | 9% → 90% | 25% → 100% |
-| Least tiles per second (bars that aren't near-silent) | – | – | – | 2.5 |
-| Effort per second on every song (§7.7) | 1.05 | 1.6 | 2.3 | 3.0 |
-| Most effort in any 4 s, per second (§7.7) | 2.0 | 3.0 | 4.2 | 5.2 |
-| Longest run of back-to-back rows, at 215 ms rows (§7.7) | 3 | 4 | 6 | 8 |
-| Pulse on beats of loud bars (Tile Lab switch, off by default) | yes | yes | no | no |
-| Holds, at most (§7.4) | 22% | 16% | 15% | 10% |
-| Legato (§7.4) | 0.5 | 0.6 | 0.7 | 0.4 |
-| Doubles | none | 3%, ≥ 4 beats apart | 7%, ≥ 2 beats apart | 10%, ≥ 1 beat apart |
+| Least strength: downbeat / beat / half / finer | 0.14 / 0.20 / – / – | 0.14 / 0.17 / 0.42 / 0.77 | 0.07 / 0.085 / 0.21 / 0.35 | 0.05 / 0.06 / 0.14 / 0.22 |
+| Rows that may get a tile, calmest → most intense bar | 10% → 85% | 9% → 90% | 25% → 100% | 40% → 100% |
+| Least tiles per second (bars that aren't near-silent) | – | – | 2.5 | 3.5 |
+| Notes per second on every song (effort, §7.7) | 1.05 | 2.6 | 3.4 | 4.3 |
+| Most notes in any 4 s, per second (§7.7) | 2.0 | 4.2 | 5.4 | 6.8 |
+| Longest run of back-to-back rows, at 215 ms rows (§7.7) | 3 | 6 | 12 | 28 |
+| Pulse on beats of loud bars (Tile Lab switch, off by default) | yes | no | no | no |
+| Holds, at most (§7.4) | 22% | 15% | 12% | 10% |
+| Legato (§7.4) | 0.5 | 0.7 | 0.55 | 0.4 |
+| Doubles | none | 7%, ≥ 2 beats apart | 10%, ≥ 1 beat apart | 14%, ≥ 1 beat apart |
 | Slides (§7.9) | no | yes | yes | yes |
 
 The scroll speed is one row per row length for the whole song: the grid has one tempo (§5) and
@@ -286,25 +287,33 @@ Bar by bar:
 Round 5: "all songs on Hard should feel the same skill level", and "no full speed AND many notes
 stuck together". Three parts:
 
-- **Effort** (`game/Rating.kt`, `rate`): tiles per second of playing, a double counting 1.5; a
-  pause longer than 4 s counts as 1 s, so a quiet intro doesn't make a song look easy. The
-  **peak** is the most effort in any 4 s, per second.
+- **Effort** (`game/Rating.kt`, `rate`): notes per second of playing, a double counting 1.5 (one
+  moment, two fingers); a pause longer than 4 s counts as 1 s, so a quiet intro doesn't make a
+  song look easy. The **peak** is the most effort in any 4 s, per second. Every level is
+  normalized by it, on every song.
 - **Even levels** (Tile Lab switch, on): each level is first drafted as §7.3 says. If its effort
-  is more than 12% from the level's target (table in §7.3), the draft is made again with every
+  is more than 6% (12% before round 6) from the level's target (table in §7.3), the draft is made again with every
   bar's budget × *scale* (and least strengths ÷ √scale), the scale found by halving the range
   0.3–3 ten times (log scale) toward the margin's nearest edge. The song keeps its shape: quiet
   bars stay quieter than loud ones; only the overall amount moves.
 - **Limits** (always on): a run of back-to-back rows is at most runRows × (row ms ÷ 215)² rows
   (2–32: shorter when the rows are faster), and no 4 s holds more than peak × 4 ÷ (1 + 0.5 ×
   the expected share of doubles) tiles. Above either, the weakest tile in the run or window goes
-  (strength × 1.6 / 1.3 / 1.0 / 0.8 for downbeat / beat / half / finer), until none is over.
-- **Rating:** each song keeps each level's effort and **stars** (0–5 in halves: steps at 0.8, 1.4,
-  2.1, 2.9 and 3.8 a second, plus up to half a star when the peak is more than 1.6 × the mean).
+  (strength × 1.6 / 1.3 / 1.0 / 0.8 for downbeat / beat / half / finer), until none is over; a
+  run is cut in the second half of its allowed length (round 6: cutting anywhere in it thinned
+  runs of alike tiles far more than needed).
+- **Rating:** each song keeps each level's effort and **stars** (0–5 in halves: steps at 0.8, 1.5,
+  2.3, 3.2 and 4.2 a second since round 6, plus up to half a star when the peak is more than
+  1.6 × the mean).
   The song dialog shows them on every level, played or not.
 
-On the six tap-lab songs Easy now plays 0.9–1.25 a second, Normal 1.7–1.8, Hard 2.2–2.6 and
-Hardest 2.8–3.4 (they were 1.6–3.5 a second on Hard before). Crazy Frog's *Axel F* (the owner's
-example of a song that got impossible) keeps rows of 218 ms on Hard with runs of at most 3.
+**Round 6: the scale moved up.** The owner found Hardest on *Heart Afire* "should belong to
+Normal" and asked for the whole scale to move up except Easy: what was Hardest is now between
+Normal and Hard, and Hard and Hardest are two harder levels, down to sixteenth-note rows. On the
+six tap-lab songs Easy plays 0.98–1.12 notes a second, Normal 2.44–2.83, Hard 3.23–3.65 and
+Hardest 4.01–4.61 (round 5: 1.7–1.8, 2.2–2.6 and 2.8–3.4). Heart Afire's Hard now has rows of
+150 ms (sixteenths at 100 BPM) at 3.6 a second; Hardest stays on eighths only where sixteenths
+would be faster than 115 ms (Salomon at 134 BPM: 4.0 a second, in long runs).
 
 ### 7.8 Song parts: build-ups, drops and the climax
 
@@ -355,6 +364,28 @@ X-ray shows the parts with their roles, the bar intensity and why each tile is t
 The first tile is where the music starts (the anchor, §7.3). The **last tile** becomes a long
 tile when its sound rings on (at least a beat and two rows, at most 4 beats, whole rows), as
 Magic Tiles 3 ends its songs (§14).
+
+### 7.11 The board's speed through the song (round 6)
+
+Owner: "slightly change the speed of the sheet according to the vibe of the song… limit how much
+the speed can vary within one playthrough… keep the upper limit… start relatively slow and pick
+up towards the exciting parts and at the end (unless the end is inherently slow)". Notes per
+second stay as §7.7 makes them: only how fast the board scrolls changes.
+
+- Each part (§7.8) gets an **excitement** of 0.65 × its intensity among the song's parts (0 for
+  the calmest, 1 for the most intense) + 0.35 × how far into the song it is. The first part's is
+  at most 0.25; no later part goes below the first, nor more than 0.3 below the most exciting so
+  far, except a quiet ending (an outro, or silence). A build-up ramps from its own to the next
+  part's; a near-silent part keeps the one before.
+- Excitement 0 to 1 is a factor of 1 ± 0.1 × Tile Lab's *Speed changes* (at most ± 0.2) on the
+  level's speed. A change takes the first bar of the new part (the factor goes evenly from one
+  bar's end to the next). The level keeps the points (`Level.speeds`, beat and factor).
+- The game scrolls by the integral of the factor over time (`ScrollMap`), so every tile still
+  reaches the line on time; in faster parts tiles are a little taller. **Upper limit:** the factor
+  never shows less than 450 ms of song above the line (unless the level is that fast anyway).
+
+On *Heart Afire* the board goes from 0.95 at the start through a build-up into 1.05 at the first
+climax and ends at 1.06; the synthetic calm–build-up–drop test goes 0.90 → 1.08.
 
 ## 8. Chart format
 
@@ -447,6 +478,7 @@ defaults are the rules above.
 | Even levels | on | Every song's levels brought to the same effort (§7.7); off: each song as busy as it sounds |
 | Song shape | ×1 (0–2) | How far each part's factor is from 1 (§7.8); 0: build-ups, drops and the climax don't change how busy a bar is |
 | Slides | on | Slides on Normal and harder (§7.9) |
+| Speed changes | ×1 (0–2) | How far the board's speed moves with the song's parts (§7.11): ± 10% × this, at most ± 20%; 0: one speed all through |
 | Max speed | off (1–8 tiles a second) | At most this many tiles a second in any 4 s **and** any 2 s (doubles counting extra), the weakest going first (§7.7); the level's effort and Hardest's floor are kept 25% under it (D-64, GitHub #8) |
 | Loud vs. quiet parts | ×1 (0–2) | The fills' spread around their middle (0: every bar the same), and how much strength is judged against the whole song (0.75 × this, at most 1; 0: only the 12 s around) |
 | Row length | ×1 (0.5–2) | Every level's target row length |

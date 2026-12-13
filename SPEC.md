@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Status** | v0.5, round 5 (tile maker version 8: every song equally hard, one speed, song parts, slides; 30 designs to try; self-updates) |
+| **Status** | v0.6, round 6 (tile maker version 9: the level scale moved up, the board's speed follows the song; long tiles that end at the light; precision with "the floor is lava"; smooth while songs are analyzed) |
 | **Date** | 2026-12-13 |
 | **License** | GPL-3.0-or-later |
 | **Distribution** | GitHub Releases (APK, Obtainium, and the app's own update check, D-51) |
@@ -110,16 +110,33 @@
 | D-63 | Tile Lab per level | **Each level has its own Tile Lab settings** (`LevelTunings`); the sliders tune the level chosen at the top of Tile Lab (the one shown and played), **Use these settings on every level** copies them to the others, and *This level back to the defaults* resets one. A tuning from before carries over to every level; *Share these settings* writes all four (`open-tiles-tuning` v2) | glxguard (#9): "settings good for an Easy mode can absolutely ruin Medium mode"; owner: address the new issues in this release |
 | D-64 | Max speed | Tile Lab's **Max speed** (per level, off by default, 1–8 tiles a second): no 4 s and no 2 s of the level hold more, the weakest tiles going first; the level's effort target and Hardest's floor stay 25% under it. The scroll speed no longer changes mid-song anyway (D-52) | glxguard (#8): "tiles can speed up in the middle of a song so much that it's impossible to play… add a slider for max speed" |
 | D-65 | Accuracy | Settings → Game → **Accuracy**, 0–100% (0, the default, is today's forgiving play). Higher shrinks the time window (0.8 → 0.3 rows, 160–400 → 80–160 ms), the room around a tile (¼ row → none) and the next lane's edge (22% → none), and forgives fewer early taps. At **100%** only a finger on the tile hits it, and every other tap on the board, below the lowest tile too, is a mistake | glxguard (#7): "the game allows big mistyping… add a slider for accuracy… on the maximum accuracy, any miss will count as error" |
-## Next steps
+| D-66 | A harder scale | **The levels moved up, Easy stays** (notes per second on every song, §7.7): Normal 2.6 (rows aimed at 215 ms: about the old Hard and Hardest), Hard 3.4 (180 ms, sixteenths below about 105 BPM, at least 2.5 a second), Hardest 4.3 (150 ms, sixteenths up to about 130 BPM, at least 3.5 a second, runs up to 28 rows at 215 ms); margin 6% (was 12%); stars respaced (0.8 / 1.5 / 2.3 / 3.2 / 4.2). Supersedes D-45 (Hard = the owner's natural tapping: now about Normal). A run that is too long is cut in its second half (cutting anywhere had thinned runs of alike tiles far more than needed). `ChartGenerator.VERSION` 9 | Owner, round 6: "Hardest on Heart Afire felt like it should belong to Normal… Hardest should be for daring people"; "the entire hardness scale should move up (except the easiest)… Hardest should be normal/hard, and there should be two more difficult versions"; "remember we normalize by notes per second" |
+| D-67 | Speed follows the song | Each level has a **speed profile** (`Level.speeds`): ± 10% around its speed, from each part's excitement (0.65 × its intensity among the parts + 0.35 × how far into the song), the first part the calmest, later parts at most 0.3 below the most exciting so far unless the song ends quietly, build-ups ramping into the drop, other changes over one bar. The game scrolls by its integral (`ScrollMap`): tiles still reach the line on time, notes per second don't change. Never less than 450 ms of song above the line. Tile Lab: *Speed changes* (0–2). Amends D-52 | Owner, round 6: "slightly change the speed of the sheet according to the vibe… limit how much the speed can vary… keep the upper limit… start relatively slow and pick up towards the exciting parts and at the end" |
+| D-68 | Long tiles end at the light | **Visual only:** pressed, a long tile's light appears at the finger and rises in 90 ms to half a row above it; long tiles are drawn half a row longer than they last, so the light meets the drawn end exactly when the finger should lift; the end's flash, rings and bonus play there, a little above the line. When to press and let go is unchanged | Owner, round 6: "the highlight should visually hit that ending of the note exactly when the user should lift their finger… it's an illusion… MIND YOU this is merely a VISUAL change" |
+| D-69 | Precision | *Accuracy* is called **Precision**, **50% by default**. From 50% **the floor is lava**: every tap that hits no tile is a mistake (no forgiven early taps, below the lowest tile too) and so is letting go of a long tile early (it breaks the combo, counts as a miss, costs a Classic life; sliding into a slide tile within its window is no early let-go). A tap on the half row drawn above a long tile's end (D-68) is on the tile's picture, never a mistake. The percentage is mostly timing: the window narrows from 0.8 rows (160–400 ms) at 0% to 0.55 (120–280 ms) at 50% and 0.3 (80–160 ms) at 100%, where only a finger on the tile hits it. Amends D-58 and D-65 | Owner, round 6: "it should be like that for every precision percentage above 50%… 50% to be the default… still be a little loose on the tap itself… the floor is lava… not pressing a long note fully should also count as a mistake from 50% and above" |
+| D-70 | Smooth while analyzing | Analyses run on **one thread at background priority** (the beat model's threads, made from it, too), the model uses all cores but two (at most 4), and an analysis **waits while a game, Tap Studio or the calibration is on screen**. A song row's analysis progress runs along its bottom edge, so rows don't change height. X-ray's insight is made for its one level only | Owner, round 6: "The X-ray jumps around all the time… The normal gameplay also jumps around… The entire app jumps around sometimes when scrolling" (v0.5 analyzed every song again on its first start) |
+| D-71 | Calibrate on Home | **Calibrate timing (now −94 ms)** on the home screen, under *Find songs*; still in Settings too. The name reads "OPEN TILES" in Hebrew too (it showed "TILES OPEN") | Owner, round 6: "Move the option to calibrate to the front screen, it's critical"; "In the Hebrew version the title says TILES OPEN" |## Next steps
 
-1. **Owner:** install v0.5 (the newest build) from the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases) by hand, as before (uninstall first if Android refuses). From then on the app tells you about newer builds itself (D-51). On first start every song is analyzed once more (the analysis now keeps more, D-52).
-2. **Play the same songs on the same level** and say whether they now feel equally hard; *Axel F* should keep one speed and stay playable. The song dialog shows each level's stars.
-3. **Slides and long tiles:** whether slides come too often or too rarely (Tile Lab → *Slides* turns them off), and whether the long tiles now read well.
-4. **Designs:** try them in Settings → Design and say which to keep and which should be the default.
-5. **Empty-lane taps** are mistakes now: say if the shake and vibration on each one is too much. **Accuracy** (Settings → Game) makes hits stricter, for those who want it.
-6. **Tile Lab** now tunes each level on its own and has **Max speed**.
-7. Still open: *Create release signing key* (MAINTAINING.md), so builds install as updates (the update check needs it too); F-Droid / Obtainium listing (#1).
+1. **Owner:** install v0.6 from the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases) (or *Update* on the home screen). Songs are remade in an instant on first start (no new analysis this time).
+2. **The new scale:** is Normal now about your natural tapping, and are Hard and Hardest "for daring people" without being unreadable? Hardest goes down to 115 ms rows.
+3. **Speed:** does the board's pick-up feel like the song's, and is ±10% the right amount (Tile Lab → *Speed changes*)?
+4. **Long tiles:** does the light now meet the end as you lift your finger?
+5. **Precision 50%:** is the floor-is-lava right, and the timing still a little loose?
+6. **Smoothness:** gameplay, X-ray and scrolling should no longer stutter, even while songs are analyzed.
+7. **Designs:** which to keep, and which as the default (round 5).
+8. Still open: *Create release signing key* (MAINTAINING.md), so builds install as updates (the update check needs it too); F-Droid / Obtainium listing (#1).
 
+## Implementation notes — round 6 (v0.6)
+
+| Owner asked | v0.6 does | Why / next step |
+|---|---|---|
+| Hardest felt like Normal on Heart Afire; move the whole scale up except Easy; two harder levels | D-66 | Notes per second on every song stay the measure (±6%) |
+| Speed that follows the vibe, limited, slow start, picking up | D-67 | ±10% by default; Tile Lab scales it |
+| Long notes: the light should meet the end when the finger lifts (visual only) | D-68 | — |
+| Precision 50% by default, the floor is lava from 50%, letting go early is a mistake | D-69 | — |
+| X-ray, gameplay and scrolling jump around | D-70 | Not seen on a phone: the cause found was the re-analysis of every song after the update, plus rows changing height |
+| Hebrew title reads "TILES OPEN" | D-71 | — |
+| Calibrate on the home screen | D-71 | — |
 ## Implementation notes — round 5 (v0.5)
 
 | Owner asked | v0.5 does | Why / next step |

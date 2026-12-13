@@ -199,6 +199,14 @@ Songs whose file was deleted from the phone are removed on the next start or ret
 ### F-28 Lives (P1, done in v0.3, #2)
 Classic mode: 1 to 9 lives (default 1, Piano Tiles' rule); a mistake takes one and the song plays on; hearts show what's left (D-41).
 
+
+### F-40 Round 6 (P0)
+- **A harder scale** (D-66): Easy as before; Normal about the old Hard and Hardest; Hard and Hardest two harder levels, down to sixteenth-note rows; every level normalized by notes per second.
+- **The board's speed follows the song** (D-67): a little slower at the start, faster in the exciting parts and toward the end (±10%, Tile Lab: *Speed changes*).
+- **Long tiles end at the light** (D-68, visual only).
+- **Precision 50% by default; the floor is lava from 50%** (D-69).
+- **Smooth while songs are analyzed** (D-70); **Calibrate timing on the home screen** (D-71).
+
 ## 7. Non-functional requirements
 
 | Area | Requirement |

@@ -4,7 +4,9 @@ import io.github.eyalshimshi.opentiles.game.BeatClock
 import io.github.eyalshimshi.opentiles.game.Failure
 import io.github.eyalshimshi.opentiles.game.GameSession
 import io.github.eyalshimshi.opentiles.game.Judgement
+import io.github.eyalshimshi.opentiles.game.ScrollMap
 import io.github.eyalshimshi.opentiles.game.SmoothClock
+import io.github.eyalshimshi.opentiles.game.SpeedPoint
 import io.github.eyalshimshi.opentiles.game.Tile
 import io.github.eyalshimshi.opentiles.play.holdTicksBy
 import org.junit.Assert.assertEquals
@@ -77,6 +79,62 @@ class GameSessionTest {
 
         val half = GameSession(tiles, clock, tileBeats = 0.5, classic = false, accuracy = 50)
         assertTrue("half way: a narrower window than forgiving", half.windowMs < forgiving.windowMs && half.windowMs > exact.windowMs)
+    }
+
+    @Test
+    fun theBoardScrollsFasterWhereTheSongDoes() {
+        val speeds = listOf(SpeedPoint(0.0, 0.9), SpeedPoint(8.0, 0.9), SpeedPoint(12.0, 1.1))
+        val map = ScrollMap(speeds, clock, 2.0)
+        assertEquals(0.9, map.factorAt(2000.0), 1e-9)
+        assertEquals("halfway through the change", 1.0, map.factorAt(5000.0), 1e-9)
+        assertEquals(1.1, map.factorAt(9000.0), 1e-9)
+        assertEquals("at 0.9, a second of song scrolls 900 ms of board", 900.0, map.position(2000.0) - map.position(1000.0), 1e-9)
+        for (time in listOf(-500.0, 1000.0, 4500.0, 5500.0, 9000.0)) assertEquals("position and time agree at $time", time, map.timeAt(map.position(time)), 1e-6)
+        assertEquals("never faster than the cap", 1.05, ScrollMap(speeds, clock, 1.05).factorAt(9000.0), 1e-9)
+        assertEquals("no points: one speed", 1000.0, ScrollMap(emptyList(), clock, 2.0).position(1000.0), 1e-9)
+    }
+
+    @Test
+    fun fromHalfPrecisionTheFloorIsLava() {
+        val below = GameSession(tiles, clock, tileBeats = 0.5, classic = false, accuracy = 50)
+        below.press(2, 1, 900.0, touchBeat = 1.5)
+        assertEquals("a tap below the lowest tile is a mistake", 1, below.wrongTaps)
+
+        val early = GameSession(tiles, clock, tileBeats = 0.5, classic = false, accuracy = 50)
+        early.press(1, 1, 1250.0, touchBeat = 2.5)
+        assertEquals("a tap a little early in a tile's lane is no longer forgiven", 1, early.wrongTaps)
+
+        val held = GameSession(tiles, clock, tileBeats = 0.5, classic = false, accuracy = 50)
+        assertEquals(Judgement.PERFECT, held.press(2, 5, 2000.0, touchBeat = 4.1)?.judgement)
+        held.release(5, 2300.0)
+        assertEquals("letting go of a long tile early is a mistake", 1, held.heldShort)
+        assertEquals(0, held.combo)
+        assertEquals("and counts as a miss", 4 + 1, held.result().missed + held.result().perfect)
+
+        val loose = GameSession(tiles, clock, tileBeats = 0.5, classic = false, accuracy = 40)
+        loose.press(2, 5, 2000.0, touchBeat = 4.1)
+        loose.release(5, 2300.0)
+        assertEquals("below 50, letting go early only loses the bonus", 0, loose.heldShort)
+        loose.press(1, 6, 1250.0, touchBeat = 2.5)
+        assertEquals("and a tap a little early is still forgiven", 0, loose.wrongTaps)
+
+        // Long tiles are drawn a little longer than they last: a tap on that part is no mistake.
+        val drawn = GameSession(tiles, clock, tileBeats = 0.5, classic = false, accuracy = 50, drawnLeadBeats = 0.25)
+        drawn.press(2, 1, 1500.0, touchBeat = 5.8)
+        assertEquals("a tap on a long tile's drawn top is no mistake", 0, drawn.wrongTaps)
+
+        // Sliding into the slide tile within its window ends the long tile as held to its end...
+        val slide = listOf(Tile(2.0, 0, hold = 1.0), Tile(3.0, 1, slide = true), Tile(5.0, 3))
+        val slid = GameSession(slide, clock, tileBeats = 0.5, classic = true, accuracy = 50)
+        slid.press(0, 7, 1000.0, touchBeat = 2.0)
+        assertEquals(Judgement.GOOD, slid.move(7, 1, 1370.0, touchBeat = 2.74)?.judgement)
+        assertNull("a slide in its window is no mistake", slid.failure)
+        // ...but well before, it lets go early, and nothing more is judged once the game is lost.
+        val early2 = GameSession(slide, clock, tileBeats = 0.5, classic = true, accuracy = 50)
+        early2.press(0, 7, 1000.0, touchBeat = 2.0)
+        assertNull(early2.move(7, 1, 1250.0, touchBeat = 2.5))
+        assertTrue("letting go that early ends a Classic game", early2.failure != null)
+        assertNull("and the slide tile isn't judged", early2.judgementOf(1))
     }
 
     @Test

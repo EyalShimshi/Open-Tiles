@@ -43,9 +43,14 @@ internal class Ink(density: Float) {
 }
 
 /**
- * The board at [frameNanos]: the lanes, the beat grid, the tiles and the line. It scrolls at one
- * speed in time: [GameController.msOnBoard] ms of the song fit from top to bottom, and a tile
- * reaches the line at its time.
+ * The board at [frameNanos]: the lanes, the beat grid, the tiles and the line. It scrolls in time,
+ * as [GameController.scroll] says ([GameController.msOnBoard] ms of the song from top to bottom at
+ * the level's own speed), and a tile reaches the line at its time.
+ *
+ * Long tiles show [GameController.HOLD_LEAD_ROWS] of a row longer than they last, and while one is
+ * held it is lit from the finger up to a front that far ahead: the front meets the tile's end just
+ * as the finger should let go, and the end's flash plays there (round 6). Only the picture changes;
+ * when to press and let go doesn't.
  */
 internal fun DrawScope.drawBoard(
     controller: GameController,
@@ -60,17 +65,19 @@ internal fun DrawScope.drawBoard(
     val laneWidth = width / LANES
     val lineY = height * GameController.LINE_POSITION
     val pxPerMs = (height / controller.msOnBoard).toFloat()
-    val boardMs = controller.boardMs
     val nowMs = controller.drawnMs
     val clock = controller.clock
     val session = controller.session
     val tiles = controller.tiles
-    val fromMs = boardMs - (height - lineY) / pxPerMs
-    val toMs = boardMs + lineY / pxPerMs
-    fun yAt(timeMs: Double): Float = lineY - ((timeMs - boardMs) * pxPerMs).toFloat()
+    val scroll = controller.scroll
+    val boardPosition = controller.boardPosition
+    val fromMs = controller.bottomMs
+    val toMs = controller.topMs
+    fun yAt(timeMs: Double): Float = lineY - ((scroll.position(timeMs) - boardPosition) * pxPerMs).toFloat()
     val rowHeight = (controller.msPerRow * pxPerMs).toFloat()
+    val holdLead = controller.holdLeadShare() * height
 
-    drawBackground(nowMs, (boardMs * pxPerMs).toFloat(), lineY, rowHeight)
+    drawBackground(nowMs, (boardPosition * pxPerMs).toFloat(), lineY, rowHeight)
     for (lane in 0 until LANES) {
         if (controller.lanePressed[lane]) drawPressedLane(lane, laneWidth)
     }
@@ -88,14 +95,14 @@ internal fun DrawScope.drawBoard(
     val failure = session.failure
     val failedMs = controller.msSinceFailure(frameNanos)
     val blinkOn = failure == null || failedMs > FAIL_BLINK_MS || ((failedMs / BLINK_STEP_MS).toInt() % 2 == 0)
-    val first = controller.firstVisible(fromMs)
+    val first = controller.firstVisible(fromMs - controller.msPerRow)
     var index = first
     while (index < tiles.size && session.times[index] <= toMs) {
         val tile = tiles[index]
         val left = tile.lane * laneWidth + gap
         val tileWidth = laneWidth - 2 * gap
         val bottom = yAt(session.times[index]) - gap
-        val top = yAt(controller.tileEndMs[index]) + gap
+        val top = yAt(controller.tileEndMs[index]) + gap - (if (tile.isHold) holdLead else 0f)
         if (bottom > top) {
             val judgement = session.judgementOf(index)
             when {
@@ -110,7 +117,9 @@ internal fun DrawScope.drawBoard(
                         session.isBroken(index) -> LongTileState.BROKEN
                         else -> LongTileState.DONE
                     }
-                    drawLongTile(tile.lane, left, top, bottom, tileWidth, headTop, lineY, rowHeight, state, effects, index)
+                    // Pressed, the light reaches its front quickly, from the finger up.
+                    val lit = if (state == LongTileState.HOLDING) holdLead * riseOf((nowMs - session.judgedAt(index)).toFloat()) else holdLead
+                    drawLongTile(tile.lane, left, top, bottom, tileWidth, headTop, lineY, rowHeight, state, effects, index, lit)
                 }
                 judgement == null -> {
                     drawTile(tile.lane, left, top, tileWidth, bottom - top, index)
@@ -226,7 +235,7 @@ private fun DrawScope.drawStrikes(
         if (index < 0 || !controller.session.isHolding(index)) continue
         val centerX = (controller.tiles[index].lane + 0.5f) * laneWidth
         // Touched before it reached the line, the contact rides the tile's bottom edge down to the line.
-        val contactY = min(lineY, lineY - ((controller.session.times[index] - controller.boardMs) * pxPerMs).toFloat())
+        val contactY = min(lineY, lineY - ((controller.scroll.position(controller.session.times[index]) - controller.boardPosition) * pxPerMs).toFloat())
         drawHoldSparks(controller, index, centerX, contactY, laneWidth, painter)
         val nowBeat = controller.drawnBeat
         drawHoldContact(centerX, contactY, laneWidth, (nowBeat - floor(nowBeat)).toFloat())
@@ -287,15 +296,16 @@ private fun DrawScope.drawHoldEnds(
         val age = max(0f, (frameNanos - strike.nanos) / 1_000_000f)
         if (age >= HOLD_BONUS_MS) continue
         if (age < flashMs) {
-            val bottom = lineY - ((controller.session.times[strike.index] - controller.boardMs) * pxPerMs).toFloat() - gap
-            val top = lineY - ((controller.tileEndMs[strike.index] - controller.boardMs) * pxPerMs).toFloat() + gap
+            val bottom = lineY - ((controller.scroll.position(controller.session.times[strike.index]) - controller.boardPosition) * pxPerMs).toFloat() - gap
+            val top = lineY - ((controller.scroll.position(controller.tileEndMs[strike.index]) - controller.boardPosition) * pxPerMs).toFloat() + gap -
+                controller.holdLeadShare() * size.height
             if (bottom > top) drawHoldFlash(strike.lane * laneWidth + gap, top, laneWidth - 2 * gap, bottom - top, 0.85f * (1f - age / flashMs))
         }
         if (strike.bonus > 0) {
             val text = measurer.measure("+${strike.bonus}", style = bonusStyle)
             val progress = age / HOLD_BONUS_MS
             val x = (strike.lane + 0.5f) * laneWidth
-            val y = lineY - rowHeight * BONUS_HEIGHT - (if (effects) rowHeight * BONUS_RISE * (1f - (1f - progress) * (1f - progress)) else 0f)
+            val y = lineY - controller.holdLeadShare() * size.height - rowHeight * BONUS_HEIGHT - (if (effects) rowHeight * BONUS_RISE * (1f - (1f - progress) * (1f - progress)) else 0f)
             val alpha = if (progress < 0.6f) 1f else (1f - progress) / 0.4f
             val pop = if (effects) 1f + (BONUS_POP - 1f) * (1f - (age / BONUS_POP_MS).coerceIn(0f, 1f)) else 1f
             scale(pop, Offset(x, y)) {
@@ -304,6 +314,15 @@ private fun DrawScope.drawHoldEnds(
         }
     }
 }
+
+/** How far a long tile's light has risen to its front [ageMs] after the press: quickly, slowing at the end. */
+private fun riseOf(ageMs: Float): Float {
+    val progress = (ageMs / HOLD_RISE_MS).coerceIn(0f, 1f)
+    return 1f - (1f - progress) * (1f - progress)
+}
+
+/** A long tile's light takes this long to rise from the finger to its front. */
+private const val HOLD_RISE_MS = 90f
 
 /** The board's sideways jolt [nanosSince] a mistake, as a share of its widest swing: quick swings that die down. */
 internal fun shakeOffset(nanosSince: Long): Float {

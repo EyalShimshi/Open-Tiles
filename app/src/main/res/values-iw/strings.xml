@@ -127,6 +127,8 @@
     <string name="lab_level_note">ההגדרות למטה משנות רק את %1$s. אפשר לבחור רמה אחרת למעלה כדי לכוונן אותה.</string>
     <string name="lab_level_default_others">הרמה הזאת משתמשת בהגדרות של יוצר האריחים עצמו; לרמות אחרות יש הגדרות שלך.</string>
     <string name="action_every_level">אותן הגדרות לכל הרמות</string>
+    <string name="lab_speed_changes">שינויי מהירות</string>
+    <string name="lab_speed_changes_summary">כמה הלוח מאיץ עם השיר: לאט יותר בהתחלה, מהר יותר בקטעים המרגשים ולקראת הסוף (×1: בערך ±10%; 0: מהירות אחת לאורך כל השיר).</string>
     <string name="lab_max_speed">מהירות מרבית</string>
     <string name="lab_max_speed_summary">לכל היותר כך וכך אריחים לשנייה בכל מקום בשיר, כדי ששום קטע לא יהיה מהיר מדי בשבילך. כבוי: המגבלות של הרמה עצמה.</string>
     <string name="lab_max_speed_off">כבוי</string>
@@ -171,6 +173,7 @@
     <string name="action_play_again">לשחק שוב</string>
     <string name="action_choose_song">בחירת שיר אחר</string>
     <string name="action_calibrate">כיול התזמון</string>
+    <string name="action_calibrate_now">כיול התזמון (עכשיו %1$s)</string>
 
     <!-- Settings -->
     <string name="settings_title">הגדרות</string>
@@ -194,9 +197,10 @@
     <string name="settings_lives">חיים</string>
     <string name="settings_lives_summary">כל טעות עולה חיים אחד; המשחק נגמר כשלא נשארו. 1 הוא החוק המקורי.</string>
     <string name="settings_accuracy">דיוק</string>
-    <string name="settings_accuracy_forgiving">סלחני: הקשה ליד אריח, או מעט לא בזמן, עדיין פוגעת בו.</string>
-    <string name="settings_accuracy_summary">גבוה יותר: ההקשות צריכות לנחות קרוב יותר לאריח, במקום ובזמן, ויותר החטאות נחשבות לטעויות.</string>
-    <string name="settings_accuracy_exact">מדויק: רק אצבע על האריח פוגעת בו, וכל הקשה אחרת היא טעות.</string>
+    <string name="settings_accuracy_forgiving">סלחני: הקשה ליד אריח, או מעט לא בזמן, עדיין פוגעת בו, והקשות מוקדמות מעט על לוח ריק נסלחות.</string>
+    <string name="settings_accuracy_summary">גבוה יותר: ההקשות צריכות להיות קרובות יותר לזמן של האריח. מתחת ל־50%, הקשות מוקדמות מעט על לוח ריק נסלחות.</string>
+    <string name="settings_accuracy_lava">הרצפה היא לבה: כל הקשה שלא פוגעת באריח היא טעות, וכך גם עזיבה מוקדמת של אריח ארוך. גבוה יותר: ההקשות צריכות להיות קרובות יותר לזמן של האריח.</string>
+    <string name="settings_accuracy_exact">מדויק: רק אצבע על האריח פוגעת בו, התזמון קפדני, וכל הקשה אחרת היא טעות.</string>
     <string name="settings_lab_summary">כל כלל של יוצר האריחים על מחוון, עם ניסיון על שיר.</string>
     <string name="settings_lab_changed">הכוונון שלך פעיל.</string>    <string name="settings_timing">תזמון</string>
     <string name="settings_offset">היסט תזמון</string>

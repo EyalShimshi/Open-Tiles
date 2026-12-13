@@ -84,31 +84,43 @@ Separately, Open Tiles measures what happens between the beats:
 
 This is where the song becomes a Piano Tiles board. Since version 7 (round 4) the rules come from
 the owner's own **Tap Studio** sheets: what he drums on the table to a song, "ever so slightly
-harder". **Hard is that natural tapping**; Hardest is a notch harder; Normal and Easy keep fewer
-of the same kinds of tiles. Section 10 says what the sheets showed.
+harder". Section 10 says what the sheets showed. In round 6 the owner moved the whole scale up
+(Easy stays): **Normal is now about his natural tapping, a notch harder**, and Hard and Hardest
+are two harder levels "for daring people", down to sixteenth-note rows.
 
 Version 8 (round 5) adds what he and his friends asked for after playing it: **every song equally
 hard on the same level**, **one speed per song**, **no impossible stretches**, tiles that follow
 the song's **build-ups, drops and climax**, **slides**, a little less repetition, and the lessons
-from eight Magic Tiles 3 videos (section 11).
+from eight Magic Tiles 3 videos (section 11). Version 9 (round 6) moves the levels up and lets
+the board's speed follow the song's mood (below).
 
 ### Rows
 
 Like Piano Tiles and Magic Tiles, **every tap tile is exactly one row tall**, and rows are a fixed
-slice of the beat: about an eighth note on Normal and Hard. The board moves one row per row of
+slice of the beat: about an eighth note on Normal, down to a sixteenth on Hard and Hardest. The board moves one row per row of
 music, so tiles touch when the notes are back to back, and a gap means a rest. Each level picks its
 row length from the song's tempo:
 
 | Level | Aims for a row every | At 120 BPM |
 |---|---|---|
 | Easy | 0.42 s | a row per beat |
-| Normal | 0.28 s | two rows per beat (eighth notes) |
-| Hard | 0.22 s | two rows per beat; four in slow songs |
-| Hardest | 0.19 s | two rows per beat; four in songs slower than about 110 BPM |
+| Normal | 0.22 s | two rows per beat (eighth notes) |
+| Hard | 0.18 s | two rows per beat; four in songs slower than about 105 BPM |
+| Hardest | 0.15 s | two or four rows per beat (sixteenths up to about 130 BPM) |
 
-Each level also has limits on its row length (Hard: 0.19–0.38 s), so a fast song never gets a
-board that races. The row length, and so the board's speed, **stays the same for the whole
-song**.
+Each level also has limits on its row length (Hardest: 0.115–0.26 s), so a fast song never gets
+a board that races. The row length stays the same for the whole song.
+
+### The board's speed follows the song (round 6)
+
+The board scrolls **a little slower at the start and picks up toward the exciting parts and the
+end**, about ±10% around the level's speed: each part of the song gets an "excitement" from how
+intense it is among the song's parts and how far into the song it is. The first part is the
+calmest; later parts never drop much below the most exciting so far, except a quiet ending.
+Build-ups speed up smoothly into the drop; other changes take one bar. The notes stay exactly
+where they are (the same notes per second), only the board moves faster or slower, and it never
+gets so fast that less than 0.45 s of song shows above the line. Tile Lab's *Speed changes*
+scales it (0: one speed all through).
 
 ### Where tiles may go: the beat is the judge
 
@@ -169,21 +181,24 @@ a double.
 
 ### Every song equally hard
 
-Before, Hard on one song could be twice as busy as Hard on another. Now every level has an
-**effort** target: tiles per second of playing, a double counting one and a half (two fingers),
-long pauses not counting. Hard aims for 2.3 a second, Hardest 3, Normal 1.6 and Easy 1.05. Each
-level is made as above; if it lands more than 12% away from its target, all its bars get more (or
+Before, Hard on one song could be twice as busy as Hard on another. Now every level is
+**normalized by notes per second**: notes per second of playing, a double counting one and a half
+(two fingers at once), long pauses not counting. Since round 6, Easy aims for 1.05 a second,
+Normal 2.6, Hard 3.4 and Hardest 4.3 (it was 1.6, 2.3 and 3 for the last three). Each
+level is made as above; if it lands more than 6% away from its target, all its bars get more (or
 fewer) tiles in the same proportion and it's made again, until it fits. The song keeps its shape
 (quiet parts stay quieter than the chorus); only the overall amount changes.
 
 Two limits then keep every stretch playable, so a fast part is never fast **and** crowded:
 
-- **Runs:** back-to-back tiles (no gap) in a row at most 6 on Hard at rows of 0.215 s, fewer when
-  the rows are faster (runs shrink with the square of the speed), more when they're slower.
-- **Busy stretches:** no 4 seconds hold more than 4.2 tiles a second's worth on Hard.
+- **Runs:** back-to-back tiles (no gap) in a row at most 6 on Normal, 12 on Hard and 28 on Hardest
+  at rows of 0.215 s, fewer when the rows are faster (runs shrink with the square of the speed),
+  more when they're slower.
+- **Busy stretches:** no 4 seconds hold more than 4.2 notes a second's worth on Normal, 5.4 on
+  Hard, 6.8 on Hardest.
 
 Where either would be broken, the weakest tiles go first. On *Axel F* (the song that used to get
-impossible), Hard's runs are now 3 tiles at most.
+impossible), Normal's runs are 3 tiles at most.
 
 The song dialog shows each level's rating: **stars** (0–5) and tiles a second, the same measure
 on every song.
@@ -245,19 +260,29 @@ hear the beat:
 - A frame takes about two screen refreshes to appear, so the board is drawn where the song will be
   when you see it.
 - Your taps are timed by the moment your finger touched the glass, not by when the app noticed.
-- **Calibrate timing** (Settings) plays a metronome; you tap along and Open Tiles measures your
+- **Calibrate timing** (on the home screen since round 6, and in Settings) plays a metronome; you tap along and Open Tiles measures your
   headphones' delay plus your own habit, and corrects for both.
-- The board scrolls **by time, at one speed** for the whole song (round 5), so tiles never bunch
-  up or stretch when the beat grid bends a little.
+- The board scrolls **by time** (round 5), so tiles never bunch up or stretch when the beat grid
+  bends a little; since round 6 its speed follows the song's parts a little (section 5).
 - **Tapping an empty lane is a mistake** in every mode (round 5): in the forgiving mode it breaks
   the combo and counts as a miss; in Classic it costs a life. In the forgiving mode a tap just
   before a tile reaches its window is ignored, not counted.
-- **Long tiles** light up a row above your finger, like Magic Tiles, and flash with rings when
-  you hold them to the end.
-- **Accuracy** (Settings → Game, round 5, GitHub #7): at 0% (the default) a tap hits a tile when
-  your finger is on it **or** the tile is at the line within about a row's time, with a little room
-  around the tile and the lane's edge. Raising it narrows all of that; at 100% only a finger on the
-  tile counts, and every other tap is a mistake.
+- **Long tiles** (round 6): when you press one, the light under your finger rises at once to half a
+  row above it, like Magic Tiles. Long tiles are drawn that much longer than they last, so the
+  light reaches the tile's end exactly when you should lift your finger, and the end flashes with
+  rings right there, a little above the line. Only the picture is shifted: when to press and when
+  to let go are as before.
+- **Precision** (Settings → Game; GitHub #7, round 6): mostly about timing. A tap hits a tile when
+  your finger is on it **or** the tile is at the line within its window, with a little room around
+  the tile and the lane's edge; raising precision narrows the window (and the room). From **50%,
+  the default, the floor is lava**: every tap that hits no tile is a mistake (below the lowest
+  tile too, and a little early is no excuse), and so is letting go of a long tile before its end.
+  Below 50% taps a little early are forgiven and letting go early only loses the bonus. At 100%
+  only a finger on the tile counts.
+- **Smooth while songs are analyzed** (round 6): analyses run on one background-priority thread,
+  the beat model leaves two cores free, and an analysis waits while you play, record or
+  calibrate. (After an update every song was analyzed again, which made games and scrolling
+  stutter.)
 
 ## 7. Tuning it yourself: Tile Lab
 

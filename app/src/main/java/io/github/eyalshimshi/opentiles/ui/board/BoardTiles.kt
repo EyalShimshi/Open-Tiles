@@ -189,7 +189,7 @@ internal fun DrawScope.paintShape(p: BoardPainter, left: Float, top: Float, widt
 /**
  * A long tile: a body in the skin's hold style, a head one row tall and an end cap. While held, it
  * is lit from the finger (on the line, or on the tile's bottom edge if it was touched before it got
- * there) up to a bright front [HOLD_LEAD] of a row ahead, and the part already played is used up: a
+ * there) up to a bright front [lead] pixels ahead, and the part already played is used up: a
  * faint ghost with effects on, gone without. Let go early, it dims; held to its end, it scrolls
  * away as a ghost.
  */
@@ -206,6 +206,8 @@ internal fun DrawScope.paintLongTile(
     state: LongTileState,
     effects: Boolean,
     seed: Int,
+    /** How far ahead of the finger the lit front is. */
+    lead: Float,
 ) {
     val colors = p.colors
     when (state) {
@@ -218,7 +220,7 @@ internal fun DrawScope.paintLongTile(
         LongTileState.HOLDING -> {
             val contact = min(lineY, bottom)
             if (effects && bottom > contact) holdShape(p, left, contact, width, bottom, colors.tileHit, 1f)
-            val front = max(top, contact - rowHeight * HOLD_LEAD)
+            val front = max(top, contact - lead)
             if (front - top > p.edge * 3) holdBody(p, lane, left, top, front, width)
             holdLit(p, left, front, contact, width, effects)
             holdCap(p, lane, left, top, width)
@@ -551,8 +553,6 @@ private const val SHEEN_MS = 2400.0
 private const val RIBBON = 0.34f
 private const val MAX_BEADS = 64
 
-/** A held long tile is lit from the finger up to this many rows ahead of it. */
-private const val HOLD_LEAD = 0.5f
 
 /** A slide's join: a band [SLIDE_BAND] lane widths across, reaching [SLIDE_RISE] rows into each tile. */
 private const val SLIDE_BAND = 0.36f

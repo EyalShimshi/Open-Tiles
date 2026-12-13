@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.eyalshimshi.opentiles.BuildConfig
 import io.github.eyalshimshi.opentiles.R
+import io.github.eyalshimshi.opentiles.game.Timing
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.data.DesignIds
 import io.github.eyalshimshi.opentiles.data.SettingsRepository
@@ -248,7 +249,7 @@ private fun VolumeRow(volume: Int, onChange: (Int) -> Unit) {
     }
 }
 
-/** How exactly taps must land (GitHub #7): 0% forgiving, 100% only a finger on the tile. */
+/** How exactly taps must land (GitHub #7): 0% forgiving; from 50% (the default) the floor is lava; 100% only a finger on the tile. */
 @Composable
 private fun AccuracyRow(accuracy: Int, onChange: (Int) -> Unit) {
     val value = stringResource(R.string.percent, accuracy)
@@ -263,6 +264,7 @@ private fun AccuracyRow(accuracy: Int, onChange: (Int) -> Unit) {
                 when {
                     accuracy <= 0 -> R.string.settings_accuracy_forgiving
                     accuracy >= SettingsRepository.MAX_ACCURACY -> R.string.settings_accuracy_exact
+                    accuracy >= Timing.LAVA_ACCURACY -> R.string.settings_accuracy_lava
                     else -> R.string.settings_accuracy_summary
                 },
             ),

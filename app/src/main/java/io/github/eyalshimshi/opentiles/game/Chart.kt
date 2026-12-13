@@ -27,9 +27,17 @@ data class Tile(val beat: Double, val lane: Int, val hold: Double = 0.0, val sli
 /**
  * The tiles of one difficulty, in beat order. Every tap tile is [tileBeats] tall and no two tiles
  * are closer than that, so they stack like the rows of a piano-tiles board.
+ *
+ * [speeds] (chart version 9) is how fast the board scrolls through the song, as a factor on the
+ * level's own speed: from each point's beat on it changes evenly to the next point's factor;
+ * before the first and after the last it stays. Empty: one speed all through.
  */
 @Serializable
-data class Level(val tileBeats: Double, val tiles: List<Tile>)
+data class Level(val tileBeats: Double, val tiles: List<Tile>, val speeds: List<SpeedPoint> = emptyList())
+
+/** At [beat], the board scrolls [factor] times the level's speed. */
+@Serializable
+data class SpeedPoint(val beat: Double, val factor: Double)
 
 /** A song's beat grid and its tiles for each difficulty. */
 @Serializable

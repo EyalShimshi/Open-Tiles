@@ -19,6 +19,7 @@ import io.github.eyalshimshi.opentiles.game.GameSession
 import io.github.eyalshimshi.opentiles.game.Judgement
 import io.github.eyalshimshi.opentiles.game.LANES
 import io.github.eyalshimshi.opentiles.game.Level
+import io.github.eyalshimshi.opentiles.game.ScrollMap
 import io.github.eyalshimshi.opentiles.game.Sheet
 import io.github.eyalshimshi.opentiles.game.SmoothClock
 import io.github.eyalshimshi.opentiles.game.Tile
@@ -37,8 +38,9 @@ import kotlin.math.max
  * One game: the song's player, the rules and the clock the board is drawn with. Lives in the
  * view model, so a rotation doesn't stop the music. Use it from the main thread.
  *
- * The board scrolls at one steady speed in time ([msOnBoard]): every tile reaches the line exactly
- * at its time on the beat grid, and tiles on the grid touch like the rows of a piano-tiles board.
+ * The board scrolls in time ([msOnBoard] at the level's own speed), a little slower or faster with
+ * the song's parts ([scroll], round 6): every tile reaches the line exactly at its time on the
+ * beat grid, and tiles on the grid touch like the rows of a piano-tiles board.
  */
 class GameController(
     context: Context,
@@ -112,7 +114,17 @@ class GameController(
     /** Index of a beat that starts a bar. */
     val downbeat: Int = chart.downbeat
     val beatsPerBar: Int = chart.beatsPerBar.coerceAtLeast(1)
-    val session = GameSession(tiles, clock, tileBeats, classic = settings.classic && !demo, lives = settings.lives, accuracy = settings.accuracy)
+    // Long tiles are drawn a little longer than they last (D-68): a tap on that part is no mistake.
+    // The speed profile can stretch it a little, so it is counted a bit generously.
+    val session = GameSession(
+        tiles,
+        clock,
+        tileBeats,
+        classic = settings.classic && !demo,
+        lives = settings.lives,
+        accuracy = settings.accuracy,
+        drawnLeadBeats = HOLD_LEAD_ROWS * tileBeats * DRAWN_LEAD_MARGIN,
+    )
 
     /** Classic lives at the start; the heads-up display shows them when there is more than one. */
     val lives: Int = if (settings.classic && !demo) session.livesLeft else 0
@@ -133,8 +145,15 @@ class GameController(
      */
     val msPerRow: Double = tileBeats * clock.medianBeatMs
 
-    /** How many ms of the song the board shows from top to bottom. */
+    /** How many ms of the song the board shows from top to bottom, at the level's own speed. */
     val msOnBoard: Double = BOARD_ROWS * settings.speed.factor * msPerRow
+
+    /**
+     * How far the board has scrolled at each song time: the level's speed changes with the song's
+     * parts, never so fast that less than [MIN_LOOKAHEAD_MS] of the song shows above the line
+     * (unless the level is that fast anyway).
+     */
+    val scroll = ScrollMap(level.speeds, clock, max(1.0, LINE_POSITION * msOnBoard / MIN_LOOKAHEAD_MS))
 
     /** When each tile's top edge passes the line: its end for a long tile, a row after its time for a tap tile. */
     val tileEndMs = DoubleArray(tiles.size) { clock.timeOf(tiles[it].beat + max(tileBeats, tiles[it].hold)) }
@@ -197,6 +216,10 @@ class GameController(
     var boardMs = drawnMs
         private set
 
+    /** How far the board has scrolled at [boardMs] ([scroll]). */
+    var boardPosition = scroll.position(boardMs)
+        private set
+
     /** The beat position at [boardMs]. */
     var drawnBeat = clock.beatAt(drawnMs)
         private set
@@ -256,6 +279,7 @@ class GameController(
             val progress = ((frameTimeNanos - failNanos) / 1e6 / SCROLL_BACK_MS).coerceIn(0.0, 1.0)
             val eased = 1 - (1 - progress) * (1 - progress) * (1 - progress)
             boardMs = failMs + (target - failMs) * eased
+            boardPosition = scroll.position(boardMs)
             drawnBeat = clock.beatAt(boardMs)
             return drawnMs
         }
@@ -265,6 +289,7 @@ class GameController(
         val shown = smoother.update(frameTimeNanos, player.positionMs(frameTimeNanos) - settings.offsetMs + lead, playing)
         drawnMs = shown
         boardMs = shown
+        boardPosition = scroll.position(shown)
         drawnBeat = clock.beatAt(shown)
         if (playing) {
             if (demo) {
@@ -306,9 +331,11 @@ class GameController(
         pointerLanes[pointer] = lane
         if (phaseState.value != Phase.PLAYING || demo) return
         val wrongBefore = session.wrongTaps
+        val short = session.heldShort
         val timeMs = eventTime(eventUptimeMs)
         val event = session.press(lane, pointer, timeMs, touchBeat(y), neighbor)
         val now = System.nanoTime()
+        if (session.heldShort > short) letGoTooEarly(timeMs, now)
         if (event != null) {
             haptics?.hit(event.judgement)
             struck(event, x, y, now)
@@ -332,8 +359,11 @@ class GameController(
         lanePressed[previous] = pointerLanes.containsValue(previous)
         lanePressed[lane] = true
         if (phaseState.value != Phase.PLAYING || demo) return
-        val event = session.move(pointer, lane, eventTime(eventUptimeMs), touchBeat(y))
+        val short = session.heldShort
+        val timeMs = eventTime(eventUptimeMs)
+        val event = session.move(pointer, lane, timeMs, touchBeat(y))
         val now = System.nanoTime()
+        if (session.heldShort > short) letGoTooEarly(timeMs, now)
         val finished = endHolds(now)
         if (event != null) {
             haptics?.hit(event.judgement)
@@ -348,10 +378,25 @@ class GameController(
     fun release(pointer: Long, eventUptimeMs: Long) {
         pointerLanes.remove(pointer)?.let { lane -> lanePressed[lane] = pointerLanes.containsValue(lane) }
         if (phaseState.value != Phase.PLAYING || demo) return
-        session.release(pointer, eventTime(eventUptimeMs))
+        val short = session.heldShort
+        val timeMs = eventTime(eventUptimeMs)
+        session.release(pointer, timeMs)
+        val now = System.nanoTime()
+        if (session.heldShort > short) {
+            letGoTooEarly(timeMs, now)
+        } else {
+            hudState.value = hudState.value.copy(score = session.score)
+        }
         // Let go right at its end, a long tile counts as held to the end.
-        if (endHolds(System.nanoTime())) haptics?.finish()
-        hudState.value = hudState.value.copy(score = session.score)
+        if (endHolds(now)) haptics?.finish()
+        showLives()
+        if (session.failure != null) fail()
+    }
+
+    /** A long tile let go of too early, where the floor is lava: a mistake, felt and shown as a miss. */
+    private fun letGoTooEarly(timeMs: Double, nanos: Long) {
+        mistake(nanos)
+        publishMiss(timeMs, session.lastMistake?.lane ?: 0)
     }
 
     /** Index of the first tile that can still be on screen when the board's bottom edge is at song time [fromMs]. */
@@ -365,7 +410,7 @@ class GameController(
     fun xrayOf(sounds: SongSounds): Xray {
         val difficulty = (sheet as? Sheet.Made)?.difficulty
         val insight = try {
-            ChartGenerator.insight(sounds.features, sounds.grid, sounds.onsets, song.id.hashCode().toLong(), settings.tunings, difficulty ?: Difficulty.HARD)
+            ChartGenerator.levelInsight(sounds.features, sounds.grid, sounds.onsets, song.id.hashCode().toLong(), settings.tunings, difficulty ?: Difficulty.HARD)
         } catch (e: RuntimeException) {
             Log.w(TAG, "No X-ray insight for this song", e)
             null
@@ -375,7 +420,17 @@ class GameController(
     }
 
     /** The beat position on the board at [y] (a share of its height from the top). */
-    private fun touchBeat(y: Float): Double = clock.beatAt(boardMs + (LINE_POSITION - y) * msOnBoard)
+    private fun touchBeat(y: Float): Double = clock.beatAt(scroll.timeAt(boardPosition + (LINE_POSITION - y) * msOnBoard))
+
+    /** How far ahead of the finger a held long tile's light reaches, and how much longer long tiles show, as a share of the board's height. */
+    fun holdLeadShare(): Float = (HOLD_LEAD_ROWS * msPerRow * scroll.factorAt(boardMs) / msOnBoard).toFloat()
+
+    /** Where song time [timeMs] is on the board now, as a share of its height from the top. */
+    fun shareAt(timeMs: Double): Double = LINE_POSITION - (scroll.position(timeMs) - boardPosition) / msOnBoard
+
+    /** The song times at the board's top and bottom edges now. */
+    val topMs: Double get() = scroll.timeAt(boardPosition + LINE_POSITION * msOnBoard)
+    val bottomMs: Double get() = scroll.timeAt(boardPosition - (1 - LINE_POSITION) * msOnBoard)
 
     /** The song time of a touch: the audio position now, minus how long ago the touch happened. */
     private fun eventTime(eventUptimeMs: Long): Double {
@@ -418,11 +473,11 @@ class GameController(
     }
 
     /** Where song time [timeMs] was last drawn, as a share of the board's height from the top. */
-    private fun shareOfHeight(timeMs: Double): Float = (LINE_POSITION - (timeMs - boardMs) / msOnBoard).toFloat()
+    private fun shareOfHeight(timeMs: Double): Float = shareAt(timeMs).toFloat()
 
     /**
-     * Lets go of the long tiles that are no longer held; one held to its end shatters on the line
-     * and its bonus shows. True if one was.
+     * Lets go of the long tiles that are no longer held; one held to its end shatters where its
+     * light's front meets its end, a little above the line, and its bonus shows. True if one was.
      */
     private fun endHolds(nanos: Long): Boolean {
         var finished = false
@@ -431,7 +486,7 @@ class GameController(
             if (index < 0 || session.isHolding(index)) continue
             heldTiles[slot] = -1
             if (!session.isBroken(index)) {
-                addStrike(Strike.Kind.END, index, Judgement.PERFECT, -1f, LINE_POSITION, nanos)
+                addStrike(Strike.Kind.END, index, Judgement.PERFECT, -1f, LINE_POSITION - holdLeadShare(), nanos)
                 finished = true
             }
         }
@@ -554,6 +609,12 @@ class GameController(
         const val LINE_POSITION = 0.75f
         /** Rows of tiles on the board at the normal speed. */
         private const val BOARD_ROWS = 4.25
+        /** A held long tile is lit this many rows ahead of the finger, and long tiles show this much longer than they last. */
+        const val HOLD_LEAD_ROWS = 0.5
+        /** The drawn lead counted as the tile's picture, with room for the speed changes. */
+        private const val DRAWN_LEAD_MARGIN = 1.3
+        /** The board never speeds up so far that less of the song than this shows above the line. */
+        private const val MIN_LOOKAHEAD_MS = 450.0
         private const val END_MARGIN_MS = 1500.0
         private const val MAX_TOUCH_AGE_MS = 100L
         private const val FADE_STEPS = 12

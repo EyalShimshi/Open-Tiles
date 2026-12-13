@@ -106,6 +106,8 @@ private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: Ap
                 onRemove = viewModel::removeSong,
                 onDifficulty = viewModel::setDifficulty,
                 onSettings = viewModel::openSettings,
+                offsetMs = settings.offsetMs,
+                onCalibrate = viewModel::openCalibration,
                 update = update,
                 onUpdateLater = viewModel::updateLater,
             )

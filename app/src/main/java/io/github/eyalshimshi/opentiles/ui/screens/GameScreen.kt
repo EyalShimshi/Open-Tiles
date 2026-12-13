@@ -300,7 +300,8 @@ private fun StartTile(controller: GameController, ready: Boolean, colors: BoardC
     val label = stringResource(R.string.game_start)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val laneWidth = maxWidth / LANES
-        val tileHeight = maxHeight * (controller.startTileMs / controller.msOnBoard).toFloat()
+        val firstMs = controller.session.times.firstOrNull() ?: 0.0
+        val tileHeight = maxHeight * (controller.startTileMs * controller.scroll.factorAt(firstMs) / controller.msOnBoard).toFloat()
         val lineY = maxHeight * GameController.LINE_POSITION
         Box(
             contentAlignment = Alignment.Center,

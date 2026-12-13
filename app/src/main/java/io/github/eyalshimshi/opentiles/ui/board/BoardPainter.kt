@@ -223,8 +223,8 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
 
     /**
      * A long tile from [top] to [bottom], its head from [headTop] to [bottom], with the line at
-     * [lineY] and rows [rowHeight] tall: waiting, held (lit from the finger up to a front half a row
-     * ahead), let go early, or held to its end (a ghost, with [effects]).
+     * [lineY] and rows [rowHeight] tall: waiting, held (lit from the finger up to a front [lead]
+     * pixels ahead, half a row by default), let go early, or held to its end (a ghost, with [effects]).
      */
     fun DrawScope.drawLongTile(
         lane: Int,
@@ -238,8 +238,9 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
         state: LongTileState,
         effects: Boolean,
         seed: Int = lane,
+        lead: Float = rowHeight * 0.5f,
     ) {
-        paintLongTile(this@BoardPainter, lane.coerceIn(0, LANES - 1), left, top, bottom, width, headTop, lineY, rowHeight, state, effects, seed)
+        paintLongTile(this@BoardPainter, lane.coerceIn(0, LANES - 1), left, top, bottom, width, headTop, lineY, rowHeight, state, effects, seed, lead)
     }
 
     /** A long tile held to its end, flashing as a whole ([alpha] fading from about 1). */

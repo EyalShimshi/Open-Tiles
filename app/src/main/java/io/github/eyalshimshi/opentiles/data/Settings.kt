@@ -53,8 +53,8 @@ data class AppSettings(
     val xray: Boolean = true,
     /** Mistakes allowed in Classic mode: the game ends at the [lives]th. */
     val lives: Int = 1,
-    /** How exactly taps must land: 0 (forgiving) to 100 (only a finger on the tile hits it; GitHub #7). */
-    val accuracy: Int = 0,
+    /** How exactly taps must land: 0 (forgiving) to 100 (only a finger on the tile hits it; GitHub #7). From 50, the default, every tap that hits no tile is a mistake. */
+    val accuracy: Int = SettingsRepository.DEFAULT_ACCURACY,
     /** A light tap felt on every tile hit, and a heavier one on mistakes. */
     val vibration: Boolean = true,
     /** Once a day, ask GitHub whether a newer Open Tiles is out (D-51); off, the app never goes online by itself. */
@@ -110,7 +110,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
                 volume = p.getInt(Keys.VOLUME, MAX_VOLUME).coerceIn(0, MAX_VOLUME),
                 xray = p.getBoolean(Keys.XRAY, true),
                 lives = p.getInt(Keys.LIVES, 1).coerceIn(1, MAX_LIVES),
-                accuracy = p.getInt(Keys.ACCURACY, 0).coerceIn(0, MAX_ACCURACY),
+                accuracy = p.getInt(Keys.ACCURACY, DEFAULT_ACCURACY).coerceIn(0, MAX_ACCURACY),
                 vibration = p.getBoolean(Keys.VIBRATION, true),
                 autoUpdateCheck = p.getBoolean(Keys.AUTO_UPDATE_CHECK, true),
             )
@@ -195,6 +195,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val MAX_VOLUME = 100
         const val MAX_LIVES = 9
         const val MAX_ACCURACY = 100
+        const val DEFAULT_ACCURACY = 50
     }
 }
 

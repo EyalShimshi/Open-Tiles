@@ -94,6 +94,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val screenState = MutableStateFlow<Screen>(Screen.Home)
     val screen: StateFlow<Screen> = screenState.asStateFlow()
 
+    init {
+        // Analyses wait while a game, Tap Studio or the calibration is on screen, so it stays smooth.
+        viewModelScope.launch {
+            screenState.collect { library.quiet = it is Screen.Game || it is Screen.Studio || it is Screen.Calibration }
+        }
+    }
+
     private val crashState = MutableStateFlow(CrashReporter.lastReport(application))
     val crashReport: StateFlow<String?> = crashState.asStateFlow()
 

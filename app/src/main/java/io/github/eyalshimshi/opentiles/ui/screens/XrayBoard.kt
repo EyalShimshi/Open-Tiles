@@ -83,11 +83,12 @@ internal fun DrawScope.drawXray(controller: GameController, xray: Xray, ink: Ink
     val height = size.height
     val lineY = height * GameController.LINE_POSITION
     val pxPerMs = (height / controller.msOnBoard).toFloat()
-    val boardMs = controller.boardMs
     val clock = controller.clock
-    fun yAt(timeMs: Double): Float = lineY - ((timeMs - boardMs) * pxPerMs).toFloat()
-    val fromMs = boardMs - (height - lineY) / pxPerMs
-    val toMs = boardMs + lineY / pxPerMs
+    val scroll = controller.scroll
+    val boardPosition = controller.boardPosition
+    fun yAt(timeMs: Double): Float = lineY - ((scroll.position(timeMs) - boardPosition) * pxPerMs).toFloat()
+    val fromMs = controller.bottomMs
+    val toMs = controller.topMs
     val fromBeat = clock.beatAt(fromMs)
     val toBeat = clock.beatAt(toMs)
 

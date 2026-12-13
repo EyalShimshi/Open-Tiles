@@ -79,6 +79,12 @@ reaches the line exactly at its time. On a steady grid nothing changes; where th
 stretch or shrink instead of the board speeding up and slowing down. Touches, X-ray, Watch demo
 and the Start tile use the same mapping.
 
+**The speed follows the song** (round 6, D-67): the level's speed profile makes the board a little
+slower at the start and faster in the exciting parts and toward the end (about ±10%). The board
+scrolls by the profile's integral over time (`ScrollMap`), so a tile still reaches the line at its
+time; in faster parts tiles are a little taller. At least 450 ms of song always shows above the
+line.
+
 | Element | Neon (default) | Classic | Song |
 |---|---|---|---|
 | Board | `#05040B` with a partner-colored haze above the line | White `#F7F7FA` | Neon, with the artwork's color made neon (full brightness, ≥ 80% saturation) and its partner (+150° hue) |
@@ -88,7 +94,7 @@ and the Start tile use the same mapping.
 | Hit tile | Struck where the finger is: for 70 ms it stays put, lit near-white with a white edge and squashed toward the fingertip (92% wide, 85% tall); then it breaks into 8 triangles that crack out from the fingertip, fly outward, spin, shrink, fall and fade (380 ms). A faint ghost scrolls away | Light-gray ghost; lit tile and shards in the neon color | as Neon |
 | Shockwave | A sharp diamond outline from the fingertip, growing from 0.3 to 1.6 lane widths (Great 1.45, Good 1.3) in 260 ms, its line thinning from 4 to 1 dp as it fades; in the judgement's color, Perfect brightest | Black (Perfect) to gray | as Neon |
 | Lane beam | A column of light up the hit lane from the fingertip, 2.2 lane widths tall and clear at the top, narrowing and fading in 180 ms, behind the tiles | In the neon color | as Neon |
-| Long tile | Translucent body, white center line, a solid head one row tall and a bright **end cap** (a bar across its top). **While held** (as in Magic Tiles): it is filled with neon from the finger up to a glowing white front **half a row above the finger**, so the lit part leads the finger; the rest stays an unlit long tile up to its end cap; the part already played is a faint ghost; a glowing square under the finger throbs on every beat and throws sparks (6 a beat). **Held to its end:** the whole tile flashes white (320 ms), the square shatters, two big diamond rings spread from its top (to 2.6 lane widths, 420 ms), and its bonus pops up over the line ("+4": 1.5× size settling in 140 ms, rising half a row and fading over 750 ms), with the finish click. **Let go early:** it dims | Black body, neon line and end cap | as Neon |
+| Long tile | Translucent body, white center line, a solid head one row tall and a bright **end cap** (a bar across its top). **Drawn half a row longer than it lasts** (round 6, D-68), so that while held its light meets the drawn end exactly when the finger should lift. **While held** (as in Magic Tiles): the light appears at the finger as it presses and rises in 90 ms to a glowing white front **half a row above the finger**, so the lit part leads the finger; the rest stays an unlit long tile up to its end cap; the part already played is a faint ghost; a glowing square under the finger throbs on every beat and throws sparks (6 a beat). **Held to its end:** where the light meets the end, half a row above the line, the whole tile flashes white (320 ms), the square shatters, two big diamond rings spread from there (to 2.6 lane widths, 420 ms), and its bonus pops up above it ("+4": 1.5× size settling in 140 ms, rising half a row and fading over 750 ms), with the finish click. **Let go early:** it dims | Black body, neon line and end cap | as Neon |
 | Slide | A slide tile starts where a long tile ends, in the lane beside it (lanes 1–2 or 3–4). The join reads as one gesture: a slanted band in the long tile's line color runs from the long tile's top into the slide tile's bottom, with two chevrons (`>>` or `<<`) pointing the way to slide; the slide tile carries two dark chevrons pointing the same way. Once the long tile is let go early, or the slide tile is played, the band goes | Black tiles, neon band, white chevrons on the slide tile | as Neon |
 | Line | Glowing; **pulses on every beat**, harder on the first beat of a bar | Dark at 25% | as Neon |
 | Miss | Red | Red | Red |
@@ -108,20 +114,23 @@ is lit from the finger to its front (no glow), the played part is gone, and held
 flashes for 200 ms with a still "+4"; no shattering, shockwave, beam, sparks, rings, shake, score
 pop, line pulse or milestone flash.
 
-**Taps on the empty board** (round 5) are mistakes in every mode: in Classic they cost a life (as
+**Taps on the empty board** (round 5; with Precision from 50%, the default, round 6: "the floor is lava") are mistakes in every mode: in Classic they cost a life (as
 before); in the forgiving mode they break the combo, show MISS and count as a miss in the results
 (accuracy counts them too); both flash the cell, shake the board and give the mistake buzz. Not
-mistakes: a tap below the lowest row still to play (that part of the board is cleared); a tap on a
+mistakes: below 50% Precision, a tap below the lowest row still to play (that part of the board is cleared); a tap on a
 tile (hit, held, or further up and not due yet); a finger near a lane's edge whose neighbour lane
 has the tile; a second finger landing within 100 ms of another finger's hit (as on a double);
 a tap in the lane of a long tile being held; another wrong tap within 250 ms of a mistake (several
-fingers at once); and, in the forgiving mode, a tap **up to 1.5× the hit window early** for a
-tile in its lane (or the neighbour lane) — that tap is simply ignored, and the tile can still be
-hit. Taps before the start, while paused or in Watch demo never count.
+fingers at once); and, below 50% Precision, a tap **up to 1.5× the hit window early** (less as
+Precision rises) for a tile in its lane (or the neighbour lane) — that tap is simply ignored, and
+the tile can still be hit. From 50%, **letting go of a long tile before its end** is a mistake
+too (MISS, the combo breaks, a Classic life goes). Taps before the start, while paused or in Watch
+demo never count.
 
 **Slides** (round 5): while a finger keeps the long tile, sliding the same finger into the slide
 tile's lane presses the slide tile at that moment, judged by its time like a tap; it also ends the
-long tile, counting as held to its end if within 150 ms of it (as letting go there does). A finger
+long tile, counting as held to its end if within 150 ms of it (as letting go there does) or, since
+round 6, within the slide tile's hit window (sliding is how such a long tile ends). A finger
 still down after the long tile ended can slide on into it. The slide tile can also simply be
 tapped, with any finger; after a long tile let go early it is an ordinary tile. Watch demo plays
 slide tiles on time.
@@ -189,9 +198,10 @@ flowchart TD
 │ ▬▬▬▬ gradient bar                │
 │ ▭ OPEN TILES 0.5.123 IS OUT      │  ← when a newer build is out (D-51)
 │   [ UPDATE ]  [ LATER ]          │    partner color, glowing
-│ [ EASY | NORMAL | HARD ]         │
+│ [ EASY | NORMAL | HARD | HARDEST ]│
 │ [ + ADD A SONG ]  (filled, glow) │
 │ [ FIND SONGS ON THIS PHONE ]     │  outline
+│ [ CALIBRATE TIMING (NOW -94 MS) ]│  outline, partner color (round 6)
 │ ▭ PLAY YOUR OWN MUSIC  (partner) │  ← until the first own song
 │ ── SONGS                         │
 │ ⧄[▣] Song title          ★★☆     │  panel rows, cut corners
@@ -282,7 +292,7 @@ were 30 ms+ off on average (20+ hits), a line saying so and **CALIBRATE TIMING**
 
 ### Settings
 
-1. **Game:** Classic mode (and, while it is on, a Lives slider 1–9); **Accuracy** (0–100%, 10% steps; what the value means under its name: forgiving, stricter, or exact; GitHub #7); tile speed (Slower / Normal / Faster); tile ticks.
+1. **Game:** Classic mode (and, while it is on, a Lives slider 1–9); **Precision** (0–100%, 10% steps, 50% by default; what the value means under its name: forgiving, stricter, the floor is lava from 50%, or exact; GitHub #7, round 6); tile speed (Slower / Normal / Faster); tile ticks.
 2. **Sound:** even volume; game volume slider (0–100%, 5% steps); vibrate on hits (on by default;
    only on phones that can vibrate).
 3. **Timing:** offset slider (−300…+300 ms, 5 ms steps) and **CALIBRATE TIMING**.

@@ -59,9 +59,9 @@ fun rate(level: Level, beats: List<Int>): LevelRating {
     return LevelRating(mean, peakPerSecond, stars(mean, peakPerSecond), times.size)
 }
 
-/** Stars from effort per second: 1 at 0.8, 2 at 1.4, 3 at 2.1, 4 at 2.9, 5 at 3.8 (and a busy peak adds up to half a star). */
+/** Stars from effort per second: 1 at 0.8, 2 at 1.5, 3 at 2.3, 4 at 3.2, 5 at 4.2 (and a busy peak adds up to half a star). */
 internal fun stars(mean: Double, peak: Double): Double {
-    val steps = doubleArrayOf(0.0, 0.8, 1.4, 2.1, 2.9, 3.8)
+    val steps = doubleArrayOf(0.0, 0.8, 1.5, 2.3, 3.2, 4.2)
     var value = 5.0
     for (s in 1 until steps.size) {
         if (mean < steps[s]) {

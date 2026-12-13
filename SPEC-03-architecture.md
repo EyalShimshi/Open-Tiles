@@ -74,7 +74,7 @@ The hard part of a rhythm game is that the picture and the sound must agree.
 
 - `GameController` lives in the view model, so a rotation doesn't stop the music. It owns the player, the `GameSession` and the clock.
 - Every frame: update the clock → (demo: `GameSession.autoPlay`) → `GameSession.update` (misses, completed holds) → finish or fail → the `Canvas` redraws. Only the board redraws per frame; the HUD recomposes when the score changes; judgement text pops and fades in a graphics layer.
-- **The board scrolls by time, at one speed** (round 5, D-52): a row lasts the level's row (in beats) × the song's median beat length, and a tile is drawn `(time of its beat − now) ÷ row length` rows above the line (`BeatClock` gives the time of a beat position). Each tile still reaches the line exactly on its beat; where the grid bends a little, gaps between tiles stretch or shrink instead of the board changing speed.
+- **The board scrolls by time** (round 5, D-52): a row lasts the level's row (in beats) × the song's median beat length. Since round 6 (D-67) its speed follows the level's speed profile: `ScrollMap` integrates the factor over time, and a tile is drawn `(position(time of its beat) − position(now)) ÷ row length` rows above the line (`BeatClock` gives the time of a beat position; touches go back through `ScrollMap.timeAt`). Each tile still reaches the line exactly on its beat; where the grid bends a little, gaps between tiles stretch or shrink instead of the board changing speed.
 - Visible tiles are found with a binary search on tile beats; a frame draws only those, plus the scrolling beat lines.
 - Touches: one `pointerInput` handler reads every pointer's down and up, so several fingers work. The lane is the x position ÷ the lane width (within 22% of a lane's edge, the next lane counts too); the touch's beat position (from its y) lets Classic mode tell a tile from the empty board.
 - Classic failure: the board eases back over 0.5 s to show the tile that got away, which blinks for 0.5 s.
@@ -112,6 +112,8 @@ Picked song files are never copied: the library keeps their content URI with a p
 5. The song is listed at once; `SongAnalyzer` makes its charts on `Dispatchers.Default` (decoding 25% of the progress bar, the analysis the rest), one song at a time. The model is loaded off the main thread on first use.
 6. **Shared or "Open with":** `MainActivity` takes the `SEND`/`VIEW` URI; `SongLibrary.addShared` copies the file, reads its tags, then continues as above.
 7. A file that can't be opened is marked *missing*; one that can't be decoded, *unsupported*; under 10 s, *too short*.
+
+- **Analyses run on one thread at background priority** (`SongAnalyzer.dispatcher`, round 6, D-70); the beat model is loaded there, so ONNX Runtime's threads (all cores but two, at most 4) get the same priority. While a game, Tap Studio or the calibration is on screen (`SongLibrary.quiet`), an analysis waits between its steps.
 
 ## 8. Permissions and security
 

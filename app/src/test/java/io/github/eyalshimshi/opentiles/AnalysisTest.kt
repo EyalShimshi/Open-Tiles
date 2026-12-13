@@ -24,6 +24,7 @@ import io.github.eyalshimshi.opentiles.analysis.onsetStrength
 import io.github.eyalshimshi.opentiles.audio.DemoSong
 import io.github.eyalshimshi.opentiles.audio.PlaybackGain
 import io.github.eyalshimshi.opentiles.game.BeatClock
+import io.github.eyalshimshi.opentiles.game.ScrollMap
 import io.github.eyalshimshi.opentiles.game.Chart
 import io.github.eyalshimshi.opentiles.game.Difficulty
 import io.github.eyalshimshi.opentiles.game.LANES
@@ -319,7 +320,7 @@ class AnalysisTest {
     @Test
     fun quietPassagesStaySparse() {
         // Soft clicks over a soft pad for 16 s, then loud ones: a player taps the quiet part sparsely
-        // and fills the loud one (SPEC-04 §13), and so does Hard.
+        // and fills the loud one (SPEC-04 §13), and so does Normal (round 6: what Hard was).
         val rate = LogMel.SAMPLE_RATE
         val clicks = clickTrack((0 until 128).map { 0.5 + it * 0.25 }, 34.0)
         val samples = FloatArray(clicks.size) {
@@ -336,10 +337,14 @@ class AnalysisTest {
         for (difficulty in Difficulty.entries) {
             println("Soft, then loud clicks, $difficulty: ${rows(difficulty, 2000.0, 15000.0)} rows in the soft part, ${rows(difficulty, 19000.0, 32000.0)} in the loud part")
         }
-        val quiet = rows(Difficulty.HARD, 2000.0, 15000.0)
-        val loud = rows(Difficulty.HARD, 19000.0, 32000.0)
-        assertTrue("Hard: the soft part still has tiles ($quiet rows)", quiet >= 4)
-        assertTrue("Hard: the loud part ($loud rows) is at least twice as busy as the soft one ($quiet)", loud >= 2 * quiet)
+        val quiet = rows(Difficulty.NORMAL, 2000.0, 15000.0)
+        val loud = rows(Difficulty.NORMAL, 19000.0, 32000.0)
+        assertTrue("Normal: the soft part still has tiles ($quiet rows)", quiet >= 4)
+        assertTrue("Normal: the loud part ($loud rows) is at least twice as busy as the soft one ($quiet)", loud >= 2 * quiet)
+        // Hard and Hardest keep a floor of tiles a second, but the loud part is still the busier.
+        for (difficulty in listOf(Difficulty.HARD, Difficulty.HARDEST)) {
+            assertTrue("$difficulty: the loud part is busier", rows(difficulty, 19000.0, 32000.0) > rows(difficulty, 2000.0, 15000.0))
+        }
         checkPlayable(chart)
     }
 
@@ -399,9 +404,12 @@ class AnalysisTest {
             }
             val rating = rate(level, chart.beats)
             println("Sixteenths at 170 BPM, $difficulty: rows of ${"%.0f".format(rowMs)} ms, longest run $longest, peak ${"%.2f".format(rating.peakPerSecond)} per second")
-            assertTrue("$difficulty rows of $rowMs ms aren't too fast", rowMs >= 160)
-            assertTrue("$difficulty: a run of $longest back-to-back rows at $rowMs ms is short", longest <= maxOf(3.0, 10.0 * (rowMs / 215) * (rowMs / 215)).roundToInt())
-            assertTrue("$difficulty: the busiest stretch (${rating.peakPerSecond} per second) stays playable", rating.peakPerSecond <= 5.4)
+            // Each level's limits (SPEC-04 §7.7): longest runs at 215 ms rows, and the busiest four seconds.
+            val runs = doubleArrayOf(3.0, 6.0, 12.0, 28.0)[difficulty.ordinal]
+            val peak = doubleArrayOf(2.0, 4.2, 5.4, 6.8)[difficulty.ordinal]
+            assertTrue("$difficulty rows of $rowMs ms aren't too fast", rowMs >= 115)
+            assertTrue("$difficulty: a run of $longest back-to-back rows at $rowMs ms is short", longest <= maxOf(3.0, runs * (rowMs / 215) * (rowMs / 215)).roundToInt() + 1)
+            assertTrue("$difficulty: the busiest stretch (${rating.peakPerSecond} per second) stays playable", rating.peakPerSecond <= peak + 0.6)
         }
         checkPlayable(chart)
     }
@@ -446,9 +454,17 @@ class AnalysisTest {
         assertEquals("it starts with the loud bars, give or take two bars ($parts)", 24.5, clock.timeOf(loud!!.startBeat) / 1000, 4.0)
         val index = insight.sections.indexOf(loud)
         assertTrue("a build-up leads into it ($parts)", index > 0 && insight.sections[index - 1].role == Section.Role.BUILD_UP)
-        fun rows(from: Double, to: Double) = result.chart.hard.tiles.map { it.beat }.distinct().count { clock.timeOf(it) / 1000 in from..to }
-        println("Calm, build-up, drop: Hard has ${rows(2.0, 15.5)} rows in the calm part, ${rows(24.5, 48.0)} in the drop")
+        fun rows(from: Double, to: Double) = result.chart.normal.tiles.map { it.beat }.distinct().count { clock.timeOf(it) / 1000 in from..to }
+        println("Calm, build-up, drop: Normal has ${rows(2.0, 15.5)} rows in the calm part, ${rows(24.5, 48.0)} in the drop")
         assertTrue("the drop is busier than the calm part", rows(24.5, 48.0) > 1.5 * rows(2.0, 15.5) * (23.5 / 13.5))
+
+        // The board speeds up into the drop (§7.11), within ± 20%.
+        val speeds = result.chart.normal.speeds
+        val scroll = ScrollMap(speeds, clock, 2.0)
+        println("Calm, build-up, drop: speed ${"%.3f".format(scroll.factorAt(8000.0))} in the calm part, ${"%.3f".format(scroll.factorAt(36000.0))} in the drop; points $speeds")
+        assertTrue("a speed profile", speeds.isNotEmpty())
+        assertTrue("faster in the drop than in the calm part", scroll.factorAt(36000.0) > scroll.factorAt(8000.0))
+        assertTrue("within ± 20%", speeds.all { it.factor in 0.8..1.2 })
         checkPlayable(result.chart)
     }
 

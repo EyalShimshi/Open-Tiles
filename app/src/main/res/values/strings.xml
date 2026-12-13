@@ -128,6 +128,8 @@
     <string name="lab_level_note">The settings below change %1$s only. Pick another level above to tune it.</string>
     <string name="lab_level_default_others">This level uses the tile maker\'s own settings; other levels have yours.</string>
     <string name="action_every_level">Use these settings on every level</string>
+    <string name="lab_speed_changes">Speed changes</string>
+    <string name="lab_speed_changes_summary">How much the board speeds up with the song: slower at the start, faster in the exciting parts and toward the end (×1: about ±10%; 0: one speed all through).</string>
     <string name="lab_max_speed">Max speed</string>
     <string name="lab_max_speed_summary">At most this many tiles a second anywhere in the song, so no part gets too fast for you. Off: the level\'s own limits.</string>
     <string name="lab_max_speed_off">Off</string>
@@ -172,6 +174,7 @@
     <string name="action_play_again">Play again</string>
     <string name="action_choose_song">Choose another song</string>
     <string name="action_calibrate">Calibrate timing</string>
+    <string name="action_calibrate_now">Calibrate timing (now %1$s)</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
@@ -194,10 +197,11 @@
     <string name="settings_vibration_summary">A light tick on every tile you hit; a heavier one on mistakes.</string>
     <string name="settings_lives">Lives</string>
     <string name="settings_lives_summary">Each mistake costs one; the game ends when none are left. 1 is the original rule.</string>
-    <string name="settings_accuracy">Accuracy</string>
-    <string name="settings_accuracy_forgiving">Forgiving: a tap near a tile, or a little off in time, still hits it.</string>
-    <string name="settings_accuracy_summary">Higher: taps must land closer to the tile, in place and in time, and more misses count as mistakes.</string>
-    <string name="settings_accuracy_exact">Exact: only a finger on the tile hits it, and every other tap is a mistake.</string>
+    <string name="settings_accuracy">Precision</string>
+    <string name="settings_accuracy_forgiving">Forgiving: a tap near a tile, or a little off in time, still hits it, and taps on the empty board a little early are forgiven.</string>
+    <string name="settings_accuracy_summary">Higher: taps must be closer to the tile\'s time. Below 50%, taps a little early on the empty board are forgiven.</string>
+    <string name="settings_accuracy_lava">The floor is lava: every tap that hits no tile is a mistake, and so is letting go of a long tile early. Higher: taps must be closer to the tile\'s time.</string>
+    <string name="settings_accuracy_exact">Exact: only a finger on the tile hits it, the timing is strict, and every other tap is a mistake.</string>
     <string name="settings_lab_summary">Every rule of the tile maker on a slider, tried out on a song.</string>
     <string name="settings_lab_changed">Your own tuning is on.</string>    <string name="settings_timing">Timing</string>
     <string name="settings_offset">Timing offset</string>

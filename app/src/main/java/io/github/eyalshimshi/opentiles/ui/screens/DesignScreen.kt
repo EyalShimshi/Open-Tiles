@@ -307,7 +307,8 @@ private fun DrawScope.previewBoard(painter: BoardPainter, timeMs: Long, effects:
             val left = lane * laneWidth + gap
             val width = laneWidth - 2 * gap
             val bottom = yOf(row.toDouble()) - gap
-            val top = yOf((row + length).toDouble()) + gap
+            // A long tile shows half a row longer, so the lit front meets its end as it ends (as in the game).
+            val top = yOf((row + length).toDouble()) + gap - (if (length > 1) rowPx * 0.5f else 0f)
             val hit = position >= row
             if (length > 1) {
                 val state = when {

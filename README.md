@@ -16,8 +16,8 @@ Free and open source (GPL-3.0-or-later). No ads, no accounts; online only to che
   - **every song equally hard on the same level**: each level aims for the same effort on every song (tiles a second, doubles counting extra), never fast and crowded at once, with a star rating per level in the song's details;
   - the tiles follow the song's story: sparser intros and breaks, build-ups that grow toward the drop, the fullest tiles in the climax;
   - lanes make a route you can learn: repeated bars repeat their lanes, otherwise they follow the melody (higher notes to the right) or climb and trill; ringing notes become long tiles (more in ballads), and a tap at a long tile's end may be a **slide**: keep your finger down and slide it into the lane beside; big accents double tiles.
-- **Plays like the classics:** every tile is one row tall and rows are a fixed slice of the beat, so tiles stack when the notes are back to back. Easy, Normal, Hard and Hardest; Hardest stays busy on every song.
-- **Play your way:** forgiving by default, or **Classic mode** with Piano Tiles' rules (tap the lowest tile first; a tile that gets away, or a tap on the empty board, ends the game), with 1 to 9 lives. **Accuracy** from forgiving to exact (only a finger on the tile counts). Slower or faster tiles. Every song at about the same volume.
+- **Plays like the classics:** every tile is one row tall and rows are a fixed slice of the beat, so tiles stack when the notes are back to back. Easy, Normal, Hard and Hardest, each as hard on every song (the same notes per second); Hard and Hardest are for daring players, down to sixteenth notes. The board speeds up a little with the song, slower at the start and faster in the exciting parts.
+- **Play your way:** forgiving by default, or **Classic mode** with Piano Tiles' rules (tap the lowest tile first; a tile that gets away, or a tap on the empty board, ends the game), with 1 to 9 lives. **Precision** from forgiving to exact; from 50%, the default, the floor is lava: any tap that hits no tile, or letting go of a long tile early, is a mistake. Slower or faster tiles. Every song at about the same volume.
 - **Timing you can trust:** **Watch demo** plays a song by itself with a tick on every tile, mixed into the music, so you can hear that the tiles sit on the beat. **Calibrate timing** measures your headphones' delay as you tap along to a metronome.
 - **Tap Studio:** tap your own sheet of any song on a blank board while it plays (keep a finger down for a long tile), then play it like any level. **Share my taps** sends your sheets, with what the app made of each song, to help tune the tile maker ([TUNING.md](TUNING.md)).
 - **Tile Lab and X-ray:** every rule of the tile maker on a slider, for each level on its own, with a max speed, tried out on a song in an instant and applied to all; Watch demo shows the drum hits and melody notes the app heard, the song's parts, and why each tile is there.
@@ -47,7 +47,7 @@ The APK is about 40 MB: it carries the beat-tracking model and the engine that r
 3. Tap **Start** (or the pause button to leave). Tap each tile as it reaches the line, in time with the music. Hold long tiles until they end; where a slide follows, slide your finger into the next lane. A tap on an empty lane is a mistake.
 4. Long-press a song for its details, best scores, **Watch demo**, **Tap Studio** and *Make tiles again*.
 
-If tiles seem early or late (common with Bluetooth headphones), use **Settings → Calibrate timing**.
+If tiles seem early or late (common with Bluetooth headphones), tap **Calibrate timing** on the home screen.
 
 ### Why there's no Spotify
 

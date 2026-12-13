@@ -68,6 +68,13 @@ class SongLibrary(
     /** Songs whose tiles are being made, with their progress (0 to 100). */
     val progress: StateFlow<Map<String, Int>> = progressState.asStateFlow()
 
+    /**
+     * True while something that must be smooth and on time is on screen (a game, Tap Studio, the
+     * calibration): analyses wait meanwhile, so they don't make it stutter (round 6).
+     */
+    @Volatile
+    var quiet: Boolean = false
+
     val songs: StateFlow<List<Song>?> get() = repository.songs
 
     /** Creates the built-in demo song once, and remakes tiles that an older version made. */
@@ -247,9 +254,10 @@ class SongLibrary(
                 }
                 analysisLock.withLock {
                     val started = SystemClock.elapsedRealtime()
-                    // Loading the model takes a moment: never on the main thread.
-                    val tracker = withContext(Dispatchers.Default) { beatTracker() }
-                    val result = SongAnalyzer.analyze(context, uri, seedOf(song), tracker, tunings()) { percent ->
+                    // Loading the model takes a moment: never on the main thread. On the analysis thread,
+                    // the model's own threads get its background priority.
+                    val tracker = withContext(SongAnalyzer.dispatcher) { beatTracker() }
+                    val result = SongAnalyzer.analyze(context, uri, seedOf(song), tracker, tunings(), paused = { quiet }) { percent ->
                         progressState.update { if (it.containsKey(song.id)) it + (song.id to percent) else it }
                     }
                     val chart = result.chart

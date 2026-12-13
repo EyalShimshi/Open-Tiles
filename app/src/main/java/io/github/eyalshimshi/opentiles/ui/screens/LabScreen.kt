@@ -160,6 +160,8 @@ fun LabScreen(
                 RowDivider()
                 LabSlider(R.string.lab_row_length, R.string.lab_row_length_summary, tuning.rowLength, 0.5f..2f, 0.05f, factor(tuning.rowLength)) { onTuning(tuning.copy(rowLength = it)) }
                 RowDivider()
+                LabSlider(R.string.lab_speed_changes, R.string.lab_speed_changes_summary, tuning.speedChanges, 0f..2f, 0.1f, factor(tuning.speedChanges)) { onTuning(tuning.copy(speedChanges = it)) }
+                RowDivider()
                 LabSlider(R.string.lab_song_shape, R.string.lab_song_shape_summary, tuning.songShape, 0f..2f, 0.1f, factor(tuning.songShape)) { onTuning(tuning.copy(songShape = it)) }
                 RowDivider()
                 SwitchRow(stringResource(R.string.lab_even_levels), stringResource(R.string.lab_even_levels_summary), tuning.evenLevels) { onTuning(tuning.copy(evenLevels = it)) }
