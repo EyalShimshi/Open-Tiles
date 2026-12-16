@@ -303,7 +303,7 @@ were 30 ms+ off on average (20+ hits), a line saying so and **CALIBRATE TIMING**
 2. **Sound:** even volume; game volume slider (0–100%, 5% steps); vibrate on hits (on by default;
    only on phones that can vibrate).
 3. **Timing:** offset slider (−300…+500 ms, 1 ms steps) with **−10 −1 +1 +10** under it, and **CALIBRATE TIMING**.
-4. **Look:** **Design** (the design's name; opens the design gallery, §8); **Slides look** (round 10, D-89: the chosen look's name; opens a page of its own, *SLIDES LOOK*, with a line on what they are and the ten looks in two columns, each a 170 dp tall preview playing the tutorial's loop, numbered and named under it, the chosen one framed in the accent; tap one to use it. Settings itself stays still: moving previews there once stalled the emulator's smoke test); effects.
+4. **Look:** **Design** (the design's name; opens the design gallery, §8); **Slides look** (round 10, D-89: the chosen look's name; opens a page of its own, *SLIDES LOOK*, with a line on what they are and the ten looks in three columns, each a 150 dp tall preview playing the tutorial's loop, numbered and named under it, the chosen one framed in the accent; tap one to use it. Settings itself stays still: moving previews there once stalled the emulator's smoke test); effects.
 5. **Making tiles** (round 9, D-87): **Make tiles while you play** (on) and **Keep making tiles in the background** (on), each with what it does.
 6. **Tuning:** Tile Lab (says when the player's own tuning is on); Share my Tap Studio sheets (how many songs are recorded; until then, how to record).
 7. **About:** version + privacy; **Check for updates** (or **Update to 0.5.123** when one is out;

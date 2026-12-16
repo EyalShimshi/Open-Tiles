@@ -87,9 +87,9 @@ internal fun SlideLookScreen(selected: SlideLook, onSelect: (SlideLook) -> Unit,
     Column(Modifier.fillMaxSize()) {
         NeonTopBar(stringResource(R.string.settings_slide_look), onClose)
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Fixed(3),
             contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxSize()
@@ -115,7 +115,7 @@ internal fun SlideLookScreen(selected: SlideLook, onSelect: (SlideLook) -> Unit,
                     Spacer(Modifier.height(6.dp))
                     Text(
                         stringResource(R.string.slide_look_number, index + 1, stringResource(slideLookName(look))),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
                         color = if (chosen) accent else Neon.Text,
                         textAlign = TextAlign.Center,
                     )
@@ -207,5 +207,5 @@ private const val RISE_MS = 90.0
 private const val ROWS = 4.25f
 private const val LINE = 0.75f
 
-/** The slide looks' previews are this tall, in dp. */
-private const val PREVIEW_HEIGHT = 170
+/** The slide looks' previews are this tall, in dp (three a row, so most of the ten show at once). */
+private const val PREVIEW_HEIGHT = 150

@@ -342,9 +342,13 @@ echo "Looking at the slide looks"
   tap_when_shown "Settings" 10 "The home screen showed no Settings button"
   sleep 2
   tap_scrolling_to "Slides look" "The settings showed no Slides look row" 10
-  sleep 3
-  check_no_crash "on the slide looks page"
+  # Their loop starts as the page opens: the long tile coming, then held, with the links showing.
+  sleep 1
   screenshot slide-looks
+  sleep 0.8
+  screenshot slide-looks-held
+  sleep 1
+  check_no_crash "on the slide looks page"
   adb shell input keyevent KEYCODE_BACK
   sleep 2
   adb shell input keyevent KEYCODE_BACK
