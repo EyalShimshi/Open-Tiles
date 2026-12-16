@@ -14,6 +14,7 @@ import io.github.eyalshimshi.opentiles.play.GameController
 import io.github.eyalshimshi.opentiles.play.GameController.Strike
 import io.github.eyalshimshi.opentiles.ui.board.BoardPainter
 import io.github.eyalshimshi.opentiles.ui.board.LongTileState
+import io.github.eyalshimshi.opentiles.ui.board.SlideLook
 import io.github.eyalshimshi.opentiles.ui.board.StrikeKind
 import io.github.eyalshimshi.opentiles.ui.board.noise
 import kotlin.math.PI
@@ -61,6 +62,7 @@ internal fun DrawScope.drawBoard(
     effects: Boolean,
     measurer: TextMeasurer,
     bonusStyle: TextStyle,
+    slideLook: SlideLook = SlideLook.RAMP,
 ) = with(painter) {
     val width = size.width
     val height = size.height
@@ -112,10 +114,10 @@ internal fun DrawScope.drawBoard(
         val tileWidth = laneWidth - 2 * gap
         val bottom = yAt(session.times[index]) - gap
         val headTop = if (tile.isHold) yAt(clock.timeOf(tile.beat + controller.tileBeats)) else 0f
-        // A long tile that turns into a slide tile ends lower, square, where its slide band goes on (round 9).
+        // A long tile that ends in a slide reaches its slide tile's bottom edge, square (round 10).
         val slide = if (tile.isHold) session.slideAfter(index) else -1
         val top = if (slide >= 0) {
-            slideColumnTop(yAt(controller.tileEndMs[slide]) + gap, yAt(session.times[slide]) - gap, laneWidth, headTop)
+            yAt(session.times[slide]) - gap
         } else {
             yAt(controller.tileEndMs[index]) + gap - (if (tile.isHold) holdLead else 0f)
         }
@@ -146,38 +148,23 @@ internal fun DrawScope.drawBoard(
         }
         index++
     }
-    // A long tile goes on into its slide tile as a solid band, while the slide tile is still to play.
+    // Where a long tile meets its slide tile, the look chosen in Settings, while the slide tile is still to play.
     index = first
     while (index < tiles.size && session.times[index] <= toMs) {
         val slide = session.slideAfter(index)
-        val judgement = session.judgementOf(index)
-        if (slide >= 0 && session.judgementOf(slide) == null && !session.isBroken(index) && judgement != Judgement.MISS) {
-            val slideTop = yAt(controller.tileEndMs[slide]) + gap
-            val slideBottom = yAt(session.times[slide]) - gap
-            val columnTop = slideColumnTop(slideTop, slideBottom, laneWidth, yAt(clock.timeOf(tiles[index].beat + controller.tileBeats)))
-            val holding = session.isHolding(index)
-            // Held, the light climbs on into the band; behind the finger it is played.
-            val contactY = if (holding) controller.contactShareOf(index) * height else lineY
-            val litTop = when {
-                holding -> contactY - holdLead * riseOf((nowMs - session.judgedAt(index)).toFloat())
-                judgement != null -> lineY - holdLead
-                else -> Float.NaN
-            }
-            drawSlideBand(
+        if (slide >= 0 && session.judgementOf(slide) == null && !session.isBroken(index) && session.judgementOf(index) != Judgement.MISS) {
+            drawSlideLink(
+                slideLook,
                 tiles[index].lane,
                 tiles[slide].lane,
-                columnTop,
-                slideTop,
-                slideBottom,
+                yAt(controller.tileEndMs[slide]) + gap,
+                yAt(session.times[slide]) - gap,
                 laneWidth,
-                litTop,
-                if (judgement != null) contactY else Float.POSITIVE_INFINITY,
-                effects,
+                session.isHolding(index),
             )
         }
         index++
     }
-
 
     // A tap on the empty board that ended a Classic game: that cell blinks red.
     if (failure is Failure.WrongTap && blinkOn) {
@@ -332,7 +319,7 @@ private fun DrawScope.drawHoldEnds(
             val bottom = yOf(session.times[strike.index]) - gap
             val slide = session.slideAfter(strike.index)
             val top = if (slide >= 0) {
-                slideColumnTop(yOf(controller.tileEndMs[slide]) + gap, yOf(session.times[slide]) - gap, laneWidth, yOf(controller.clock.timeOf(controller.tiles[strike.index].beat + controller.tileBeats)))
+                yOf(session.times[slide]) - gap
             } else {
                 yOf(controller.tileEndMs[strike.index]) + gap - controller.holdLeadShare() * size.height
             }

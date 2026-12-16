@@ -227,6 +227,10 @@ Classic mode: 1 to 9 lives (default 1, Piano Tiles' rule); a mistake takes one a
 - **Long tiles with a round top**; a long tile that ends in a slide is drawn as **one note bending into the slide tile**, with a solid diagonal band (D-86).
 - **Tiles made while you play and in the background**, with a quiet progress notification; two switches in Settings → Making tiles (D-87).
 
+### F-44 Round 10 (P0)
+- **No stutter from drawing** (D-88).
+- **Ten slide looks** to choose from in Settings → Look; the long tile reaches the slide tile's bottom edge (D-89).
+
 ## 7. Non-functional requirements
 
 | Area | Requirement |

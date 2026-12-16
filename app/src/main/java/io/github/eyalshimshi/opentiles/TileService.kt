@@ -12,6 +12,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Keeps Open Tiles making tiles while it is in the background (round 9): a foreground service with
@@ -40,7 +42,12 @@ class TileService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var wakeLock: PowerManager.WakeLock? = null
     private var watching = false
-    private var channelMade = false
+    @Volatile private var channelMade = false
+    private var lockedAt = Long.MIN_VALUE / 2
+    private var shownSong: String? = null
+    private var shownCount = -1
+    private var shownPercent = -1
+    private var shownAt = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -57,13 +64,26 @@ class TileService : Service() {
             wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
                 .apply { setReferenceCounted(false) }
-            scope.launch {
+            // Off the main thread, and only when something shows a change (round 10: nothing may take a game's frames).
+            scope.launch(Dispatchers.Default) {
                 combine(library.progress, library.songs) { progress, songs -> progress to songs }.collect { (progress, songs) ->
                     if (progress.isEmpty()) {
-                        stop()
-                    } else {
-                        // Renewed as each song goes on, so a lock is never left behind.
+                        withContext(Dispatchers.Main) { stop() }
+                        return@collect
+                    }
+                    val now = SystemClock.elapsedRealtime()
+                    // Renewed while songs go on, so a lock is never left behind.
+                    if (now - lockedAt >= WAKE_RENEW_MS) {
+                        lockedAt = now
                         wakeLock?.acquire(WAKE_MS)
+                    }
+                    val current = progress.maxByOrNull { it.value }
+                    val percent = current?.value ?: 0
+                    if (current?.key != shownSong || progress.size != shownCount || percent - shownPercent >= SHOW_STEP || now - shownAt >= SHOW_MS) {
+                        shownSong = current?.key
+                        shownCount = progress.size
+                        shownPercent = percent
+                        shownAt = now
                         show(notification(progress, songs))
                     }
                 }
@@ -160,8 +180,12 @@ class TileService : Service() {
         private const val CHANNEL = "tiles"
         private const val NOTIFICATION_ID = 7
         private const val WAKE_LOCK_TAG = "OpenTiles:tiles"
-        /** The wake lock lasts at most this long after the last progress (a song takes up to a few minutes). */
+        /** The wake lock lasts at most this long after it was last renewed, at most every [WAKE_RENEW_MS] (a song takes up to a few minutes). */
         private const val WAKE_MS = 10 * 60 * 1000L
+        private const val WAKE_RENEW_MS = 60 * 1000L
+        /** The notification shows a new percent every [SHOW_STEP] points, or after [SHOW_MS]. */
+        private const val SHOW_STEP = 5
+        private const val SHOW_MS = 5000L
         private const val TAG = "OpenTiles"
     }
 }

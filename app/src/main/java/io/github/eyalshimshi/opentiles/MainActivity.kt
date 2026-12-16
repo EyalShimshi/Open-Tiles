@@ -25,6 +25,8 @@ import io.github.eyalshimshi.opentiles.ui.OpenTilesApp
 import io.github.eyalshimshi.opentiles.ui.components.DesignBackdrop
 import io.github.eyalshimshi.opentiles.ui.theme.LocalDesign
 import io.github.eyalshimshi.opentiles.ui.theme.OpenTilesTheme
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 class MainActivity : ComponentActivity() {
 
@@ -44,16 +46,18 @@ class MainActivity : ComponentActivity() {
         volumeControlStream = AudioManager.STREAM_MUSIC
         if (savedInstanceState == null) addSharedSong(intent)
         setContent {
+            // The first time one of the player's own songs gets its tiles, asks once whether they may
+            // show in a notification. Watched outside the composition: progress changes often, and
+            // reading it here would redraw the whole app each time (round 10).
+            LaunchedEffect(Unit) {
+                combine(viewModel.progress, viewModel.songs, viewModel.settings) { making, songs, settings ->
+                    settings != null && settings.tilesInBackground && !settings.notificationsAsked &&
+                        making.keys.any { id -> songs.orEmpty().any { it.id == id && !it.builtIn } }
+                }.distinctUntilChanged().collect { if (it) askForNotifications() }
+            }
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val current = settings
             if (current != null) {
-                // The first time one of the player's own songs gets its tiles, asks once whether they may show in a notification.
-                val making by viewModel.progress.collectAsStateWithLifecycle()
-                val songs by viewModel.songs.collectAsStateWithLifecycle()
-                val ownSong = making.keys.any { id -> songs.orEmpty().any { it.id == id && !it.builtIn } }
-                LaunchedEffect(ownSong, current.tilesInBackground) {
-                    if (ownSong && current.tilesInBackground && !current.notificationsAsked) askForNotifications()
-                }
                 OpenTilesTheme(current) {
                     // Light designs get dark system-bar icons, dark ones light icons.
                     val dark = LocalDesign.current.palette.dark

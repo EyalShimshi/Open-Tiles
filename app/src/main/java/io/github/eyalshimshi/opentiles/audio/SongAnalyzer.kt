@@ -3,6 +3,7 @@ package io.github.eyalshimshi.opentiles.audio
 import android.content.Context
 import android.net.Uri
 import android.os.Process
+import android.os.SystemClock
 import io.github.eyalshimshi.opentiles.analysis.AnalysisResult
 import io.github.eyalshimshi.opentiles.analysis.BeatTracking
 import io.github.eyalshimshi.opentiles.analysis.LevelTunings
@@ -35,6 +36,10 @@ object SongAnalyzer {
     /** How often a paused analysis looks whether it may go on. */
     private const val PAUSE_POLL_MS = 100L
 
+    /** While gentle (a game is on screen), an analysis rests this many times as long as it worked, at most [GENTLE_MAX_REST_MS] at once. */
+    private const val GENTLE_REST = 2L
+    private const val GENTLE_MAX_REST_MS = 600L
+
     private const val MIN_SECONDS = 10.0
     private const val MAX_SECONDS = 15 * 60
     /** Share of the progress bar for decoding; the rest is the analysis. */
@@ -43,8 +48,9 @@ object SongAnalyzer {
     /**
      * Makes the charts for the audio at [uri], finding the beat with [tracker] (null: the built-in
      * tracker), with Tile Lab's [tunings]. [onProgress] gets 0 to 99 (from a background thread).
-     * While [paused] says so (a game is being played), the analysis waits. Throws if the file can't
-     * be read or is too short.
+     * While [paused] says so (Tap Studio, the calibration), the analysis waits; while [gentle] says
+     * so (a game is on screen, round 10), it rests twice as long as it works, so the game keeps its
+     * frames. Throws if the file can't be read or is too short.
      */
     suspend fun analyze(
         context: Context,
@@ -53,14 +59,22 @@ object SongAnalyzer {
         tracker: BeatTracking?,
         tunings: LevelTunings,
         paused: () -> Boolean = { false },
+        gentle: () -> Boolean = { false },
         onProgress: (Int) -> Unit,
     ): AnalysisResult =
         withContext(dispatcher) {
+            var workedSince = SystemClock.elapsedRealtime()
             fun waitWhilePaused() {
                 while (paused()) {
                     ensureActive()
                     Thread.sleep(PAUSE_POLL_MS)
+                    workedSince = SystemClock.elapsedRealtime()
                 }
+                if (gentle()) {
+                    val rest = ((SystemClock.elapsedRealtime() - workedSince) * GENTLE_REST).coerceAtMost(GENTLE_MAX_REST_MS)
+                    if (rest > 0) Thread.sleep(rest)
+                }
+                workedSince = SystemClock.elapsedRealtime()
             }
             val audio = PcmReader.open(context, uri).use { reader ->
                 var chunk = reader.readChunk() ?: throw UnsupportedAudioException("No audio in the file")

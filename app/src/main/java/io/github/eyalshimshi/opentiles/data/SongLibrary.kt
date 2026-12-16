@@ -75,6 +75,10 @@ class SongLibrary(
     @Volatile
     var quiet: Boolean = false
 
+    /** True while a game is on screen and tiles are made meanwhile: analyses go on at a third of their pace (round 10). */
+    @Volatile
+    var gentle: Boolean = false
+
     val songs: StateFlow<List<Song>?> get() = repository.songs
 
     /** Creates the built-in demo song once, and remakes tiles that an older version made. */
@@ -257,7 +261,7 @@ class SongLibrary(
                     // Loading the model takes a moment: never on the main thread. On the analysis thread,
                     // the model's own threads get its background priority.
                     val tracker = withContext(SongAnalyzer.dispatcher) { beatTracker() }
-                    val result = SongAnalyzer.analyze(context, uri, seedOf(song), tracker, tunings(), paused = { quiet }) { percent ->
+                    val result = SongAnalyzer.analyze(context, uri, seedOf(song), tracker, tunings(), paused = { quiet }, gentle = { gentle }) { percent ->
                         progressState.update { if (it.containsKey(song.id)) it + (song.id to percent) else it }
                     }
                     val chart = result.chart

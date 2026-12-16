@@ -86,6 +86,7 @@ import io.github.eyalshimshi.opentiles.ui.components.NeonPanel
 import io.github.eyalshimshi.opentiles.ui.components.NeonProgress
 import io.github.eyalshimshi.opentiles.ui.board.BoardPainter
 import io.github.eyalshimshi.opentiles.ui.board.BoardSkin
+import io.github.eyalshimshi.opentiles.ui.board.SlideLook
 import io.github.eyalshimshi.opentiles.ui.theme.BoardColors
 import io.github.eyalshimshi.opentiles.ui.theme.DisplayFont
 import io.github.eyalshimshi.opentiles.ui.theme.LocalDesign
@@ -168,7 +169,7 @@ fun GameScreen(
                 .width(boardWidth)
                 .fillMaxHeight(),
         ) {
-            Board(controller, { frameNanos }, skin, settings.effects, controller.demo && settings.xray, Modifier.fillMaxSize())
+            Board(controller, { frameNanos }, skin, settings.effects, controller.demo && settings.xray, settings.slideLook, Modifier.fillMaxSize())
             if (!controller.demo && waiting) {
                 StartTile(controller, phase == Phase.READY, colors)
             }
@@ -182,7 +183,7 @@ fun GameScreen(
         Hud(controller, hud, colors, onPause, settings.xray, onXray, settings.effects) { frameNanos }
         when (phase) {
             Phase.LOADING, Phase.READY -> if (showTutorial) {
-                SlideTutorial(skin) {
+                SlideTutorial(skin, settings.slideLook) {
                     tutorial = false
                     onSlideTutorialSeen()
                 }
@@ -242,7 +243,7 @@ fun GameScreen(
 
 /** The lanes, the line and the tiles, redrawn every frame; touches go to the lanes, and a finger may slide between them. */
 @Composable
-private fun Board(controller: GameController, frameNanos: () -> Long, skin: BoardSkin, effects: Boolean, xray: Boolean, modifier: Modifier) {
+private fun Board(controller: GameController, frameNanos: () -> Long, skin: BoardSkin, effects: Boolean, xray: Boolean, slideLook: SlideLook, modifier: Modifier) {
     val density = LocalDensity.current.density
     val ink = remember(density) { Ink(density) }
     val painter = remember(skin, density) { BoardPainter(skin, density) }
@@ -311,7 +312,7 @@ private fun Board(controller: GameController, frameNanos: () -> Long, skin: Boar
         val shake = if (effects && mistakeNanos != 0L) ink.shake * shakeOffset(frame - mistakeNanos) else 0f
         clipRect {
             translate(left = shake) {
-                drawBoard(controller, frame, painter, effects, measurer, bonusStyle)
+                drawBoard(controller, frame, painter, effects, measurer, bonusStyle, slideLook)
                 val heard = controller.xray
                 if (xray && heard != null) drawXray(controller, heard, ink, xrayText)
             }

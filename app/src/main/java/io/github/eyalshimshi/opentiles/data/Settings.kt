@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import io.github.eyalshimshi.opentiles.analysis.ChartTuning
 import io.github.eyalshimshi.opentiles.analysis.LevelTunings
 import io.github.eyalshimshi.opentiles.game.Difficulty
+import io.github.eyalshimshi.opentiles.ui.board.SlideLook
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -72,6 +73,8 @@ data class AppSettings(
     val tilesInBackground: Boolean = true,
     /** Android 13 and newer: the notification permission was asked for once (for that notification). */
     val notificationsAsked: Boolean = false,
+    /** How a long tile is joined to the slide tile it ends in (round 10: ten to choose from). */
+    val slideLook: SlideLook = SlideLook.RAMP,
 )
 
 
@@ -110,6 +113,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val TILES_WHILE_PLAYING = "tiles_while_playing"
         const val TILES_IN_BACKGROUND = "tiles_in_background"
         const val NOTIFICATIONS_ASKED = "notifications_asked"
+        const val SLIDE_LOOK = "slide_look"
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -140,6 +144,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
                 tilesWhilePlaying = p.getBoolean(Keys.TILES_WHILE_PLAYING, true),
                 tilesInBackground = p.getBoolean(Keys.TILES_IN_BACKGROUND, true),
                 notificationsAsked = p.getBoolean(Keys.NOTIFICATIONS_ASKED, false),
+                slideLook = SlideLook.entries.firstOrNull { it.name == p.getString(Keys.SLIDE_LOOK, null) } ?: SlideLook.RAMP,
             )
         }
         .distinctUntilChanged()
@@ -183,6 +188,10 @@ class SettingsRepository(private val prefs: SharedPreferences) {
     fun setTilesInBackground(value: Boolean) = putBoolean(Keys.TILES_IN_BACKGROUND, value)
 
     fun setNotificationsAsked() = putBoolean(Keys.NOTIFICATIONS_ASKED, true)
+
+    fun setSlideLook(look: SlideLook) {
+        prefs.edit().putString(Keys.SLIDE_LOOK, look.name).apply()
+    }
 
     /** Whether tiles go on being made in the background (read off the main thread too). */
     fun tilesInBackground(): Boolean = prefs.getBoolean(Keys.TILES_IN_BACKGROUND, true)

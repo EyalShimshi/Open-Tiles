@@ -30,6 +30,7 @@ import io.github.eyalshimshi.opentiles.game.Take
 import io.github.eyalshimshi.opentiles.play.GameController
 import io.github.eyalshimshi.opentiles.play.StudioController
 import io.github.eyalshimshi.opentiles.play.Xray
+import io.github.eyalshimshi.opentiles.ui.board.SlideLook
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -99,12 +100,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         // Analyses wait while Tap Studio or the calibration is on screen, so their timing stays exact,
-        // and during games too if the player wants them as smooth as can be (round 9: else they go on).
-        // In the background nothing waits.
+        // and during games too if the player wants them as smooth as can be (round 9); else, during a
+        // game they go on gently (round 10). In the background nothing waits.
         viewModelScope.launch {
             combine(screenState, foreground, settings) { screen, visible, current ->
-                visible && (screen is Screen.Studio || screen is Screen.Calibration || (screen is Screen.Game && current?.tilesWhilePlaying == false))
-            }.collect { library.quiet = it }
+                val game = visible && screen is Screen.Game
+                val quiet = visible && (screen is Screen.Studio || screen is Screen.Calibration || (game && current?.tilesWhilePlaying == false))
+                quiet to (game && !quiet)
+            }.collect { (quiet, gentle) ->
+                library.quiet = quiet
+                library.gentle = gentle
+            }
         }
     }
 
@@ -430,6 +436,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setTilesInBackground(value: Boolean) = container.settings.setTilesInBackground(value)
 
     fun notificationsAsked() = container.settings.setNotificationsAsked()
+
+    fun setSlideLook(look: SlideLook) = container.settings.setSlideLook(look)
     fun setVibration(value: Boolean) = container.settings.setVibration(value)
 
     fun setAutoUpdateCheck(value: Boolean) {

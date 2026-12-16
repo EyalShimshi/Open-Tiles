@@ -291,10 +291,10 @@ hear the beat:
   finger, and the end flashes with rings right there. Pressed above the line, the tile ends as its
   light reaches its end, that much earlier than on the line.
 - **Slides** have a short animated tutorial before the first level that has them (and *How slides
-  work* in the menu before the start). Since round 9 a long tile and its slide tile are drawn as
-  **one note bending to the side**: the long tile stops a little early and a solid band slants up
-  from it across the lane line into the slide tile. The band is timed so that a finger following
-  it crosses into the next lane just when the slide is due, and the light climbs on into it.
+  work* in the menu before the start). Since round 10 the long tile reaches right up to the slide
+  tile's bottom edge, its light getting there just as the slide is due, and Settings → Look →
+  *Slides look* offers ten ways to draw where they meet (a ramp, a hook, a pipe, a strap, an arrow,
+  chevrons, a shadow, dots, a wave, a lightning bolt), each playing, to pick the best.
 - **Precision** (Settings → Game; GitHub #7, round 6): mostly about timing. A tap hits a tile when
   your finger is on it **or** the tile is at the line within its window, with a little room around
   the tile and the lane's edge; raising precision narrows the window (and the room). From **50%,
@@ -307,7 +307,8 @@ hear the beat:
   and the beat model leaves two cores free. Since round 9 they go on while you play other songs
   (Settings → Making tiles → *Make tiles while you play*; off, they wait), and also when you leave
   the app or turn the screen off (*Keep making tiles in the background*, with a quiet notification
-  of how far they are). They always wait while you record in Tap Studio or calibrate. (After an update every song was analyzed again, which made games and scrolling
+  of how far they are). During a game they go on gently, resting twice as long as they work
+  (round 10). They always wait while you record in Tap Studio or calibrate. (After an update every song was analyzed again, which made games and scrolling
   stutter.)
 
 ## 7. Tuning it yourself: Tile Lab
