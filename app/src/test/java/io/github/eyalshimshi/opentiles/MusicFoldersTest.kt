@@ -2,6 +2,7 @@ package io.github.eyalshimshi.opentiles
 
 import io.github.eyalshimshi.opentiles.data.FoundSong
 import io.github.eyalshimshi.opentiles.data.MusicFolders
+import io.github.eyalshimshi.opentiles.data.Song
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -87,5 +88,31 @@ class MusicFoldersTest {
         assertEquals(listOf("Music/Beatles", "Music", "Recordings/Call"), found.map { it.path })
         assertEquals(listOf("Love me do", "All you need is love"), found.first().songs.map { it.title })
         assertTrue(MusicFolders.arrange(folders, emptyMap()).isEmpty())
+    }
+
+    @Test
+    fun justDownloadedSongsAreOfferedNewestFirst() {
+        val now = 10L * 24 * 60 * 60 * 1000
+        val hour = 60L * 60 * 1000
+        fun found(uri: String, hoursAgo: Long, folder: String = "Download") =
+            FoundSong(uri, uri, null, 200_000, folder = folder, addedAtMs = now - hoursAgo * hour)
+        val phone = listOf(
+            found("old", 24 * 4),
+            found("fresh", 1),
+            found("added", 2),
+            found("putOff", 3),
+            found("call", 1, folder = "Recordings/Call"),
+            found("yesterday", 20),
+            found("unknown", 0).copy(addedAtMs = 0),
+            found("dayBefore", 40),
+            found("threeDays", 70),
+        )
+        val songs = listOf(Song("1", "added", "added"))
+        val offered = MusicFolders.justDownloaded(phone, songs, setOf("putOff"), now)
+        assertEquals(
+            "the last 3 days, newest first, not in the list, not put off, no recordings, at most 3",
+            listOf("fresh", "yesterday", "dayBefore"),
+            offered.map { it.uri },
+        )
     }
 }

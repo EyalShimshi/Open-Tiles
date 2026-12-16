@@ -215,6 +215,14 @@ Classic mode: 1 to 9 lives (default 1, Piano Tiles' rule); a mistake takes one a
 - **Calibration without reaction time, exact values, long delays** (D-77, GitHub #10).
 - **Speed ±20%**, precision 50% a touch looser (D-72).
 
+### F-42 Round 8 (P0)
+- **Letting go of a long tile early is a mistake only from 90% precision** (D-78); the floor is still lava for taps from 50%.
+- **A tile that passes the line is missed only once it leaves the screen** (D-79); until then a finger on it still hits it.
+- **The line glides to 5% below your taps** (D-80) and is **faint, behind the tiles** (D-81).
+- **A round light** on held long tiles (D-82); **Elbow** is the one slide look (D-83).
+- **Precision 50% a little looser again; the volume buttons set the media volume anywhere in the app; calmer shards** (D-84).
+- **Just-downloaded songs offered on top of the music scanner**, with Add / Not now (D-85).
+
 ## 7. Non-functional requirements
 
 | Area | Requirement |

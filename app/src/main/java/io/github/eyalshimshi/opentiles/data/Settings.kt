@@ -25,15 +25,6 @@ enum class NeonColor(val argb: Int, val partner: Int) {
     BLUE(0xFF3D8BFF.toInt(), 0xFFB6FF1A.toInt()),
 }
 
-/**
- * How a long tile followed by a slide tile is drawn (round 7: several to try, the owner picks one).
- * BAND: a slanted band with chevrons (round 5); ELBOW: the long tile's line bends into the next
- * lane and ends in an arrowhead on the slide tile; TWIN: the slide tile drawn as part of the long
- * tile, one stepped piece; TRAIL: chevrons marching along a curve into the slide tile; FINGER: a
- * touch point on the long tile's top that glides over to the slide tile, again and again.
- */
-enum class SlideStyle { BAND, ELBOW, TWIN, TRAIL, FINGER }
-
 /** How fast tiles fall: a factor on each difficulty's fall time. */
 enum class TileSpeed(val factor: Float) { SLOWER(1.25f), NORMAL(1f), FASTER(0.8f) }
 
@@ -71,10 +62,10 @@ data class AppSettings(
     /** The line moves to where the player taps (round 7), and [linePosition] is where it was left. */
     val followTaps: Boolean = true,
     val linePosition: Float = SettingsRepository.DEFAULT_LINE,
-    /** How slides are drawn. */
-    val slideStyle: SlideStyle = SlideStyle.ELBOW,
     /** The slide tutorial was shown (before the first level with slides). */
     val slideTutorialSeen: Boolean = false,
+    /** Songs just downloaded that the player put off ("Not now" in the music scanner), by file. */
+    val dismissedNewSongs: Set<String> = emptySet(),
 )
 
 
@@ -108,8 +99,8 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val AUTO_UPDATE_CHECK = "auto_update_check"
         const val FOLLOW_TAPS = "follow_taps"
         const val LINE_POSITION = "line_position"
-        const val SLIDE_STYLE = "slide_style"
         const val SLIDE_TUTORIAL = "slide_tutorial_seen"
+        const val DISMISSED_NEW_SONGS = "dismissed_new_songs"
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -135,8 +126,8 @@ class SettingsRepository(private val prefs: SharedPreferences) {
                 autoUpdateCheck = p.getBoolean(Keys.AUTO_UPDATE_CHECK, true),
                 followTaps = p.getBoolean(Keys.FOLLOW_TAPS, true),
                 linePosition = p.getFloat(Keys.LINE_POSITION, DEFAULT_LINE),
-                slideStyle = p.getString(Keys.SLIDE_STYLE, null).toEnum(SlideStyle.ELBOW),
                 slideTutorialSeen = p.getBoolean(Keys.SLIDE_TUTORIAL, false),
+                dismissedNewSongs = p.getStringSet(Keys.DISMISSED_NEW_SONGS, null)?.toSet().orEmpty(),
             )
         }
         .distinctUntilChanged()
@@ -184,9 +175,13 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         prefs.edit().putFloat(Keys.LINE_POSITION, value).apply()
     }
 
-    fun setSlideStyle(value: SlideStyle) = putString(Keys.SLIDE_STYLE, value.name)
-
     fun setSlideTutorialSeen() = putBoolean(Keys.SLIDE_TUTORIAL, true)
+
+    /** The just-downloaded song at [uri] is not offered again (the newest [MAX_DISMISSED] are kept). */
+    fun dismissNewSong(uri: String) {
+        val kept = (prefs.getStringSet(Keys.DISMISSED_NEW_SONGS, null).orEmpty() + uri).toList().takeLast(MAX_DISMISSED).toSet()
+        prefs.edit().putStringSet(Keys.DISMISSED_NEW_SONGS, kept).apply()
+    }
 
     /** Whether the daily update check is on, as it is now (read as the app comes to the screen). */
     fun autoUpdateCheck(): Boolean = prefs.getBoolean(Keys.AUTO_UPDATE_CHECK, true)
@@ -236,6 +231,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val DEFAULT_ACCURACY = 50
         /** The line's usual place, a share of the board's height from the top. */
         const val DEFAULT_LINE = 0.75f
+        private const val MAX_DISMISSED = 200
     }
 }
 

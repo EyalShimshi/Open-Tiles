@@ -29,4 +29,10 @@
     <string name="scan_folder_closed">Closed</string>
     <string name="scan_folder_select_all">Select all in %1$s</string>
     <string name="scan_no_matches">No songs match your search.</string>
+
+    <!-- Songs that just came onto the phone, offered on top of the music scanner (round 8) -->
+    <string name="scan_new_title">Just downloaded</string>
+    <string name="scan_new_question">Add this song?</string>
+    <string name="scan_new_add">Add</string>
+    <string name="scan_new_not_now">Not now</string>
 </resources>

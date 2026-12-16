@@ -58,13 +58,18 @@ import io.github.eyalshimshi.opentiles.ui.components.AppIcons
 import io.github.eyalshimshi.opentiles.ui.components.NeonButton
 import io.github.eyalshimshi.opentiles.ui.components.NeonTopBar
 import io.github.eyalshimshi.opentiles.ui.components.SectionTitle
+import io.github.eyalshimshi.opentiles.ui.components.neonGlow
 import io.github.eyalshimshi.opentiles.ui.theme.LocalNeon
 import io.github.eyalshimshi.opentiles.ui.theme.Neon
 import io.github.eyalshimshi.opentiles.ui.theme.NeonShapes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The music scanner: the songs on the phone, to tick and add several at once. */
+/**
+ * The music scanner: the songs on the phone, to tick and add several at once. Songs that just came
+ * onto the phone are offered on top, one by one ([MusicFolders.justDownloaded]); "Not now" puts one
+ * off for good ([onDismiss], kept in [dismissed]).
+ */
 @Composable
 fun ScanScreen(
     state: ScanState,
@@ -72,6 +77,8 @@ fun ScanScreen(
     onBack: () -> Unit,
     onAllow: () -> Unit,
     onAdd: (List<FoundSong>) -> Unit,
+    dismissed: Set<String> = emptySet(),
+    onDismiss: (FoundSong) -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     var query by remember { mutableStateOf("") }
@@ -95,6 +102,9 @@ fun ScanScreen(
                     query = query.trim(),
                     selected = selected,
                     onSelect = { selected = it },
+                    dismissed = dismissed,
+                    onAddNew = { onAdd(listOf(it)) },
+                    onDismiss = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
                 NeonButton(
@@ -123,9 +133,13 @@ private fun FoundList(
     query: String,
     selected: Set<String>,
     onSelect: (Set<String>) -> Unit,
+    dismissed: Set<String>,
+    onAddNew: (FoundSong) -> Unit,
+    onDismiss: (FoundSong) -> Unit,
     modifier: Modifier,
 ) {
     val folders = remember(found) { MusicFolders.group(found) }
+    val fresh = remember(found, songs, dismissed) { MusicFolders.justDownloaded(found, songs, dismissed, System.currentTimeMillis()) }
     val inList = remember(found, songs) { found.filter { it.isIn(songs) }.mapTo(HashSet()) { it.uri } }
     // Made searchable once, off the main thread; then searched on every key.
     val index by produceState<SearchIndex<FoundSong>?>(null, found) {
@@ -158,6 +172,12 @@ private fun FoundList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
     ) {
+        if (!searching && fresh.isNotEmpty()) {
+            item(key = "new") { SectionTitle(stringResource(R.string.scan_new_title)) }
+            items(fresh, key = { "new:" + it.uri }) { song ->
+                NewSongCard(song, onAdd = { onAddNew(song) }, onDismiss = { onDismiss(song) })
+            }
+        }
         if (shown.isEmpty()) {
             item(key = "none") { Note(stringResource(R.string.scan_no_matches)) }
         }
@@ -292,6 +312,33 @@ private fun Chevron(open: Boolean, color: Color) {
             val back = if (rtl) 0.65f else 0.35f
             drawLine(color, Offset(w * back, h * 0.2f), Offset(w * tip, h * 0.5f), stroke)
             drawLine(color, Offset(w * tip, h * 0.5f), Offset(w * back, h * 0.8f), stroke)
+        }
+    }
+}
+
+/** A song that just came onto the phone, with the question: add it? */
+@Composable
+private fun NewSongCard(song: FoundSong, onAdd: () -> Unit, onDismiss: () -> Unit) {
+    val accent = LocalNeon.current.accent
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .neonGlow(accent, NeonShapes.Panel, 0.8f)
+            .background(Neon.Surface, NeonShapes.Panel)
+            .border(1.5.dp, accent, NeonShapes.Panel)
+            .padding(14.dp),
+    ) {
+        Text(song.title, style = MaterialTheme.typography.titleMedium, color = Neon.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val about = listOfNotNull(song.artist, formatDuration(song.durationMs)).joinToString(" · ")
+        if (about.isNotEmpty()) {
+            Text(about, style = MaterialTheme.typography.bodySmall, color = Neon.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.scan_new_question), style = MaterialTheme.typography.bodyLarge, color = Neon.Text)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NeonButton(stringResource(R.string.scan_new_add), onAdd, Modifier.weight(1f), icon = AppIcons.Add, compact = true)
+            NeonButton(stringResource(R.string.scan_new_not_now), onDismiss, Modifier.weight(1f), filled = false, compact = true)
         }
     }
 }

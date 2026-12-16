@@ -200,7 +200,8 @@
     <string name="settings_accuracy">Precision</string>
     <string name="settings_accuracy_forgiving">Forgiving: a tap near a tile, or a little off in time, still hits it, and taps on the empty board a little early are forgiven.</string>
     <string name="settings_accuracy_summary">Higher: taps must be closer to the tile\'s time. Below 50%, taps a little early on the empty board are forgiven.</string>
-    <string name="settings_accuracy_lava">The floor is lava: every tap that hits no tile is a mistake, and so is letting go of a long tile early. Higher: taps must be closer to the tile\'s time.</string>
+    <string name="settings_accuracy_lava">The floor is lava: every tap that hits no tile is a mistake. Higher: taps must be closer to the tile\'s time. From 90%, letting go of a long tile early is a mistake too.</string>
+    <string name="settings_accuracy_strict">Strict: every tap that hits no tile is a mistake, and so is letting go of a long tile early. Taps must be close to the tile\'s time.</string>
     <string name="settings_accuracy_exact">Exact: only a finger on the tile hits it, the timing is strict, and every other tap is a mistake.</string>
     <string name="settings_lab_summary">Every rule of the tile maker on a slider, tried out on a song.</string>
     <string name="settings_lab_changed">Your own tuning is on.</string>    <string name="settings_timing">Timing</string>

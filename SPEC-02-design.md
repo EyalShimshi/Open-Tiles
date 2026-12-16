@@ -91,12 +91,12 @@ line.
 | Lanes | Neon at 14% | Light gray | as Neon |
 | Beat / bar lines (scrolling) | Neon at 8% / 20% | Black at 6% / 12% | as Neon |
 | Tile | Neon, upper 45% in a neon–partner blend, a bright lower edge, glow | Black | as Neon |
-| Hit tile | Struck where the finger is: for 70 ms it stays put, lit near-white with a white edge and squashed toward the fingertip (92% wide, 85% tall); then it breaks into 8 triangles that crack out from the fingertip, fly outward, spin, shrink, fall and fade (380 ms). A faint ghost scrolls away | Light-gray ghost; lit tile and shards in the neon color | as Neon |
-| Shockwave | A sharp diamond outline from the fingertip, growing from 0.3 to 1.6 lane widths (Great 1.45, Good 1.3) in 260 ms, its line thinning from 4 to 1 dp as it fades; in the judgement's color, Perfect brightest | Black (Perfect) to gray | as Neon |
+| Hit tile | Struck where the finger is: for 70 ms it stays put, lit near-white with a white edge and squashed toward the fingertip (92% wide, 85% tall); then it breaks into 6 triangles (cracks on its top and bottom edges) that crack out from the fingertip, fly a little outward, spin, shrink, fall and fade (330 ms; round 8 made them fewer and calmer). A faint ghost scrolls away | Light-gray ghost; lit tile and shards in the neon color | as Neon |
+| Shockwave | A sharp diamond outline from the fingertip, growing from 0.3 to 1.45 lane widths (Great 1.3, Good 1.15; round 8, a little smaller) in 260 ms, its line thinning from 4 to 1 dp as it fades; in the judgement's color, Perfect brightest | Black (Perfect) to gray | as Neon |
 | Lane beam | A column of light up the hit lane from the fingertip, 2.2 lane widths tall and clear at the top, narrowing and fading in 180 ms, behind the tiles | In the neon color | as Neon |
-| Long tile | Translucent body, white center line, a solid head one row tall and a bright **end cap** (a bar across its top). **Drawn half a row longer than it lasts** (round 6, D-68), so that while held its light meets the drawn end exactly when the finger should lift. **While held** (as in Magic Tiles), wherever on the tile it was pressed (round 7, D-74): the light appears at the finger as it presses and rises in 90 ms to a glowing white front **half a row above the finger**, so the lit part leads the finger; the rest stays an unlit long tile up to its end cap; the part already played is a faint ghost; a glowing square under the finger throbs on every beat and throws sparks (6 a beat). **Held to its end:** where the light meets the end, half a row above the line, the whole tile flashes white (320 ms), the square shatters, two big diamond rings spread from there (to 2.6 lane widths, 420 ms), and its bonus pops up above it ("+4": 1.5× size settling in 140 ms, rising half a row and fading over 750 ms), with the finish click. **Let go early:** it dims | Black body, neon line and end cap | as Neon |
-| Slide | A slide tile starts where a long tile ends, in the lane beside it (lanes 1–2 or 3–4). The join reads as one gesture: a slanted band in the long tile's line color runs from the long tile's top into the slide tile's bottom, with two chevrons (`>>` or `<<`) pointing the way to slide; the slide tile carries two dark chevrons pointing the same way. Once the long tile is let go early, or the slide tile is played, the band goes | Black tiles, neon band, white chevrons on the slide tile | as Neon |
-| Line | Glowing; **pulses on every beat**, harder on the first beat of a bar | Dark at 25% | as Neon |
+| Long tile | Translucent body, white center line, a solid head one row tall and a bright **end cap** (a bar across its top). **Drawn half a row longer than it lasts** (round 6, D-68), so that while held its light meets the drawn end exactly when the finger should lift. **While held** (as in Magic Tiles), wherever on the tile it was pressed (round 7, D-74): the light appears at the finger as it presses and rises in 90 ms to a glowing white front **half a row above the finger**, so the lit part leads the finger; the front is **round** (a half ellipse as wide as the tile; round 8, D-82); the rest stays an unlit long tile up to its end cap; the part already played is a faint ghost; a glowing square under the finger throbs on every beat and throws sparks (6 a beat). **Held to its end:** where the light meets the end, half a row above the line, the whole tile flashes white (320 ms), the square shatters, two big diamond rings spread from there (to 2.3 lane widths, 420 ms), and its bonus pops up above it ("+4": 1.5× size settling in 140 ms, rising half a row and fading over 750 ms), with the finish click. **Let go early:** it dims | Black body, neon line and end cap | as Neon |
+| Slide | A slide tile starts where a long tile ends, in the lane beside it (lanes 1–2 or 3–4). **Elbow** (the owner's pick, the only look since round 8, D-83): the long tile's center line bends near its top, runs across into the next lane and up into the slide tile as an arrow, in the long tile's line color, glowing. Once the long tile is let go early, or the slide tile is played, the elbow goes | Black tiles, the elbow in the slide tile's color | as Neon |
+| Line | **Faint, behind the tiles** (round 8, D-81: 35% of its design's strength, its beat pulse 30%): glowing; pulses on every beat, harder on the first beat of a bar. Tap Studio's line stays bright | Dark at 25%, then faint | as Neon |
 | Miss | Red | Red | Red |
 | Mistake (a tile got away, or a tap on the empty board) | The cell flashes red and fades (600 ms); the board jolts sideways: 7 dp, swinging 3½ times and dying down in 280 ms | as Neon | as Neon |
 | Score | Pops to 112% on every point and settles in 180 ms | as Neon | as Neon |
@@ -243,8 +243,9 @@ than the screen. Messages appear as a glowing panel at the bottom for 2.8 s.
 - **Touch:** a hit tile is pressed in and shatters where the finger struck it, with a shockwave and a beam of light up its lane; a held long tile is lit ahead of the finger and celebrates its end; a mistake (also a tap on the empty board) flashes its cell and jolts the board; the score pops on each point; with Vibrate on hits the phone taps back (§3).
 - **Paused / Failed / Error:** a glowing panel (red for Failed and Error) over the dimmed board.
 - Judgement text (PERFECT neon, GREAT partner, GOOD white, MISS red) pops **under the score**, in a place kept for it so the streak below doesn't move (round 7, as in Magic Tiles; it was above the line).
-- **The line follows the taps** (round 7, D-73): it starts where the last game left it and glides (at most 15% of the scroll speed, easing in) to where the hits of the last 2 s are tapped, when that is more than 6% of the board away; between 45% and 85% of the board; still while a long tile is held.
-- **Slide tutorial** (round 7, D-75): before the first level with slides, a panel *SLIDES* with a looping two-lane board (the game's own painter, the chosen slide look): a finger presses a long tile on the line, its light rises, and as it ends the finger slides into the next lane; **GOT IT**. The menu before the start has **HOW SLIDES WORK** on levels with slides.
+- **The line follows the taps** (round 7, D-73): it starts where the last game left it and glides (at most 15% of the scroll speed, easing in) to 5% of the board below where the hits of the last 2 s are tapped (round 8, D-80), when that is more than 6% of the board away; between 45% and 88% of the board; still while a long tile is held.
+- **Below the line** (round 8, D-79): a tile that passes the line unhit scrolls on and can still be hit; it counts as missed (jolt, and a red flash at the bottom edge of its lane) only once its first row has left the bottom of the screen. In Classic, tapping the next row first lets it get away at once.
+- **Slide tutorial** (round 7, D-75): before the first level with slides, a panel *SLIDES* with a looping two-lane board (the game's own painter and Elbow slide): a finger presses a long tile on the line, its light rises, and as it ends the finger slides into the next lane; **GOT IT**. The menu before the start has **HOW SLIDES WORK** on levels with slides.
 - On wide screens the board keeps a phone-like width (62% of the height), centered.
 
 ### Tap Studio
@@ -272,8 +273,11 @@ than the screen. Messages appear as a glowing panel at the bottom for 2.8 s.
 
 ### Music scanner
 
-Top bar "SONGS ON THIS PHONE" with back; a search field (neon outline); a **Select all** row (the
-songs in open folders); then the songs by folder: a heading per folder (a chevron, the folder's
+Top bar "SONGS ON THIS PHONE" with back; a search field (neon outline); without a search, **JUST
+DOWNLOADED** (round 8, D-85; a section title) and a glowing card per song that came onto the phone in
+the last 3 days and isn't in the list (at most 3, newest first): title, artist · length, "Add this
+song?", **ADD** (filled; adds it and goes home, as Add selected) and **NOT NOW** (outline; it isn't
+offered again); a **Select all** row (the songs in open folders); then the songs by folder: a heading per folder (a chevron, the folder's
 name, "12 songs · Music/Rock", and a check square for all its songs; tap to fold or unfold),
 folders by name, then **OTHER AUDIO** (a section title) with recordings, ringtones and voice
 messages, folded at first; one panel row per song (title; artist · length, or "In your songs"
@@ -295,11 +299,11 @@ were 30 ms+ off on average (20+ hits), a line saying so and **CALIBRATE TIMING**
 
 ### Settings
 
-1. **Game:** Classic mode (and, while it is on, a Lives slider 1–9); **The line follows your taps** (on); **Precision** (0–100%, 10% steps, 50% by default; what the value means under its name: forgiving, stricter, the floor is lava from 50%, or exact; GitHub #7, round 6); tile speed (Slower / Normal / Faster); tile ticks.
+1. **Game:** Classic mode (and, while it is on, a Lives slider 1–9); **The line follows your taps** (on); **Precision** (0–100%, 10% steps, 50% by default; what the value means under its name: forgiving, stricter, the floor is lava from 50%, strict from 90% (letting go of a long tile early is a mistake too; round 8, D-78), or exact; GitHub #7, round 6); tile speed (Slower / Normal / Faster); tile ticks.
 2. **Sound:** even volume; game volume slider (0–100%, 5% steps); vibrate on hits (on by default;
    only on phones that can vibrate).
 3. **Timing:** offset slider (−300…+500 ms, 1 ms steps) with **−10 −1 +1 +10** under it, and **CALIBRATE TIMING**.
-4. **Look:** **Design** (the design's name; opens the design gallery, §8); **Slides look** (chips BAND · ELBOW · TWIN / TRAIL · FINGER, what the chosen one does, and the tutorial's loop in it; Elbow by default; D-75); effects.
+4. **Look:** **Design** (the design's name; opens the design gallery, §8); effects. (*Slides look* was removed in round 8: Elbow only, D-83.)
 5. **Tuning:** Tile Lab (says when the player's own tuning is on); Share my Tap Studio sheets (how many songs are recorded; until then, how to record).
 6. **About:** version + privacy; **Check for updates** (or **Update to 0.5.123** when one is out;
    under it: checking, the newest version and when it was checked, no answer, or how the update

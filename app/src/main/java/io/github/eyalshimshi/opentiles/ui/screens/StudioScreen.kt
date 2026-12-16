@@ -313,7 +313,7 @@ private fun DrawScope.drawStudio(controller: StudioController, painter: BoardPai
         if (bottom <= 0f || top >= height || bottom <= top) continue
         drawTile(mark.lane, mark.lane * laneWidth + gap, top, laneWidth - 2 * gap, bottom - top, index)
     }
-    drawHitLine(lineY, 0f)
+    drawHitLine(lineY, 0f, dull = false)
     drawOverlay()
 }
 /** A tap held at least this long counts as held down in the summary. */

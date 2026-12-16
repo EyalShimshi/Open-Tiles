@@ -247,7 +247,8 @@ private fun DrawScope.shatter(
 ) {
     val width = right - left
     val height = bottom - top
-    // The rim, clockwise from the top left: each corner, and where a crack meets each side.
+    // The rim, clockwise from the top left: each corner, and where a crack meets the top and the
+    // bottom (round 8: the sides no longer crack, so it breaks into fewer pieces).
     val xs = p.rimX
     val ys = p.rimY
     xs[0] = left
@@ -257,15 +258,11 @@ private fun DrawScope.shatter(
     xs[2] = right
     ys[2] = top
     xs[3] = right
-    ys[3] = top + height * crack(seed, 1)
-    xs[4] = right
+    ys[3] = bottom
+    xs[4] = left + width * crack(seed, 2)
     ys[4] = bottom
-    xs[5] = left + width * crack(seed, 2)
+    xs[5] = left
     ys[5] = bottom
-    xs[6] = left
-    ys[6] = bottom
-    xs[7] = left
-    ys[7] = top + height * crack(seed, 3)
     val out = 1f - (1f - progress) * (1f - progress)
     val fall = reach * SHARD_FALL * progress * progress
     val shrink = 1f - SHARD_SHRINK * progress
@@ -721,9 +718,9 @@ private fun burst(path: Path, x: Float, y: Float, radius: Float, turn: Float, se
 
 /** How far a judgement's shockwave spreads, in lane widths: Perfect the farthest. */
 private fun waveReach(judgement: Judgement): Float = when (judgement) {
-    Judgement.PERFECT -> 1.6f
-    Judgement.GREAT -> 1.45f
-    Judgement.GOOD, Judgement.MISS -> 1.3f
+    Judgement.PERFECT -> 1.45f
+    Judgement.GREAT -> 1.3f
+    Judgement.GOOD, Judgement.MISS -> 1.15f
 }
 
 /** Where a crack meets [side] of a broken tile, as a share of that side: within its middle half. */
@@ -740,7 +737,7 @@ private fun easeOutBack(progress: Float): Float {
 
 /** A struck tile is pressed in for [PRESS_MS], then shatters over [SHATTER_MS] (frame clock). */
 private const val PRESS_MS = 70f
-private const val SHATTER_MS = 380f
+private const val SHATTER_MS = 330f
 
 /** How much a pressed tile gives: its width and height, squashed toward the fingertip. */
 private const val PRESS_WIDTH = 0.92f
@@ -754,10 +751,10 @@ private const val IMPACT_INSET = 0.12f
  * [SHARD_KICK] lane widths; it falls [SHARD_FALL] lane widths, turns up to [SHARD_SPIN] radians
  * and shrinks by [SHARD_SHRINK].
  */
-private const val SHARD_SPREAD = 0.6f
-private const val SHARD_KICK = 0.35f
-private const val SHARD_FALL = 0.9f
-private const val SHARD_SPIN = 1.6f
+private const val SHARD_SPREAD = 0.5f
+private const val SHARD_KICK = 0.28f
+private const val SHARD_FALL = 0.8f
+private const val SHARD_SPIN = 1.2f
 private const val SHARD_SHRINK = 0.45f
 
 /** The shockwave spreads from [WAVE_FROM] lane widths across in [WAVE_MS]. */
@@ -777,7 +774,7 @@ private const val CONTACT_THROB = 0.1f
 private const val END_SHATTER_MS = 320f
 private const val END_REACH = 0.6f
 private const val END_WAVE_MS = 420f
-private const val END_WAVE_REACH = 2.6f
+private const val END_WAVE_REACH = 2.3f
 private const val END_RING_DELAY_MS = 90f
 
 private const val POP_MS = 140f

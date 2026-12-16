@@ -19,6 +19,8 @@ data class FoundSong(
     val fileName: String? = null,
     /** Its folder from the top of the storage, like "Music/Rock" ([MusicFolders.folderOf]); "" for the top. */
     val folder: String = "",
+    /** When it came onto the phone (downloaded or copied), ms since 1970; 0 when unknown. */
+    val addedAtMs: Long = 0L,
 ) {
     /** Whether [songs] has it already: the same file, or the same title and length. */
     fun isIn(songs: List<Song>): Boolean = songs.any { song ->
@@ -63,6 +65,7 @@ object MusicScanner {
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.DATE_ADDED,
         ) + where
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= ?"
         val order = "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
@@ -74,6 +77,7 @@ object MusicScanner {
             val album = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val duration = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val name = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+            val added = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED)
             val relativePath = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH) else -1
             val bucket = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) cursor.getColumnIndex(MediaStore.Audio.Media.BUCKET_DISPLAY_NAME) else -1
             val data = cursor.getColumnIndex(DATA)
@@ -88,7 +92,9 @@ object MusicScanner {
                     dataPath = if (data >= 0) cursor.getString(data) else null,
                     bucket = if (bucket >= 0) cursor.getString(bucket) else null,
                 )
-                found.add(FoundSong(uri.toString(), songTitle, songArtist, cursor.getLong(duration), songAlbum, fileName, folder))
+                // The media store keeps when a file was added in seconds.
+                val addedAt = if (added >= 0) cursor.getLong(added) * 1000 else 0L
+                found.add(FoundSong(uri.toString(), songTitle, songArtist, cursor.getLong(duration), songAlbum, fileName, folder, addedAt))
             }
         }
         found

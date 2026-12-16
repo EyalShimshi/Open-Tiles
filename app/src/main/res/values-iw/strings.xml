@@ -199,7 +199,8 @@
     <string name="settings_accuracy">דיוק</string>
     <string name="settings_accuracy_forgiving">סלחני: הקשה ליד אריח, או מעט לא בזמן, עדיין פוגעת בו, והקשות מוקדמות מעט על לוח ריק נסלחות.</string>
     <string name="settings_accuracy_summary">גבוה יותר: ההקשות צריכות להיות קרובות יותר לזמן של האריח. מתחת ל־50%, הקשות מוקדמות מעט על לוח ריק נסלחות.</string>
-    <string name="settings_accuracy_lava">הרצפה היא לבה: כל הקשה שלא פוגעת באריח היא טעות, וכך גם עזיבה מוקדמת של אריח ארוך. גבוה יותר: ההקשות צריכות להיות קרובות יותר לזמן של האריח.</string>
+    <string name="settings_accuracy_lava">הרצפה היא לבה: כל הקשה שלא פוגעת באריח היא טעות. גבוה יותר: ההקשות צריכות להיות קרובות יותר לזמן של האריח. מ־90%, גם עזיבה מוקדמת של אריח ארוך היא טעות.</string>
+    <string name="settings_accuracy_strict">קפדני: כל הקשה שלא פוגעת באריח היא טעות, וכך גם עזיבה מוקדמת של אריח ארוך. ההקשות צריכות להיות קרובות לזמן של האריח.</string>
     <string name="settings_accuracy_exact">מדויק: רק אצבע על האריח פוגעת בו, התזמון קפדני, וכל הקשה אחרת היא טעות.</string>
     <string name="settings_lab_summary">כל כלל של יוצר האריחים על מחוון, עם ניסיון על שיר.</string>
     <string name="settings_lab_changed">הכוונון שלך פעיל.</string>    <string name="settings_timing">תזמון</string>

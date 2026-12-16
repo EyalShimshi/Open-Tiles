@@ -108,9 +108,15 @@ class GameSessionTest {
         val held = GameSession(tiles, clock, tileBeats = 0.5, classic = false, accuracy = 50)
         assertEquals(Judgement.PERFECT, held.press(2, 5, 2000.0, touchBeat = 4.1)?.judgement)
         held.release(5, 2300.0)
-        assertEquals("letting go of a long tile early is a mistake", 1, held.heldShort)
-        assertEquals(0, held.combo)
-        assertEquals("and counts as a miss", 4 + 1, held.result().missed + held.result().perfect)
+        assertTrue(held.isBroken(2))
+        assertEquals("at 50, letting go of a long tile early only loses the bonus", 0, held.heldShort)
+
+        val strict = GameSession(tiles, clock, tileBeats = 0.5, classic = false, accuracy = 90)
+        assertEquals(Judgement.PERFECT, strict.press(2, 5, 2000.0, touchBeat = 4.1)?.judgement)
+        strict.release(5, 2300.0)
+        assertEquals("from 90, letting go of a long tile early is a mistake", 1, strict.heldShort)
+        assertEquals(0, strict.combo)
+        assertEquals("and counts as a miss", 4 + 1, strict.result().missed + strict.result().perfect)
 
         val loose = GameSession(tiles, clock, tileBeats = 0.5, classic = false, accuracy = 40)
         loose.press(2, 5, 2000.0, touchBeat = 4.1)
@@ -130,12 +136,42 @@ class GameSessionTest {
         slid.press(0, 7, 1000.0, touchBeat = 2.0)
         assertEquals(Judgement.GOOD, slid.move(7, 1, 1370.0, touchBeat = 2.74)?.judgement)
         assertNull("a slide in its window is no mistake", slid.failure)
-        // ...but well before, it lets go early, and nothing more is judged once the game is lost.
-        val early2 = GameSession(slide, clock, tileBeats = 0.5, classic = true, accuracy = 50)
+        // ...but well before, it lets go early: from 90 that ends a Classic game, and nothing more is judged.
+        val early2 = GameSession(slide, clock, tileBeats = 0.5, classic = true, accuracy = 90)
         early2.press(0, 7, 1000.0, touchBeat = 2.0)
         assertNull(early2.move(7, 1, 1250.0, touchBeat = 2.5))
         assertTrue("letting go that early ends a Classic game", early2.failure != null)
         assertNull("and the slide tile isn't judged", early2.judgementOf(1))
+        val early50 = GameSession(slide, clock, tileBeats = 0.5, classic = true, accuracy = 50)
+        early50.press(0, 7, 1000.0, touchBeat = 2.0)
+        early50.move(7, 1, 1250.0, touchBeat = 2.5)
+        assertNull("at 50 it is no mistake", early50.failure)
+    }
+
+    @Test
+    fun aTileBelowTheLineGetsAwayOnlyOnceItLeavesTheScreen() {
+        // 300 ms of board below the line. The tile at 1000 ms is past its window at 1200 ms, but its
+        // first row (up to 1250 ms) leaves the screen only after 1550 ms.
+        val kept = session(classic = true)
+        assertTrue(kept.update(1250.0, belowLine = 300.0).isEmpty())
+        assertNull("past its window, still on screen: no miss yet", kept.failure)
+        assertEquals("and a finger on it there still hits it", Judgement.GOOD, kept.press(0, 1, 1400.0, touchBeat = 2.2)?.judgement)
+
+        val away = session(classic = true)
+        assertTrue(away.update(1500.0, belowLine = 300.0).isEmpty())
+        assertEquals(listOf(Judgement.MISS), away.update(1600.0, belowLine = 300.0).map { it.judgement })
+        assertEquals("off the screen, it got away", Failure.Missed(0), away.failure)
+
+        // Classic: the next row tapped in time lets a waiting row get away (one life), not every row after it.
+        val skipped = GameSession(tiles, clock, tileBeats = 0.5, classic = true, lives = 3)
+        assertEquals(Judgement.PERFECT, skipped.press(1, 1, 1500.0, touchBeat = 3.1)?.judgement)
+        assertEquals(Judgement.MISS, skipped.judgementOf(0))
+        assertEquals(1, skipped.missedTiles)
+        assertEquals(2, skipped.livesLeft)
+        assertNull(skipped.failure)
+        val lastLife = session(classic = true)
+        assertNull(lastLife.press(1, 1, 1500.0, touchBeat = 3.1))
+        assertEquals("with the last life, that ends the game", Failure.Missed(0), lastLife.failure)
     }
 
     @Test

@@ -95,6 +95,13 @@ internal fun DrawScope.drawBoard(
     drawLaneLines(laneWidth)
 
     val failure = session.failure
+    // The line, faint and behind the tiles (round 8): tiles get away only once they leave the
+    // screen. It pulses a little on every beat (more on the first beat of a bar).
+    val nowBeat = controller.drawnBeat
+    val sinceBeat = nowBeat - floor(nowBeat)
+    val bar = Math.floorMod(floor(nowBeat).toInt() - controller.downbeat, controller.beatsPerBar) == 0
+    val pulse = if (effects && failure == null && nowMs > 0) (1.0 - sinceBeat / PULSE_BEATS).coerceAtLeast(0.0).toFloat() * (if (bar) 1f else 0.6f) else 0f
+    drawHitLine(lineY, pulse)
     val failedMs = controller.msSinceFailure(frameNanos)
     val blinkOn = failure == null || failedMs > FAIL_BLINK_MS || ((failedMs / BLINK_STEP_MS).toInt() % 2 == 0)
     val first = controller.firstVisible(fromMs - controller.msPerRow)
@@ -127,7 +134,6 @@ internal fun DrawScope.drawBoard(
                 }
                 judgement == null -> {
                     drawTile(tile.lane, left, top, tileWidth, bottom - top, index)
-                    if (tile.slide) drawSlideMark(left, top, tileWidth, bottom - top, slideDirection(tile.lane), controller.slideStyle, tile.lane)
                 }
                 else -> drawHitTile(tile.lane, left, top, tileWidth, bottom - top, (nowMs - session.judgedAt(index)).toFloat(), effects, index)
             }
@@ -139,27 +145,23 @@ internal fun DrawScope.drawBoard(
     while (index < tiles.size && session.times[index] <= toMs) {
         val slide = session.slideAfter(index)
         if (slide >= 0 && session.judgementOf(slide) == null && !session.isBroken(index) && session.judgementOf(index) != Judgement.MISS) {
-            drawSlideLink(tiles[index].lane, tiles[slide].lane, yAt(session.ends[index]), rowHeight, laneWidth, controller.slideStyle, nowMs)
+            drawSlideLink(tiles[index].lane, tiles[slide].lane, yAt(session.ends[index]), rowHeight, laneWidth)
         }
         index++
     }
 
-    // The line pulses on every beat (harder on the first beat of a bar).
-    val nowBeat = controller.drawnBeat
-    val sinceBeat = nowBeat - floor(nowBeat)
-    val bar = Math.floorMod(floor(nowBeat).toInt() - controller.downbeat, controller.beatsPerBar) == 0
-    val pulse = if (effects && failure == null && nowMs > 0) (1.0 - sinceBeat / PULSE_BEATS).coerceAtLeast(0.0).toFloat() * (if (bar) 1f else 0.6f) else 0f
-    drawHitLine(lineY, pulse)
 
     // A tap on the empty board that ended a Classic game: that cell blinks red.
     if (failure is Failure.WrongTap && blinkOn) {
         drawCell(painter, failure.lane, yAt(clock.timeOf(failure.beat)), rowHeight, laneWidth, 0.85f)
     }
-    // A mistake that didn't end the game: its cell flashes red and fades.
+    // A mistake that didn't end the game: its cell flashes red and fades. A tile that got away has
+    // left the screen by then (round 8), so its cell flashes at the bottom edge.
     val mistake = session.lastMistake
     if (mistake != null && failure == null && nowMs - mistake.timeMs in 0.0..MISTAKE_FLASH_MS) {
         val fade = (1 - (nowMs - mistake.timeMs) / MISTAKE_FLASH_MS).toFloat()
-        drawCell(painter, mistake.lane, yAt(clock.timeOf(mistake.beat)), rowHeight, laneWidth, 0.8f * fade)
+        val centerY = yAt(clock.timeOf(mistake.beat)).coerceAtMost(size.height - rowHeight / 2)
+        drawCell(painter, mistake.lane, centerY, rowHeight, laneWidth, 0.8f * fade)
     }
     // Where fingers struck: tiles hit, and long tiles held under the finger.
     if (effects) drawStrikes(controller, frameNanos, painter, laneWidth, lineY, pxPerMs)
@@ -175,9 +177,6 @@ internal fun DrawScope.drawBoard(
 private fun DrawScope.drawCell(painter: BoardPainter, lane: Int, centerY: Float, rowHeight: Float, laneWidth: Float, alpha: Float) = with(painter) {
     drawMistakeCell(lane * laneWidth + gap, centerY - rowHeight / 2, laneWidth - 2 * gap, rowHeight, alpha)
 }
-
-/** Which way the finger slides into a slide tile in [lane]: from the lane on its left (1) or right (-1). */
-private fun slideDirection(lane: Int): Float = if (lane % 2 == 1) 1f else -1f
 
 /** A short column of light up each lane just hit, behind the tiles (effects on, where the skin has them). */
 private fun DrawScope.drawBeams(controller: GameController, frameNanos: Long, laneWidth: Float, painter: BoardPainter) = with(painter) {

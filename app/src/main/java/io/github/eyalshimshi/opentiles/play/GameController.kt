@@ -9,7 +9,6 @@ import io.github.eyalshimshi.opentiles.analysis.SongSounds
 import io.github.eyalshimshi.opentiles.audio.PlaybackGain
 import io.github.eyalshimshi.opentiles.audio.SongPlayer
 import io.github.eyalshimshi.opentiles.data.AppSettings
-import io.github.eyalshimshi.opentiles.data.SlideStyle
 import io.github.eyalshimshi.opentiles.data.Song
 import io.github.eyalshimshi.opentiles.game.BeatClock
 import io.github.eyalshimshi.opentiles.game.Chart
@@ -156,9 +155,6 @@ class GameController(
         drawnLeadBeats = HOLD_LEAD_ROWS * tileBeats * DRAWN_LEAD_MARGIN,
         scroll = scroll,
     )
-
-    /** How slides are drawn (Settings → Slides look). */
-    val slideStyle: SlideStyle = settings.slideStyle
 
     /** The level has slides: the slide tutorial is shown before the first such game. */
     val hasSlides: Boolean = tiles.any { it.slide }
@@ -335,7 +331,8 @@ class GameController(
                 hits.lastOrNull()?.let { publish(it) }
             }
             val heardMs = player.positionMs(System.nanoTime()) - settings.offsetMs
-            val missed = session.update(heardMs)
+            // A tile only gets away once it has left the bottom of the screen (round 8).
+            val missed = session.update(heardMs, belowLine = (1 - lineShare) * msOnBoard)
             if (missed.isNotEmpty()) publish(missed.last())
             val finished = endHolds(frameTimeNanos)
             val ticked = tickHolds(clock.beatAt(heardMs))
@@ -368,10 +365,13 @@ class GameController(
         if (phaseState.value != Phase.PLAYING || demo) return
         val wrongBefore = session.wrongTaps
         val short = session.heldShort
+        val missedBefore = session.missedTiles
         val timeMs = eventTime(eventUptimeMs)
         val event = session.press(lane, pointer, timeMs, touchBeat(y), neighbor)
         val now = System.nanoTime()
         if (session.heldShort > short) letGoTooEarly(timeMs, now)
+        // Classic: a row left waiting below the line got away as the next one was tapped.
+        if (session.missedTiles > missedBefore) mistake(now)
         if (event != null && follows) rememberTap(timeMs, y)
         if (event != null) {
             haptics?.hit(event.judgement)
@@ -478,8 +478,8 @@ class GameController(
 
     /**
      * Moves the line toward where the player taps (round 7, as Magic Tiles does): when the hits of
-     * the last [TAP_WINDOW_MS] (at least [MIN_TAPS] of them) average more than [LINE_DEADBAND] of the
-     * board away from it, that average becomes its target. It glides there at most [LINE_SPEED] of
+     * the last [TAP_WINDOW_MS] (at least [MIN_TAPS] of them) average, plus [LINE_BELOW_TAPS], more
+     * than [LINE_DEADBAND] of the board away from it, that becomes its target. It glides there at most [LINE_SPEED] of
      * the scroll speed, so tiles only seem to slow down or speed up a little, and stays put while a
      * long tile is held (its light is under a finger).
      */
@@ -493,8 +493,9 @@ class GameController(
             count++
         }
         if (count >= MIN_TAPS) {
-            val average = (sum / count).toFloat()
-            if (abs(average - lineShare) > LINE_DEADBAND) lineTarget = average.coerceIn(MIN_LINE, MAX_LINE)
+            // A little below where the taps average (round 8): fingers land just above where they mean to.
+            val wanted = (sum / count).toFloat() + LINE_BELOW_TAPS
+            if (abs(wanted - lineShare) > LINE_DEADBAND) lineTarget = wanted.coerceIn(MIN_LINE, MAX_LINE)
         }
         if (intervalMs <= 0.0 || heldTiles.any { it >= 0 }) return
         val distance = lineTarget - lineShare
@@ -701,7 +702,9 @@ class GameController(
         private const val MIN_TAPS = 4
         private const val TAP_MEMORY = 32
         const val MIN_LINE = 0.45f
-        const val MAX_LINE = 0.85f
+        const val MAX_LINE = 0.88f
+        /** The line settles this much of the board below where the taps average (round 8). */
+        private const val LINE_BELOW_TAPS = 0.05f
         /** Taps averaging this close to the line (share of the board) don't move it. */
         private const val LINE_DEADBAND = 0.06f
         /** It glides at most this share of the scroll speed, easing in at [LINE_EASE] a second but at least [LINE_SLOWEST] of the board a second; closer than [LINE_DONE] it is there. */

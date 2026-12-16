@@ -1,15 +1,17 @@
 package io.github.eyalshimshi.opentiles.ui.board
 
-import io.github.eyalshimshi.opentiles.data.SlideStyle
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import io.github.eyalshimshi.opentiles.game.Judgement
@@ -51,7 +53,7 @@ enum class StrikeKind {
  *
  * 1. [drawBackground] (it also sets the clock and row height the rest animate with),
  * 2. [drawPressedLane], [drawBeam], [drawBeatLine], [drawLaneLines],
- * 3. the tiles: [drawTile], [drawSlideMark], [drawHitTile], [drawMissTile], [drawLongTile], then [drawSlideLink],
+ * 3. the tiles: [drawTile], [drawHitTile], [drawMissTile], [drawLongTile], then [drawSlideLink],
  * 4. [drawHitLine], [drawMistakeCell],
  * 5. the touch effects: [drawStrike] (budget its particles with [MAX_PARTICLES]), [drawHoldSpark], [drawHoldContact], [drawHoldFlash],
  * 6. [drawMilestoneFlash], then [drawOverlay].
@@ -104,6 +106,9 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
     internal val fill = Array(LANES) { lane -> skin.laneColors?.getOrNull(lane) ?: colors.tile }
     internal val dark = Array(LANES) { lane -> lerp(fill[lane], Color.Black, 0.35f) }
     internal val light = Array(LANES) { lane -> lerp(fill[lane], Color.White, 0.45f) }
+
+    /** Draws the line see-through ([drawHitLine]). */
+    private val dullLine = Paint().apply { alpha = DULL_LINE }
 
     /** Shapes rebuilt in place while drawing. */
     internal val path = Path()
@@ -249,18 +254,21 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
         paintHoldFlash(this@BoardPainter, left, top, width, height, alpha)
     }
 
-    /** A slide tile's mark on a waiting tile in [lane], in [style] ([direction] 1: the finger slides in rightward). */
-    fun DrawScope.drawSlideMark(left: Float, top: Float, width: Float, height: Float, direction: Float, style: SlideStyle = SlideStyle.BAND, lane: Int = 0) {
-        paintSlideMark(this@BoardPainter, left, top, width, height, direction, style, lane.coerceIn(0, LANES - 1))
+    /** Where a long tile in [fromLane] turns into its slide tile in [toLane], at [joinY]: its line bends into the slide tile as an arrow. */
+    fun DrawScope.drawSlideLink(fromLane: Int, toLane: Int, joinY: Float, rowHeight: Float, laneWidth: Float) {
+        paintSlideLink(this@BoardPainter, fromLane.coerceIn(0, LANES - 1), toLane.coerceIn(0, LANES - 1), joinY, rowHeight, laneWidth)
     }
-
-    /** Where a long tile in [fromLane] turns into its slide tile in [toLane], at [joinY], in [style] (animated ones by [timeMs]). */
-    fun DrawScope.drawSlideLink(fromLane: Int, toLane: Int, joinY: Float, rowHeight: Float, laneWidth: Float, style: SlideStyle = SlideStyle.BAND, timeMs: Double = 0.0) {
-        paintSlideLink(this@BoardPainter, fromLane.coerceIn(0, LANES - 1), toLane.coerceIn(0, LANES - 1), joinY, rowHeight, laneWidth, style, timeMs)
-    }
-    /** The line where tiles are hit; [pulse] from 0 to 1 on the beat (0 with effects off). */
-    fun DrawScope.drawHitLine(lineY: Float, pulse: Float) {
-        paintHitLine(this@BoardPainter, lineY, pulse)
+    /** The line where tiles are hit; [pulse] from 0 to 1 on the beat (0 with effects off); [dull] (round 8): faint, to draw behind the tiles. */
+    fun DrawScope.drawHitLine(lineY: Float, pulse: Float, dull: Boolean = true) {
+        if (!dull) {
+            paintHitLine(this@BoardPainter, lineY, pulse)
+            return
+        }
+        // Round 8: a quiet line behind the tiles; tiles only get away once they leave the screen.
+        val reach = LINE_LAYER_DP * density
+        drawIntoCanvas { it.saveLayer(Rect(0f, lineY - reach, size.width, lineY + reach), dullLine) }
+        paintHitLine(this@BoardPainter, lineY, pulse * DULL_PULSE)
+        drawIntoCanvas { it.restore() }
     }
 
     /** A mistake's cell (a tap on the empty board, or a tile that cost a life), fading with [alpha]. */
@@ -334,6 +342,11 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
         Brush.radialGradient(0f to color.copy(alpha = alpha), 1f to color.copy(alpha = 0f), center = Offset.Zero, radius = 1f)
 
     companion object {
+        /** The faint line's opacity, how much of its beat pulse it keeps, and how far around it (dp) it is drawn. */
+        const val DULL_LINE = 0.35f
+        const val DULL_PULSE = 0.3f
+        const val LINE_LAYER_DP = 28f
+
         /** The most particles (shards, pixels, confetti…) flying at once. */
         const val MAX_PARTICLES = 48
     }
@@ -358,7 +371,7 @@ internal fun noise(seed: Int): Float {
 }
 
 internal const val SPECKS = 64
-internal const val SHARDS = 8
+internal const val SHARDS = 6
 internal const val FLASH_MS = 120f
 internal const val WAVE_STROKES = 6
 internal const val WAVE_WIDE = 4f

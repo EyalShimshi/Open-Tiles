@@ -276,23 +276,31 @@ hear the beat:
   screen you hit tiles. If, over the last two seconds, you keep tapping clearly higher or lower
   than the line (more than about a quarter of a tile), the line glides there, slowly enough that
   the tiles only seem to slow down or speed up a little, and tiles then reach it there, on time.
-  Tapping near the line doesn't move it, and it stays put while you hold a long tile. The next
-  song starts where you left it (Settings → *The line follows your taps*).
-- **Long tiles** (rounds 6 and 7): press one anywhere on it. The light appears under your finger
-  and rises at once to half a row above it, like Magic Tiles. Long tiles are drawn that much
+  It settles a little (5% of the screen) below where you tap (round 8). Tapping near the line
+  doesn't move it, and it stays put while you hold a long tile. The next song starts where you
+  left it (Settings → *The line follows your taps*). Since round 8 the line is faint and drawn
+  behind the tiles: it's only a guide.
+- **A tile gets away only off the screen** (round 8): one that passes the line unhit keeps
+  scrolling and can still be hit (usually a Good: its timing is late); it's missed only once it
+  has left the bottom of the screen. So tapping low is never punished while the line comes down to
+  you. (In Classic, tapping the next row instead lets the skipped one get away right then.)
+- **Long tiles** (rounds 6 to 8): press one anywhere on it. The light appears under your finger
+  and rises at once to half a row above it, like Magic Tiles; its front is round. Long tiles are drawn that much
   longer than they last, so the light reaches the tile's end exactly when you should lift your
   finger, and the end flashes with rings right there. Pressed above the line, the tile ends as its
   light reaches its end, that much earlier than on the line.
 - **Slides** have a short animated tutorial before the first level that has them (and *How slides
-  work* in the menu before the start). Five ways to draw them can be tried in Settings → Look →
-  *Slides look*.
+  work* in the menu before the start). They are drawn as an **elbow**: the long tile's line bends
+  across into the next lane and up into the slide tile as an arrow (the owner's pick of five,
+  round 8).
 - **Precision** (Settings → Game; GitHub #7, round 6): mostly about timing. A tap hits a tile when
   your finger is on it **or** the tile is at the line within its window, with a little room around
   the tile and the lane's edge; raising precision narrows the window (and the room). From **50%,
   the default, the floor is lava**: every tap that hits no tile is a mistake (below the lowest
-  tile too, and a little early is no excuse), and so is letting go of a long tile before its end.
-  Below 50% taps a little early are forgiven and letting go early only loses the bonus. At 100%
-  only a finger on the tile counts.
+  tile too, and a little early is no excuse). **From 90%** letting go of a long tile before its
+  end is a mistake too; below that it only loses the bonus (round 8). Below 50% taps a little early
+  are forgiven. At 100% only a finger on the tile counts. Round 8 made 50% a little looser again:
+  a tap counts within about 0.6 of a row (130–305 ms) of the tile's time.
 - **Smooth while songs are analyzed** (round 6): analyses run on one background-priority thread,
   the beat model leaves two cores free, and an analysis waits while you play, record or
   calibrate. (After an update every song was analyzed again, which made games and scrolling

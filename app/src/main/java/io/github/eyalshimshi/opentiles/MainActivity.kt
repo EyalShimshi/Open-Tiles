@@ -2,6 +2,7 @@ package io.github.eyalshimshi.opentiles
 
 import android.content.Intent
 import android.graphics.Color
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -33,6 +34,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // The volume buttons set the media volume anywhere in the app, also when nothing plays (as in YouTube).
+        volumeControlStream = AudioManager.STREAM_MUSIC
         if (savedInstanceState == null) addSharedSong(intent)
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()

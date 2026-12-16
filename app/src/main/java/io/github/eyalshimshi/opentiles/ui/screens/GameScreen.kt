@@ -182,7 +182,7 @@ fun GameScreen(
         Hud(controller, hud, colors, onPause, settings.xray, onXray, settings.effects) { frameNanos }
         when (phase) {
             Phase.LOADING, Phase.READY -> if (showTutorial) {
-                SlideTutorial(skin, controller.slideStyle) {
+                SlideTutorial(skin) {
                     tutorial = false
                     onSlideTutorialSeen()
                 }

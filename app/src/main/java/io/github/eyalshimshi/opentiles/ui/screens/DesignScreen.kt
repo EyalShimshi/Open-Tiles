@@ -300,6 +300,9 @@ private fun DrawScope.previewBoard(painter: BoardPainter, timeMs: Long, effects:
         }
         for (row in firstRow..lastRow) drawBeatLine(yOf(row.toDouble()), Math.floorMod(row, 4) == 0)
         drawLaneLines(laneWidth)
+        // The line, faint and behind the tiles, as in the game.
+        val since = (position - floor(position)).toFloat()
+        drawHitLine(lineY, if (effects) (1f - since / 0.3f).coerceAtLeast(0f) * (if (Math.floorMod(floor(position).toInt(), 4) == 0) 1f else 0.6f) else 0f)
         for (row in firstRow..lastRow) {
             val lane = laneOf(row)
             val length = lengthOf(row)
@@ -323,8 +326,6 @@ private fun DrawScope.previewBoard(painter: BoardPainter, timeMs: Long, effects:
                 drawTile(lane, left, top, width, bottom - top, row)
             }
         }
-        val since = (position - floor(position)).toFloat()
-        drawHitLine(lineY, if (effects) (1f - since / 0.3f).coerceAtLeast(0f) * (if (Math.floorMod(floor(position).toInt(), 4) == 0) 1f else 0.6f) else 0f)
         if (effects) previewStrikes(painter, position, firstRow, lastRow, laneWidth, rowPx, lineY)
         drawOverlay()
     }

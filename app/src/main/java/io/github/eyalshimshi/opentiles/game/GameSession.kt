@@ -29,8 +29,10 @@ object Timing {
     const val STRICT_MIN_WINDOW = 80.0
     const val STRICT_MAX_WINDOW = 160.0
     const val MAX_ACCURACY = 100
-    /** From this accuracy on, the floor is lava (round 6): every tap that hits no tile is a mistake, and so is letting go of a long tile early. */
+    /** From this accuracy on, the floor is lava (round 6): every tap that hits no tile is a mistake. */
     const val LAVA_ACCURACY = 50
+    /** From this accuracy on, letting go of a long tile before its end is a mistake too (round 8; it was 50). */
+    const val LET_GO_ACCURACY = 90
     /** The most bonus points a long tile gives (one per row it spans). */
     const val MAX_HOLD_BONUS = 10
 }
@@ -77,8 +79,9 @@ data class GameResult(
  * [accuracy] (0 to 100, Settings; GitHub #7) is mostly about timing: higher, the window in time
  * gets shorter, and the room around a tile's edges and a lane's smaller. Below
  * [Timing.LAVA_ACCURACY] taps a little early for a tile are forgiven; from it on (the default) the
- * floor is lava: every tap that hits no tile is a mistake, below the lowest tile too, and so is
- * letting go of a long tile before its end. At 100 only a finger on the tile hits it.
+ * floor is lava: every tap that hits no tile is a mistake, below the lowest tile too. From
+ * [Timing.LET_GO_ACCURACY], letting go of a long tile before its end is a mistake too. At 100 only a
+ * finger on the tile hits it.
  *
  * A slide tile starts where a long tile ends, in the lane beside it: the finger keeping the long
  * tile can slide into it ([move]), or it can be tapped.
@@ -101,14 +104,17 @@ class GameSession(
     /** How the board scrolls ([ScrollMap]), so a long tile pressed away from the line ends where its light meets its end. */
     private val scroll: ScrollMap? = null,
 ) {
-    // A gentle curve (round 7): 50% is a touch looser than halfway (a window of 0.58 rows, not 0.55).
+    // A gentle curve (rounds 7 and 8): 50% is looser than halfway (a window of 0.6 rows, not 0.55).
     private val strictness = (accuracy.coerceIn(0, Timing.MAX_ACCURACY) / Timing.MAX_ACCURACY.toDouble()).pow(STRICTNESS_CURVE)
 
     /** At full accuracy a tap must be on the tile; time alone doesn't hit it. */
     private val touchOnly = strictness >= 1.0
 
-    /** Every tap that hits no tile is a mistake, and so is letting go of a long tile early. */
+    /** Every tap that hits no tile is a mistake. */
     private val lava = accuracy >= Timing.LAVA_ACCURACY
+
+    /** Letting go of a long tile early is a mistake. */
+    private val strictHolds = accuracy >= Timing.LET_GO_ACCURACY
     private fun relaxed(loose: Double, strict: Double): Double = loose + (strict - loose) * strictness
 
     /** When each tile reaches the line, and when a long tile ends. */
@@ -143,6 +149,12 @@ class GameSession(
             }
         }
     }
+    /** How far the board had scrolled when each tile's first row's top reached the line: off the screen once the board has scrolled by the height below the line more. */
+    private val headTops = DoubleArray(tiles.size) { scrolled(clock.timeOf(tiles[it].beat + tileBeats)) }
+
+    /** How far the board has scrolled at [timeMs] (time itself when it scrolls at one speed). */
+    private fun scrolled(timeMs: Double): Double = scroll?.position(timeMs) ?: timeMs
+
     /** For each long tile once pressed: where it was pressed (song time of the point under the finger) and when it is held to its end. */
     private val contacts = DoubleArray(tiles.size) { times[it] }
     private val holdEnds = ends.copyOf()
@@ -188,6 +200,9 @@ class GameSession(
 
     val isComplete: Boolean get() = cursor >= tiles.size && holding.isEmpty()
 
+    /** Tiles that got away so far (not taps on the empty board). */
+    val missedTiles: Int get() = counts[Judgement.MISS.ordinal]
+
     fun judgementOf(index: Int): Judgement? = judgements[index]
 
     /** When the tile was hit or missed (song time), or NaN. */
@@ -220,6 +235,8 @@ class GameSession(
         if (failure != null) return null
         var index = if (classic) lowestRow(lane, neighbor, timeMs, touchBeat) else reachable(lane, timeMs, touchBeat)
         if (index < 0 && !classic && neighbor >= 0) index = reachable(neighbor, timeMs, touchBeat)
+        // Classic: rows skipped below the line may have cost the last life.
+        if (failure != null) return null
         if (index >= 0) return hit(index, pointer, timeMs, touchBeat)
         if (isWrongTap(lane, neighbor, timeMs, touchBeat)) wrongTap(lane, timeMs, touchBeat)
         return null
@@ -253,16 +270,21 @@ class GameSession(
         if (timeMs >= holdEnds[index] - Timing.HOLD_GRACE) completeHold(index) else letGo(index, timeMs)
     }
 
-    /** Long tile [index] let go of before its end at [timeMs]: no bonus, and where the floor is lava, a mistake. */
+    /** Long tile [index] let go of before its end at [timeMs]: no bonus, and from [Timing.LET_GO_ACCURACY], a mistake. */
     private fun letGo(index: Int, timeMs: Double) {
         holds[index] = BROKEN
-        if (!lava || failure != null) return
+        if (!strictHolds || failure != null) return
         heldShort++
         if (mistake(timeMs, tiles[index].lane, beats[index])) failure = Failure.Missed(index)
     }
 
-    /** Advances to [timeMs]: completes holds and misses tiles whose time has passed. */
-    fun update(timeMs: Double): List<TileEvent> {
+    /**
+     * Advances to [timeMs]: completes holds and misses tiles that got away. Without [belowLine], a
+     * tile gets away once its hit window has passed; with it (round 8: the board's height below the
+     * line, in scrolled ms), only once it has also scrolled off the bottom of the screen, so the
+     * player can still hit it below the line (and the line moves down to them).
+     */
+    fun update(timeMs: Double, belowLine: Double = Double.NaN): List<TileEvent> {
         if (failure != null) return emptyList()
         if (holding.isNotEmpty()) {
             val iterator = holding.entries.iterator()
@@ -284,6 +306,7 @@ class GameSession(
                 continue
             }
             if (timeMs <= times[cursor] + windowMs) break
+            if (!belowLine.isNaN() && scrolled(timeMs) - headTops[cursor] <= belowLine) break
             judge(cursor, Judgement.MISS, timeMs)
             if (events == null) events = ArrayList(2)
             events.add(TileEvent(cursor, Judgement.MISS, timeMs))
@@ -335,30 +358,69 @@ class GameSession(
         )
     }
 
-    /** The earliest unjudged tile in [lane] that a tap reaches: at the line in time, or under the finger. */
+    /**
+     * The earliest unjudged tile in [lane] that a tap reaches: at the line in time, or under the
+     * finger. A tile waiting below the line ([late]) that the finger reaches only by the slack
+     * around it gives way to a later one the finger is on.
+     */
     private fun reachable(lane: Int, timeMs: Double, touchBeat: Double): Int {
         val reachBeat = if (touchBeat.isNaN()) Double.NEGATIVE_INFINITY else touchBeat + slackBeats
+        var edge = -1
         var index = cursor
         while (index < tiles.size && (times[index] <= timeMs + windowMs || beats[index] <= reachBeat)) {
-            if (tiles[index].lane == lane && judgements[index] == null && reaches(index, timeMs, touchBeat)) return index
+            if (tiles[index].lane == lane && judgements[index] == null && reaches(index, timeMs, touchBeat)) {
+                if (!late(index, timeMs) || onTile(index, touchBeat)) return index
+                if (edge < 0) edge = index
+            }
             index++
+        }
+        return edge
+    }
+
+    /**
+     * Classic: a tile of the lowest row still to play (two for a double) that the tap reaches, or
+     * -1. A row past its window waits below the line for a finger on it (round 8); a tap that
+     * reaches the row after it instead lets it get away first: it is missed, costing a life.
+     */
+    private fun lowestRow(lane: Int, neighbor: Int, timeMs: Double, touchBeat: Double): Int {
+        val first = firstUnjudged()
+        var row = first
+        while (row < tiles.size) {
+            var index = row
+            while (index < tiles.size && beats[index] - beats[row] < SAME_ROW) {
+                val tileLane = tiles[index].lane
+                if (judgements[index] == null && (tileLane == lane || tileLane == neighbor) && reaches(index, timeMs, touchBeat)) {
+                    if (row > first && !missBefore(row, timeMs)) return -1
+                    return index
+                }
+                index++
+            }
+            if (!late(row, timeMs)) return -1
+            row = index
+            while (row < tiles.size && judgements[row] != null) row++
         }
         return -1
     }
 
-    /** Classic: a tile of the lowest row still to play (two for a double) that the tap reaches, or -1. */
-    private fun lowestRow(lane: Int, neighbor: Int, timeMs: Double, touchBeat: Double): Int {
-        val first = firstUnjudged()
-        var index = first
-        while (index < tiles.size && beats[index] - beats[first] < SAME_ROW) {
-            val tileLane = tiles[index].lane
-            if (judgements[index] == null && (tileLane == lane || tileLane == neighbor) && reaches(index, timeMs, touchBeat)) {
-                return index
+    /** Misses every tile not judged yet before [end] (rows that got away); false once that ends the game. */
+    private fun missBefore(end: Int, timeMs: Double): Boolean {
+        for (index in cursor until end) {
+            if (judgements[index] != null) continue
+            judge(index, Judgement.MISS, timeMs)
+            if (mistake(timeMs, tiles[index].lane, beats[index] + tileBeats / 2)) {
+                failure = Failure.Missed(index)
+                return false
             }
-            index++
         }
-        return -1
+        return true
     }
+
+    /** Whether tile [index] is past its hit window at [timeMs]: then only a finger on it can still hit it. */
+    private fun late(index: Int, timeMs: Double): Boolean = timeMs > times[index] + windowMs
+
+    /** Whether beat position [beat] is on the tile as drawn (no slack). */
+    private fun onTile(index: Int, beat: Double): Boolean =
+        !beat.isNaN() && beat >= beats[index] && beat <= beats[index] + max(tileBeats, tiles[index].hold)
 
     /** The earliest tile not judged yet ([tiles].size when there is none). */
     private fun firstUnjudged(): Int {
@@ -377,7 +439,13 @@ class GameSession(
     private fun isWrongTap(lane: Int, neighbor: Int, timeMs: Double, touchBeat: Double): Boolean {
         if (touchBeat.isNaN()) return false
         val first = firstUnjudged()
-        if (first >= tiles.size || (!lava && touchBeat < beats[first] - slackBeats)) return false
+        if (first >= tiles.size) return false
+        if (!lava) {
+            // Below the lowest row still to come (tiles waiting below the line aside), the board is cleared.
+            var lowest = first
+            while (lowest < tiles.size && (judgements[lowest] != null || late(lowest, timeMs))) lowest++
+            if (lowest >= tiles.size || touchBeat < beats[lowest] - slackBeats) return false
+        }
         if (tileUnder(lane, touchBeat) || timeMs - lastHitMs < SAME_ROW_MS) return false
         for (held in holding.values) {
             if (tiles[held].lane == lane) return false
@@ -500,7 +568,7 @@ class GameSession(
     }
 
     companion object {
-        private const val STRICTNESS_CURVE = 1.2
+        private const val STRICTNESS_CURVE = 1.35
         /** A long tile pressed early ends at most this share of its length before its end. */
         private const val HOLD_SHIFT_SHARE = 0.5
         private const val HOLDING: Byte = 1

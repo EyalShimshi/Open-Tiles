@@ -16,7 +16,6 @@ import io.github.eyalshimshi.opentiles.data.AppUpdates
 import io.github.eyalshimshi.opentiles.data.FoundSong
 import io.github.eyalshimshi.opentiles.data.MusicScanner
 import io.github.eyalshimshi.opentiles.data.NeonColor
-import io.github.eyalshimshi.opentiles.data.SlideStyle
 import io.github.eyalshimshi.opentiles.data.Song
 import io.github.eyalshimshi.opentiles.data.TileSpeed
 import io.github.eyalshimshi.opentiles.data.UpdateRules
@@ -412,9 +411,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setFollowTaps(value: Boolean) = container.settings.setFollowTaps(value)
 
-    fun setSlideStyle(value: SlideStyle) = container.settings.setSlideStyle(value)
-
     fun slideTutorialSeen() = container.settings.setSlideTutorialSeen()
+
+    fun dismissNewSong(song: FoundSong) = container.settings.dismissNewSong(song.uri)
     fun setVibration(value: Boolean) = container.settings.setVibration(value)
 
     fun setAutoUpdateCheck(value: Boolean) {

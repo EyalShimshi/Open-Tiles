@@ -30,4 +30,10 @@
     <string name="scan_folder_closed">סגורה</string>
     <string name="scan_folder_select_all">בחירת כל השירים ב-\u2068%1$s\u2069</string>
     <string name="scan_no_matches">אין שירים שמתאימים לחיפוש.</string>
+
+    <!-- שירים שזה עתה הגיעו לטלפון, מוצעים בראש סורק המוזיקה (סבב 8) -->
+    <string name="scan_new_title">הורדו עכשיו</string>
+    <string name="scan_new_question">להוסיף את השיר הזה?</string>
+    <string name="scan_new_add">הוספה</string>
+    <string name="scan_new_not_now">לא עכשיו</string>
 </resources>

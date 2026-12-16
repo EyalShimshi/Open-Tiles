@@ -23,6 +23,11 @@ data class SongFolder(
  */
 object MusicFolders {
 
+    /** A song added this many days ago or less counts as just downloaded; this many are offered at once. */
+    const val NEW_SONG_DAYS = 3L
+    const val NEW_SONGS_SHOWN = 3
+    private const val DAY_MS = 24L * 60 * 60 * 1000
+
     /**
      * A file's folder from the top of its storage, like "Music/Rock": from the media store's relative path (Android
      * 10+), else from the file's path, else its folder's name ([bucket]); "" for the top.
@@ -39,6 +44,19 @@ object MusicFolders {
     fun isOtherAudio(path: String): Boolean = path.split('/').any(::isOtherFolder)
 
     /** [songs] by folder: song folders by name, then the other audio; songs in their own order within each folder. */
+    /**
+     * Songs that just came onto the phone (round 8): added in the last [NEW_SONG_DAYS] days, not in
+     * [songs] yet and not put off ([dismissed], by file), not other audio; newest first, at most
+     * [NEW_SONGS_SHOWN].
+     */
+    fun justDownloaded(found: List<FoundSong>, songs: List<Song>, dismissed: Set<String>, nowMs: Long): List<FoundSong> {
+        val since = nowMs - NEW_SONG_DAYS * DAY_MS
+        return found
+            .filter { it.addedAtMs in since..nowMs && it.uri !in dismissed && !isOtherAudio(it.folder) && !it.isIn(songs) }
+            .sortedByDescending { it.addedAtMs }
+            .take(NEW_SONGS_SHOWN)
+    }
+
     fun group(songs: List<FoundSong>): List<SongFolder> {
         val byKey = LinkedHashMap<String, MutableList<FoundSong>>()
         for (song in songs) byKey.getOrPut(song.folder.lowercase(Locale.ROOT)) { ArrayList() }.add(song)

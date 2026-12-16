@@ -141,6 +141,8 @@ private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: Ap
                 onBack = viewModel::goHome,
                 onAllow = find,
                 onAdd = viewModel::addFound,
+                dismissed = settings.dismissedNewSongs,
+                onDismiss = viewModel::dismissNewSong,
             )
         }
         Screen.Lab -> {

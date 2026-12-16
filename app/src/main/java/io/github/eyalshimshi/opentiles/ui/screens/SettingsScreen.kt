@@ -14,25 +14,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.eyalshimshi.opentiles.BuildConfig
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.data.DesignIds
 import io.github.eyalshimshi.opentiles.data.SettingsRepository
-import io.github.eyalshimshi.opentiles.data.SlideStyle
 import io.github.eyalshimshi.opentiles.data.TileSpeed
 import io.github.eyalshimshi.opentiles.data.UpdateRules
 import io.github.eyalshimshi.opentiles.game.Timing
@@ -136,8 +132,6 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                     summary = stringResource(R.string.settings_design_summary, stringResource(LocalDesign.current.name), DesignIds.ALL.size - 1),
                     onClick = viewModel::openDesigns,
                 )
-                RowDivider()
-                SlideStyleRow(settings.slideStyle, viewModel::setSlideStyle)
                 RowDivider()
                 SwitchRow(
                     title = stringResource(R.string.settings_effects),
@@ -245,51 +239,6 @@ internal fun OffsetSteps(offsetMs: Int, onChange: (Int) -> Unit) {
     }
 }
 
-/** How slides are drawn (round 7: several to try), with the tutorial's loop in the chosen look. */
-@Composable
-private fun SlideStyleRow(style: SlideStyle, onChange: (SlideStyle) -> Unit) {
-    val design = LocalDesign.current
-    val skin = remember(design) { design.board.forSong(null, design.neon) }
-    Column(Modifier.padding(16.dp)) {
-        Text(stringResource(R.string.settings_slide_style), style = MaterialTheme.typography.bodyLarge, color = Neon.Text)
-        Spacer(Modifier.height(2.dp))
-        Text(stringResource(slideStyleSummary(style)), style = MaterialTheme.typography.bodyMedium, color = Neon.TextMuted)
-        Spacer(Modifier.height(10.dp))
-        for (row in SlideStyle.entries.chunked(3)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                for (option in row) {
-                    val name = stringResource(slideStyleName(option))
-                    NeonChip(
-                        text = name,
-                        selected = option == style,
-                        modifier = Modifier
-                            .weight(1f)
-                            .selectable(selected = option == style, role = Role.RadioButton) { onChange(option) },
-                    )
-                }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-        SlidePreview(skin, style, Modifier.fillMaxWidth().height(200.dp))
-    }
-}
-
-private fun slideStyleName(style: SlideStyle): Int = when (style) {
-    SlideStyle.BAND -> R.string.slide_style_band
-    SlideStyle.ELBOW -> R.string.slide_style_elbow
-    SlideStyle.TWIN -> R.string.slide_style_twin
-    SlideStyle.TRAIL -> R.string.slide_style_trail
-    SlideStyle.FINGER -> R.string.slide_style_finger
-}
-
-private fun slideStyleSummary(style: SlideStyle): Int = when (style) {
-    SlideStyle.BAND -> R.string.slide_style_band_summary
-    SlideStyle.ELBOW -> R.string.slide_style_elbow_summary
-    SlideStyle.TWIN -> R.string.slide_style_twin_summary
-    SlideStyle.TRAIL -> R.string.slide_style_trail_summary
-    SlideStyle.FINGER -> R.string.slide_style_finger_summary
-}
-
 private const val OFFSET_STEP = 1f
 
 @Composable
@@ -347,6 +296,7 @@ private fun AccuracyRow(accuracy: Int, onChange: (Int) -> Unit) {
                 when {
                     accuracy <= 0 -> R.string.settings_accuracy_forgiving
                     accuracy >= SettingsRepository.MAX_ACCURACY -> R.string.settings_accuracy_exact
+                    accuracy >= Timing.LET_GO_ACCURACY -> R.string.settings_accuracy_strict
                     accuracy >= Timing.LAVA_ACCURACY -> R.string.settings_accuracy_lava
                     else -> R.string.settings_accuracy_summary
                 },
