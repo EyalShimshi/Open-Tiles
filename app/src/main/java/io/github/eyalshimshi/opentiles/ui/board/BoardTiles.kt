@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -217,6 +218,8 @@ internal fun DrawScope.paintLongTile(
     /** How far ahead of the finger the lit front is. */
     lead: Float,
     rounded: Boolean,
+    /** The light closes in on the finger near the top, to reach it just as the slide is due (round 10's looks). */
+    closeIn: Boolean = !rounded,
 ) {
     val colors = p.colors
     val rise = if (rounded) topRise(width) else 0f
@@ -230,7 +233,7 @@ internal fun DrawScope.paintLongTile(
         LongTileState.HOLDING -> {
             val contact = min(lineY, bottom)
             if (effects && bottom > contact) holdShape(p, left, contact, width, bottom, colors.tileHit, 1f, 0f)
-            val ahead = if (rounded) lead else min(lead, max(0f, contact - top) * 0.5f)
+            val ahead = if (closeIn) min(lead, max(0f, contact - top) * 0.5f) else lead
             val reach = contact - ahead
             val front = max(top, reach)
             // The front is as round as the top it meets; under a slide it flattens as it gets there.
@@ -492,14 +495,283 @@ internal fun DrawScope.paintSlideLink(
     slideBottom: Float,
     laneWidth: Float,
     held: Boolean,
+    columnTop: Float,
+    litTop: Float,
+    playedFrom: Float,
+    effects: Boolean,
 ) {
     if (fromLane == toLane || slideBottom <= slideTop) return
+    // The earlier looks, as they were (rounds 7 to 9), from the slide tile's first row.
+    val joinY = slideBottom + p.gap
+    val rowHeight = slideBottom - slideTop + 2 * p.gap
+    when (look) {
+        SlideLook.ELBOW -> return elbowLink(p, fromLane, toLane, joinY, rowHeight, laneWidth)
+        SlideLook.BAND -> return bandLink(p, fromLane, toLane, joinY, rowHeight, laneWidth)
+        SlideLook.TWIN -> return twinLink(p, fromLane, toLane, joinY, rowHeight, laneWidth)
+        SlideLook.TRAIL -> return trailLink(p, fromLane, toLane, joinY, rowHeight, laneWidth)
+        SlideLook.FINGER -> return fingerLink(p, fromLane, toLane, joinY, rowHeight, laneWidth)
+        SlideLook.BEND -> return paintSlideBand(p, fromLane, toLane, columnTop, slideTop, slideBottom, laneWidth, litTop, playedFrom, effects)
+        else -> Unit
+    }
     val toRight = toLane > fromLane
     withTransform({
         translate(left = (if (toRight) fromLane else fromLane + 1) * laneWidth)
         scale(scaleX = if (toRight) 1f else -1f, scaleY = 1f, pivot = Offset.Zero)
     }) {
         slideLink(p, look, if (held) p.light[toLane] else p.fill[toLane], slideTop, slideBottom, laneWidth)
+    }
+}
+
+/** A slanted band from the long tile's end up into the slide tile, with chevrons pointing the way (round 5). */
+private fun DrawScope.bandLink(p: BoardPainter, fromLane: Int, toLane: Int, joinY: Float, rowHeight: Float, laneWidth: Float) {
+    val direction = if (toLane > fromLane) 1f else -1f
+    val fromX = (fromLane + 0.5f) * laneWidth
+    val toX = (toLane + 0.5f) * laneWidth
+    val half = laneWidth * SLIDE_BAND / 2
+    val rise = rowHeight * SLIDE_RISE
+    val path = p.path
+    path.reset()
+    path.moveTo(fromX - half, joinY + rise)
+    path.lineTo(fromX + half, joinY + rise)
+    path.lineTo(toX + half, joinY - rise)
+    path.lineTo(toX - half, joinY - rise)
+    path.close()
+    if (p.neon) drawPath(path, p.colors.glow, alpha = 0.4f, style = p.glowNarrow)
+    drawPath(path, slideBand(p, toLane), alpha = 0.9f)
+    val chevronWidth = laneWidth * CHEVRON_WIDTH
+    val chevronHeight = rise * 0.8f
+    for (step in 1..2) {
+        val along = step / 3f
+        chevron(p, fromX + (toX - fromX) * along, joinY + rise - 2 * rise * along, chevronWidth, chevronHeight, direction, slideMark(p), 0.9f)
+    }
+}
+
+/** The long tile's center line bends: up its lane, across into the next, and up into the slide tile as an arrow. */
+private fun DrawScope.elbowLink(p: BoardPainter, fromLane: Int, toLane: Int, joinY: Float, rowHeight: Float, laneWidth: Float) {
+    val fromX = (fromLane + 0.5f) * laneWidth
+    val toX = (toLane + 0.5f) * laneWidth
+    val thick = laneWidth * ELBOW_THICK
+    val turnY = joinY - rowHeight * ELBOW_TURN
+    val head = thick * 1.6f
+    // Its arrow always points up from the bend, even on a short preview with wide lanes.
+    val tipY = min(joinY - rowHeight * ELBOW_TIP, turnY - thick - head)
+    val color = slideBand(p, toLane)
+    val left = min(fromX, toX) - thick / 2
+    val right = max(fromX, toX) + thick / 2
+    for (pass in (if (p.neon) 0 else 1)..1) {
+        val glow = pass == 0
+        val grow = if (glow) thick * 0.6f else 0f
+        val alpha = if (glow) 0.3f else 0.95f
+        val tint = if (glow) p.colors.glow else color
+        drawRect(tint, Offset(fromX - thick / 2 - grow, turnY - thick / 2 - grow), Size(thick + 2 * grow, joinY + rowHeight * 0.3f - turnY + thick / 2 + grow), alpha = alpha)
+        drawRect(tint, Offset(left - grow, turnY - thick / 2 - grow), Size(right - left + 2 * grow, thick + 2 * grow), alpha = alpha)
+        drawRect(tint, Offset(toX - thick / 2 - grow, tipY + head - grow), Size(thick + 2 * grow, turnY + thick / 2 - tipY - head + 2 * grow), alpha = alpha)
+    }
+    val path = p.path
+    path.reset()
+    path.moveTo(toX - head, tipY + head)
+    path.lineTo(toX, tipY)
+    path.lineTo(toX + head, tipY + head)
+    path.close()
+    drawPath(path, color, alpha = 0.95f)
+}
+
+/** The slide tile as part of the long tile: a bridge in the long tile's colors joins them into one stepped piece. */
+private fun DrawScope.twinLink(p: BoardPainter, fromLane: Int, toLane: Int, joinY: Float, rowHeight: Float, laneWidth: Float) {
+    val fromX = (fromLane + 0.5f) * laneWidth
+    val toX = (toLane + 0.5f) * laneWidth
+    val top = joinY - rowHeight * TWIN_BRIDGE
+    val left = min(fromX, toX)
+    val width = abs(toX - fromX)
+    if (p.neon) drawRect(p.colors.glow, Offset(left, top), Size(width, joinY - top), alpha = 0.25f, style = p.glowNarrow)
+    drawRect(p.colors.holdBody, Offset(left, top), Size(width, joinY - top), alpha = 0.92f)
+    drawRect(p.fill[toLane], Offset(left, top), Size(width, joinY - top), alpha = 0.6f, style = p.outline)
+    val middle = (top + joinY) / 2
+    drawLine(p.colors.holdLine, Offset(fromX, middle), Offset(toX, middle), strokeWidth = p.holdLine, alpha = 0.9f)
+    drawLine(p.colors.holdLine, Offset(fromX, joinY + rowHeight * 0.2f), Offset(fromX, middle), strokeWidth = p.holdLine, alpha = 0.9f)
+}
+
+/** Chevrons marching along a curve from the long tile's top into the slide tile. */
+private fun DrawScope.trailLink(p: BoardPainter, fromLane: Int, toLane: Int, joinY: Float, rowHeight: Float, laneWidth: Float, timeMs: Double = p.nowMs) {
+    val direction = if (toLane > fromLane) 1f else -1f
+    val fromX = (fromLane + 0.5f) * laneWidth
+    val toX = (toLane + 0.5f) * laneWidth
+    val startY = joinY + rowHeight * 0.15f
+    val bendY = joinY - rowHeight * 0.55f
+    val endY = joinY - rowHeight * 0.55f
+    val phase = ((timeMs / TRAIL_PERIOD_MS) % 1.0).toFloat().let { if (it < 0) it + 1f else it }
+    val color = slideBand(p, toLane)
+    for (step in 0 until TRAIL_STEPS) {
+        val t = (step + phase) / TRAIL_STEPS
+        // A quadratic curve: up the long tile, bending over into the slide tile.
+        val x = (1 - t) * (1 - t) * fromX + 2 * (1 - t) * t * fromX + t * t * toX
+        val y = (1 - t) * (1 - t) * startY + 2 * (1 - t) * t * bendY + t * t * endY
+        val size = laneWidth * (0.14f + 0.16f * t)
+        // Pointing along the curve: up first, then sideways.
+        val dx = 2 * t * (toX - fromX)
+        val dy = 2 * (1 - t) * (bendY - startY) + 2 * t * (endY - bendY)
+        val fade = min(1f, min(t * 4f, (1 - t) * 4f) + 0.2f)
+        if (abs(dx) > abs(dy)) {
+            chevron(p, x, y, size, size * 0.9f, direction, color, 0.95f * fade)
+        } else {
+            upChevron(p, x, y, size * 0.9f, size, color, 0.95f * fade)
+        }
+    }
+}
+
+/** A touch point on the long tile's top, and a copy of it gliding over into the slide tile, again and again. */
+private fun DrawScope.fingerLink(p: BoardPainter, fromLane: Int, toLane: Int, joinY: Float, rowHeight: Float, laneWidth: Float, timeMs: Double = p.nowMs) {
+    val fromX = (fromLane + 0.5f) * laneWidth
+    val toX = (toLane + 0.5f) * laneWidth
+    val y = joinY - rowHeight * FINGER_HEIGHT
+    val color = slideBand(p, toLane)
+    val side = laneWidth * FINGER_SIZE
+    val phase = ((timeMs / FINGER_PERIOD_MS) % 1.0).toFloat().let { if (it < 0) it + 1f else it }
+    // The way over, faint, and the touch point resting on the long tile.
+    drawLine(color, Offset(fromX, y), Offset(toX, y), strokeWidth = p.holdLine, alpha = 0.45f)
+    diamond(p, fromX, y, side, color, 0.9f, filled = false)
+    // Its copy glides over, easing, and fades out on the slide tile.
+    val eased = 1f - (1f - phase) * (1f - phase)
+    diamond(p, fromX + (toX - fromX) * eased, y, side * (1f - 0.25f * phase), color, 0.95f * (1f - phase * phase), filled = true)
+}
+
+/**
+ * A slide tile's mark in [style] (round 7's looks): chevrons pointing the way the finger slides in
+ * ([direction] 1: rightward); for TWIN the tile in the long tile's colors; for TRAIL and FINGER a
+ * target; nothing for the others.
+ */
+internal fun DrawScope.paintSlideMark(p: BoardPainter, left: Float, top: Float, width: Float, height: Float, direction: Float, style: SlideLook, lane: Int) {
+    when (style) {
+        SlideLook.BAND -> {
+            val chevronWidth = width * CHEVRON_WIDTH * 1.4f
+            val chevronHeight = min(height * 0.35f, width * 0.3f)
+            val x = left + width / 2
+            val y = top + height * 0.55f
+            chevron(p, x - direction * chevronWidth * 0.55f, y, chevronWidth, chevronHeight, direction, slideMark(p), 0.85f)
+            chevron(p, x + direction * chevronWidth * 0.55f, y, chevronWidth, chevronHeight, direction, slideMark(p), 0.85f)
+        }
+        SlideLook.TWIN -> {
+            drawRect(p.colors.holdBody, Offset(left, top), Size(width, height), alpha = 0.92f)
+            drawRect(p.fill[lane], Offset(left, top), Size(width, height), alpha = 0.6f, style = p.outline)
+            val center = left + width / 2
+            drawLine(p.colors.holdLine, Offset(center, top + p.gap * 3), Offset(center, top + height * (1f - TWIN_BRIDGE / 2)), strokeWidth = p.holdLine, alpha = 0.9f)
+        }
+        SlideLook.TRAIL, SlideLook.FINGER -> diamond(p, left + width / 2, top + height * 0.5f, min(width, height) * 0.42f, slideMark(p), 0.85f, filled = false)
+        else -> Unit
+    }
+}
+/** The slide band: the long tile's line color on the neon boards, the slide tile's color on the others. */
+private fun slideBand(p: BoardPainter, lane: Int): Color = if (p.skin.tile == TileStyle.NEON) p.colors.holdLine else p.fill[lane]
+
+/** The chevrons: the board's color on the neon boards, the color drawn on tiles on the others. */
+private fun slideMark(p: BoardPainter): Color = if (p.skin.tile == TileStyle.NEON) p.colors.board else p.colors.onTile
+
+/** A sharp chevron centered at ([x], [y]) pointing up. */
+private fun DrawScope.upChevron(p: BoardPainter, x: Float, y: Float, width: Float, height: Float, color: Color, alpha: Float) {
+    val thick = height * CHEVRON_THICKNESS
+    val path = p.path
+    path.reset()
+    path.moveTo(x - width / 2, y + height / 2)
+    path.lineTo(x, y - height / 2)
+    path.lineTo(x + width / 2, y + height / 2)
+    path.lineTo(x + width / 2, y + height / 2 - thick)
+    path.lineTo(x, y - height / 2 + thick)
+    path.lineTo(x - width / 2, y + height / 2 - thick)
+    path.close()
+    drawPath(path, color, alpha = alpha)
+}
+
+/** A diamond of [side] centered at ([x], [y]), filled or as an outline. */
+private fun DrawScope.diamond(p: BoardPainter, x: Float, y: Float, side: Float, color: Color, alpha: Float, filled: Boolean) {
+    val half = side / 2
+    val path = p.path2
+    path.reset()
+    path.moveTo(x, y - half)
+    path.lineTo(x + half, y)
+    path.lineTo(x, y + half)
+    path.lineTo(x - half, y)
+    path.close()
+    if (filled) drawPath(path, color, alpha = alpha) else drawPath(path, color, alpha = alpha, style = p.frame)
+}
+
+/** A sharp chevron centered at ([x], [y]): ">" for [direction] 1, "<" for -1. */
+private fun DrawScope.chevron(p: BoardPainter, x: Float, y: Float, width: Float, height: Float, direction: Float, color: Color, alpha: Float) {
+    val back = x - direction * width / 2
+    val tip = x + direction * width / 2
+    val thick = direction * width * CHEVRON_THICKNESS
+    val path = p.path
+    path.reset()
+    path.moveTo(back, y - height / 2)
+    path.lineTo(tip, y)
+    path.lineTo(back, y + height / 2)
+    path.lineTo(back + thick, y + height / 2)
+    path.lineTo(tip - thick, y)
+    path.lineTo(back + thick, y - height / 2)
+    path.close()
+    drawPath(path, color, alpha = alpha)
+}
+
+/**
+ * Where a long tile in [fromLane] turns into its slide tile in [toLane] (round 9, from the owner's
+ * drawing): from the long tile's square top at [columnTop], a solid band as wide as the long tile
+ * slants up across the lane line into the slide tile ([slideTop] to [slideBottom]), meeting it down
+ * its inner side and along [SLIDE_JOIN] of its bottom edge, so the two read as one note going to
+ * the side. Its lower edge crosses the lane line about when the slide is due. While the long tile
+ * is held, the band is lit from below [litTop] (NaN: not lit), and is a ghost below [playedFrom],
+ * where the finger has passed (gone without [effects]).
+ */
+private fun DrawScope.paintSlideBand(
+    p: BoardPainter,
+    fromLane: Int,
+    toLane: Int,
+    columnTop: Float,
+    slideTop: Float,
+    slideBottom: Float,
+    laneWidth: Float,
+    litTop: Float,
+    playedFrom: Float,
+    effects: Boolean,
+) {
+    if (columnTop <= slideTop + 1f || fromLane == toLane) return
+    val gap = p.gap
+    val width = laneWidth - 2 * gap
+    val toRight = toLane > fromLane
+    val dir = if (toRight) 1f else -1f
+    val columnLeft = fromLane * laneWidth + gap
+    val outer = if (toRight) columnLeft else columnLeft + width
+    val inner = if (toRight) columnLeft + width else columnLeft
+    val slideLeft = toLane * laneWidth + gap
+    val slideInner = if (toRight) slideLeft else slideLeft + width
+    // The upper edge runs from the long tile's outer top corner to the slide tile's top inner corner;
+    // the lower edge is parallel, from the long tile's inner top corner to the slide tile's bottom.
+    val slope = (columnTop - slideTop) / abs(slideInner - outer)
+    // It covers the slide tile's lower rim where they meet, and overlaps the joins a little so no seam shows.
+    val lip = min((slideBottom - slideTop) * 0.14f, 4f * p.density) + p.thin
+    val seam = p.thin
+    val meetY = slideBottom - lip
+    val across = ((columnTop - meetY) / slope).coerceIn(abs(slideInner - inner) + seam, abs(slideInner - inner) + width * 0.9f)
+    val path = p.path
+    path.reset()
+    path.moveTo(outer, columnTop + seam)
+    path.lineTo(outer, columnTop)
+    path.lineTo(slideInner + dir * seam, slideTop)
+    path.lineTo(slideInner + dir * seam, meetY)
+    path.lineTo(inner + dir * across, meetY)
+    path.lineTo(inner, columnTop)
+    path.lineTo(inner, columnTop + seam)
+    path.close()
+    val color = p.fill[toLane]
+    val lit = !litTop.isNaN() && litTop < columnTop + seam
+    clipRect(bottom = min(playedFrom, size.height)) {
+        drawPath(path, color)
+        if (lit) {
+            clipRect(top = litTop) { drawPath(path, p.colors.flash, alpha = 0.9f) }
+            // The light's front, bright.
+            clipRect(top = litTop, bottom = litTop + p.edge) { drawPath(path, Color.White, alpha = 0.85f) }
+        }
+    }
+    if (effects && playedFrom < columnTop + seam) {
+        clipRect(top = playedFrom) { drawPath(path, p.colors.tileHit) }
     }
 }
 
@@ -646,6 +918,8 @@ private fun DrawScope.slideLink(p: BoardPainter, look: SlideLook, color: Color, 
             drawPath(path, color, alpha = 0.7f, style = p.linkStroke(width * 0.24f, slot = 1))
             drawPath(path, Color.White, alpha = 0.95f, style = p.linkStroke(width * 0.1f))
         }
+        // The earlier looks are drawn by paintSlideLink itself.
+        else -> Unit
     }
 }
 
@@ -759,6 +1033,34 @@ private const val MAX_BEADS = 64
 
 /** A long tile's round top is this share of its width tall (a half circle would be 0.5; round 9). */
 private const val TOP_ROUND = 0.38f
+
+/** A slide's join: a band [SLIDE_BAND] lane widths across, reaching [SLIDE_RISE] rows into each tile. */
+private const val SLIDE_BAND = 0.36f
+private const val SLIDE_RISE = 0.3f
+
+/** ELBOW: the bent line's thickness (share of a lane), where it turns and where its arrow's tip is (rows above the join). */
+private const val ELBOW_THICK = 0.16f
+private const val ELBOW_TURN = 0.22f
+private const val ELBOW_TIP = 0.75f
+
+/** TWIN: the bridge's height, rows above the join. */
+private const val TWIN_BRIDGE = 0.5f
+
+/** TRAIL: chevrons along the curve, and how long one takes to march along it. */
+private const val TRAIL_STEPS = 4
+private const val TRAIL_PERIOD_MS = 700.0
+
+/** FINGER: the touch point's height above the join (rows), its size (share of a lane), and how long a glide takes. */
+private const val FINGER_HEIGHT = 0.3f
+private const val FINGER_SIZE = 0.34f
+private const val FINGER_PERIOD_MS = 900.0
+
+/** A chevron is [CHEVRON_WIDTH] lane widths wide, its arms [CHEVRON_THICKNESS] of that thick. */
+private const val CHEVRON_WIDTH = 0.11f
+private const val CHEVRON_THICKNESS = 0.45f
+
+/** Round 9's band meets this share of its slide tile's bottom edge. */
+internal const val SLIDE_JOIN = 0.45f
 
 /** Slide links (round 10): how long the chevrons take to light up in turn, how many dots, and how finely the wave is drawn. */
 private const val CHEVRON_MS = 900.0

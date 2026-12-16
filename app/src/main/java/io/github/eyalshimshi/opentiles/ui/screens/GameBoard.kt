@@ -114,12 +114,14 @@ internal fun DrawScope.drawBoard(
         val tileWidth = laneWidth - 2 * gap
         val bottom = yAt(session.times[index]) - gap
         val headTop = if (tile.isHold) yAt(clock.timeOf(tile.beat + controller.tileBeats)) else 0f
-        // A long tile that ends in a slide reaches its slide tile's bottom edge, square (round 10).
+        // A long tile that ends in a slide ends square, where the slide look wants it (round 10: at
+        // its slide tile's bottom edge with the ten new looks), measured on the slide tile's first row.
         val slide = if (tile.isHold) session.slideAfter(index) else -1
+        val leadTop = yAt(controller.tileEndMs[index]) + gap - (if (tile.isHold) holdLead else 0f)
         val top = if (slide >= 0) {
-            yAt(session.times[slide]) - gap
+            slideColumnTop(slideLook, leadTop, yAt(clock.timeOf(tiles[slide].beat + controller.tileBeats)) + gap, yAt(session.times[slide]) - gap, laneWidth, headTop)
         } else {
-            yAt(controller.tileEndMs[index]) + gap - (if (tile.isHold) holdLead else 0f)
+            leadTop
         }
         if (bottom > top) {
             val judgement = session.judgementOf(index)
@@ -138,12 +140,17 @@ internal fun DrawScope.drawBoard(
                     val lit = if (state == LongTileState.HOLDING) holdLead * riseOf((nowMs - session.judgedAt(index)).toFloat()) else holdLead
                     // Held, it is lit from where the finger pressed it, wherever that is (round 7).
                     val contactY = if (state == LongTileState.HOLDING) controller.contactShareOf(index) * height else lineY
-                    drawLongTile(tile.lane, left, top, bottom, tileWidth, headTop, contactY, rowHeight, state, effects, index, lit, rounded = slide < 0)
+                    drawLongTile(tile.lane, left, top, bottom, tileWidth, headTop, contactY, rowHeight, state, effects, index, lit, rounded = slide < 0, closeIn = slide >= 0 && slideLook.reachesSlide)
                 }
                 judgement == null -> {
                     drawTile(tile.lane, left, top, tileWidth, bottom - top, index)
                 }
                 else -> drawHitTile(tile.lane, left, top, tileWidth, bottom - top, (nowMs - session.judgedAt(index)).toFloat(), effects, index)
+            }
+            // Round 7's looks mark a slide tile still to play, on its first row.
+            if (tile.slide && judgement == null) {
+                val rowTop = yAt(clock.timeOf(tile.beat + controller.tileBeats)) + gap
+                drawSlideMark(slideLook, left, rowTop, tileWidth, bottom - rowTop, if (tile.lane % 2 == 1) 1f else -1f, tile.lane)
             }
         }
         index++
@@ -152,15 +159,37 @@ internal fun DrawScope.drawBoard(
     index = first
     while (index < tiles.size && session.times[index] <= toMs) {
         val slide = session.slideAfter(index)
-        if (slide >= 0 && session.judgementOf(slide) == null && !session.isBroken(index) && session.judgementOf(index) != Judgement.MISS) {
+        val judgement = session.judgementOf(index)
+        if (slide >= 0 && session.judgementOf(slide) == null && !session.isBroken(index) && judgement != Judgement.MISS) {
+            // Aimed at the slide tile's first row, so the look is the same when it is a long tile too.
+            val slideTop = yAt(clock.timeOf(tiles[slide].beat + controller.tileBeats)) + gap
+            val slideBottom = yAt(session.times[slide]) - gap
+            val holding = session.isHolding(index)
+            val contactY = if (holding) controller.contactShareOf(index) * height else lineY
+            val columnTop = slideColumnTop(
+                slideLook,
+                yAt(controller.tileEndMs[index]) + gap - holdLead,
+                slideTop,
+                slideBottom,
+                laneWidth,
+                yAt(clock.timeOf(tiles[index].beat + controller.tileBeats)),
+            )
             drawSlideLink(
                 slideLook,
                 tiles[index].lane,
                 tiles[slide].lane,
-                yAt(controller.tileEndMs[slide]) + gap,
-                yAt(session.times[slide]) - gap,
+                slideTop,
+                slideBottom,
                 laneWidth,
-                session.isHolding(index),
+                holding,
+                columnTop,
+                litTop = when {
+                    holding -> contactY - holdLead * riseOf((nowMs - session.judgedAt(index)).toFloat())
+                    judgement != null -> lineY - holdLead
+                    else -> Float.NaN
+                },
+                playedFrom = if (judgement != null) contactY else Float.POSITIVE_INFINITY,
+                effects = effects,
             )
         }
         index++
@@ -181,7 +210,7 @@ internal fun DrawScope.drawBoard(
     // Where fingers struck: tiles hit, and long tiles held under the finger.
     if (effects) drawStrikes(controller, frameNanos, painter, laneWidth, lineY, pxPerMs)
     // Long tiles held to their end: the success, with their bonus.
-    drawHoldEnds(controller, frameNanos, effects, painter, laneWidth, lineY, pxPerMs, rowHeight, measurer, bonusStyle)
+    drawHoldEnds(controller, frameNanos, effects, painter, laneWidth, lineY, pxPerMs, rowHeight, measurer, bonusStyle, slideLook)
     // Streak milestones flash the board.
     val sinceMilestone = (nowMs - controller.hud.value.milestoneAt).toFloat()
     if (effects && sinceMilestone in 0f..MILESTONE_FLASH_MS) drawMilestoneFlash(1f - sinceMilestone / MILESTONE_FLASH_MS)
@@ -302,6 +331,7 @@ private fun DrawScope.drawHoldEnds(
     rowHeight: Float,
     measurer: TextMeasurer,
     bonusStyle: TextStyle,
+    slideLook: SlideLook,
 ) = with(painter) {
     val newest = controller.newestStrike
     if (newest < 0) return@with
@@ -318,10 +348,19 @@ private fun DrawScope.drawHoldEnds(
             fun yOf(timeMs: Double): Float = lineY - ((controller.scroll.position(timeMs) - controller.boardPosition) * pxPerMs).toFloat()
             val bottom = yOf(session.times[strike.index]) - gap
             val slide = session.slideAfter(strike.index)
+            val leadTop = yOf(controller.tileEndMs[strike.index]) + gap - controller.holdLeadShare() * size.height
             val top = if (slide >= 0) {
-                yOf(session.times[slide]) - gap
+                val tiles = controller.tiles
+                slideColumnTop(
+                    slideLook,
+                    leadTop,
+                    yOf(controller.clock.timeOf(tiles[slide].beat + controller.tileBeats)) + gap,
+                    yOf(session.times[slide]) - gap,
+                    laneWidth,
+                    yOf(controller.clock.timeOf(tiles[strike.index].beat + controller.tileBeats)),
+                )
             } else {
-                yOf(controller.tileEndMs[strike.index]) + gap - controller.holdLeadShare() * size.height
+                leadTop
             }
             if (bottom > top) drawHoldFlash(strike.lane * laneWidth + gap, top, laneWidth - 2 * gap, bottom - top, 0.85f * (1f - age / flashMs), rounded = slide < 0)
         }

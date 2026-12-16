@@ -137,6 +137,12 @@ internal fun slideLookName(look: SlideLook): Int = when (look) {
     SlideLook.DOTS -> R.string.slide_look_dots
     SlideLook.WAVE -> R.string.slide_look_wave
     SlideLook.ZAP -> R.string.slide_look_zap
+    SlideLook.ELBOW -> R.string.slide_look_elbow
+    SlideLook.BAND -> R.string.slide_look_band
+    SlideLook.TWIN -> R.string.slide_look_twin
+    SlideLook.TRAIL -> R.string.slide_look_trail
+    SlideLook.FINGER -> R.string.slide_look_finger
+    SlideLook.BEND -> R.string.slide_look_bend
 }
 
 /** Milliseconds since it was first shown, counted on the frame clock; read it while drawing, so only drawing follows it. */
@@ -163,8 +169,8 @@ private fun DrawScope.drawTutorial(painter: BoardPainter, nowMs: Double, look: S
     val longBottom = yAt(HOLD_AT) - gap
     val slideBottom = yAt(SLIDE_AT) - gap
     val slideTop = yAt(SLIDE_AT + ROW_MS) + gap
-    // The long tile reaches its slide tile's bottom edge (round 10).
-    val longTop = slideBottom
+    // The long tile ends where the look wants it (round 10: at its slide tile's bottom edge with the ten).
+    val longTop = slideColumnTop(look, yAt(SLIDE_AT) + gap - lead, slideTop, slideBottom, laneWidth, yAt(HOLD_AT + ROW_MS))
     val slid = ((nowMs - SLIDE_AT) / SLIDE_MS).coerceIn(0.0, 1.0).toFloat()
     val fingerDown = nowMs in (HOLD_AT - 30.0)..LIFT_AT
     if (fingerDown) drawPressedLane(if (slid < 0.5f) 0 else 1, laneWidth)
@@ -177,10 +183,23 @@ private fun DrawScope.drawTutorial(painter: BoardPainter, nowMs: Double, look: S
         else -> LongTileState.DONE
     }
     val rise = if (holdState == LongTileState.HOLDING) lead * ((nowMs - HOLD_AT) / RISE_MS).coerceIn(0.0, 1.0).toFloat() else lead
-    drawLongTile(0, gap, longTop, longBottom, width, yAt(HOLD_AT + ROW_MS), lineY, rowHeight, holdState, true, 0, rise, rounded = false)
+    drawLongTile(0, gap, longTop, longBottom, width, yAt(HOLD_AT + ROW_MS), lineY, rowHeight, holdState, true, 0, rise, rounded = false, closeIn = look.reachesSlide)
     if (nowMs < SLIDE_AT) {
         drawTile(1, laneWidth + gap, slideTop, width, slideBottom - slideTop, 1)
-        drawSlideLink(look, 0, 1, slideTop, slideBottom, laneWidth, held = holdState == LongTileState.HOLDING)
+        drawSlideMark(look, laneWidth + gap, slideTop, width, slideBottom - slideTop, 1f, 1)
+        val held = holdState == LongTileState.HOLDING
+        drawSlideLink(
+            look,
+            0,
+            1,
+            slideTop,
+            slideBottom,
+            laneWidth,
+            held,
+            longTop,
+            if (held) lineY - rise else Float.NaN,
+            if (held) lineY else Float.POSITIVE_INFINITY,
+        )
     } else {
         drawHitTile(1, laneWidth + gap, slideTop, width, slideBottom - slideTop, (nowMs - SLIDE_AT).toFloat(), true, 1)
     }

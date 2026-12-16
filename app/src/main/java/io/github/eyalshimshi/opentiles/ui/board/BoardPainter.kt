@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.lerp
 import io.github.eyalshimshi.opentiles.game.Judgement
 import io.github.eyalshimshi.opentiles.game.LANES
 import io.github.eyalshimshi.opentiles.ui.theme.BoardColors
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Where a long tile is in its life. */
@@ -252,8 +253,9 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
         seed: Int = lane,
         lead: Float = rowHeight * 0.5f,
         rounded: Boolean = true,
+        closeIn: Boolean = !rounded,
     ) {
-        paintLongTile(this@BoardPainter, lane.coerceIn(0, LANES - 1), left, top, bottom, width, headTop, lineY, rowHeight, state, effects, seed, lead, rounded)
+        paintLongTile(this@BoardPainter, lane.coerceIn(0, LANES - 1), left, top, bottom, width, headTop, lineY, rowHeight, state, effects, seed, lead, rounded, closeIn)
     }
 
     /** A long tile held to its end, flashing as a whole ([alpha] fading from about 1); [rounded] as in [drawLongTile]. */
@@ -267,8 +269,55 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
      * of ten, Settings → Look) is drawn where they meet; brighter while the long tile is [held].
      * Draw it after the tiles.
      */
-    fun DrawScope.drawSlideLink(look: SlideLook, fromLane: Int, toLane: Int, slideTop: Float, slideBottom: Float, laneWidth: Float, held: Boolean = false) {
-        paintSlideLink(this@BoardPainter, look, fromLane.coerceIn(0, LANES - 1), toLane.coerceIn(0, LANES - 1), slideTop, slideBottom, laneWidth, held)
+    fun DrawScope.drawSlideLink(
+        look: SlideLook,
+        fromLane: Int,
+        toLane: Int,
+        slideTop: Float,
+        slideBottom: Float,
+        laneWidth: Float,
+        held: Boolean = false,
+        /** For [SlideLook.BEND]: where the long tile ends ([slideColumnTop]), where its light is (NaN: not lit), and below which it is played. */
+        columnTop: Float = slideBottom,
+        litTop: Float = Float.NaN,
+        playedFrom: Float = Float.POSITIVE_INFINITY,
+        effects: Boolean = true,
+    ) {
+        paintSlideLink(
+            this@BoardPainter,
+            look,
+            fromLane.coerceIn(0, LANES - 1),
+            toLane.coerceIn(0, LANES - 1),
+            slideTop,
+            slideBottom,
+            laneWidth,
+            held,
+            columnTop,
+            litTop,
+            playedFrom,
+            effects,
+        )
+    }
+
+    /** Round 7's looks mark the slide tile itself (chevrons, the long tile's colors, a target); [direction] 1: the finger slides in rightward. */
+    fun DrawScope.drawSlideMark(look: SlideLook, left: Float, top: Float, width: Float, height: Float, direction: Float, lane: Int) {
+        paintSlideMark(this@BoardPainter, left, top, width, height, direction, look, lane.coerceIn(0, LANES - 1))
+    }
+
+    /**
+     * Where a long tile that ends in a slide ends, drawn in [look]: at its slide tile's bottom edge
+     * ([slideBottom]) with the ten, at [leadTop] (half a row past its end, as any long tile) with
+     * round 7's and 8's, and low enough for its band to slant up into the slide tile with round 9's,
+     * a little above its head ([headTop]). [slideTop] is the top of the slide tile's first row.
+     */
+    fun slideColumnTop(look: SlideLook, leadTop: Float, slideTop: Float, slideBottom: Float, laneWidth: Float, headTop: Float): Float = when {
+        look.reachesSlide -> slideBottom
+        look == SlideLook.BEND -> {
+            val width = laneWidth - 2 * gap
+            val slope = (slideBottom - slideTop) / (width * (1f - SLIDE_JOIN))
+            min(slideTop + slope * laneWidth, headTop - edge * 4)
+        }
+        else -> leadTop
     }
 
     /** The line where tiles are hit; [pulse] from 0 to 1 on the beat (0 with effects off); [dull] (round 8): faint, to draw behind the tiles. */

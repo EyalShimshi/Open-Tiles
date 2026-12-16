@@ -2,10 +2,11 @@ package io.github.eyalshimshi.opentiles.ui.board
 
 /**
  * How a long tile that ends in a slide is joined to its slide tile (round 10: ten to choose from
- * in Settings → Look). The long tile reaches the slide tile's bottom edge; the look is what is
+ * in Settings → Look, and the earlier ones too). With the ten, the long tile reaches the slide
+ * tile's bottom edge ([reachesSlide]); the earlier ones keep their own shape. The look is what is
  * drawn where they meet ([BoardPainter.drawSlideLink]).
  */
-enum class SlideLook {
+enum class SlideLook(val reachesSlide: Boolean = true) {
     /** A solid wedge from the long tile's top up to the slide tile's top corner. */
     RAMP,
 
@@ -35,4 +36,22 @@ enum class SlideLook {
 
     /** A lightning bolt from the long tile's top into the slide tile. */
     ZAP,
+
+    /** Round 8's pick: the long tile's line bends across and up into the slide tile as an arrow. */
+    ELBOW(reachesSlide = false),
+
+    /** Round 7: a slanted band with chevrons, and chevrons on the slide tile. */
+    BAND(reachesSlide = false),
+
+    /** Round 7: a bridge in the long tile's colors, and the slide tile drawn as part of it. */
+    TWIN(reachesSlide = false),
+
+    /** Round 7: chevrons marching along a curve into the slide tile, a target on it. */
+    TRAIL(reachesSlide = false),
+
+    /** Round 7: a touch point gliding over into the slide tile, again and again. */
+    FINGER(reachesSlide = false),
+
+    /** Round 9: the long tile stops early and a solid band, as wide as it, slants up into the slide tile. */
+    BEND(reachesSlide = false),
 }
