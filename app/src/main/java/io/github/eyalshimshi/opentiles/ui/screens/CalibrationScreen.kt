@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.changedToDown
@@ -232,6 +233,7 @@ private fun LookAndListen(currentOffset: Int, onUse: (Int) -> Unit) {
         Modifier
             .fillMaxWidth()
             .height(240.dp)
+            .clipToBounds()
             .border(1.dp, accent.copy(alpha = 0.4f)),
     ) {
         val now = frame
