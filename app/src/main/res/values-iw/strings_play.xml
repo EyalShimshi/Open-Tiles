@@ -44,7 +44,8 @@
 
     <!-- עשרה מראות לחיבור בין אריח ארוך לאריח ההחלקה (סבב 10) -->
     <string name="settings_slide_look">מראה ההחלקות</string>
-    <string name="settings_slide_look_summary">עשר דרכים לצייר אריח ארוך שנגמר בהחלקה: הוא מגיע עד האריח הבא, וזה מה שמחבר ביניהם. עכשיו: %1$s. ספרו לנו מה הכי טוב.</string>
+    <string name="settings_slide_look_summary">עכשיו: %1$s. עשר דרכים לצייר אריח ארוך שנגמר בהחלקה; הקישו כדי לראות את כולן בפעולה ולבחור את הטובה ביותר.</string>
+    <string name="slide_look_intro">כל אחת מראה החלקה כמו שהמשחק מצייר אותה: האריח הארוך מגיע עד האריח הבא, והמראה מחבר ביניהם. הקישו על אחת כדי להשתמש בה, ואז ספרו לנו מה הכי טוב.</string>
     <string name="slide_look_number">%1$d · %2$s</string>
     <string name="slide_look_ramp">רמפה</string>
     <string name="slide_look_hook">וו</string>

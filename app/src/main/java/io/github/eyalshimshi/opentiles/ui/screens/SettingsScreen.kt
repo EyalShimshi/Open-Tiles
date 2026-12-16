@@ -19,7 +19,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -34,7 +36,6 @@ import io.github.eyalshimshi.opentiles.data.TileSpeed
 import io.github.eyalshimshi.opentiles.data.UpdateRules
 import io.github.eyalshimshi.opentiles.game.Timing
 import io.github.eyalshimshi.opentiles.R
-import io.github.eyalshimshi.opentiles.ui.board.SlideLook
 import io.github.eyalshimshi.opentiles.ui.components.ChoiceRow
 import io.github.eyalshimshi.opentiles.ui.components.ClickRow
 import io.github.eyalshimshi.opentiles.ui.components.NeonButton
@@ -53,6 +54,14 @@ import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -> Unit, onCalibrate: () -> Unit) {
+    // The slide looks play on a page of their own, so this one stays still (round 10).
+    var choosingLook by rememberSaveable { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    if (choosingLook) {
+        BackHandler { choosingLook = false }
+        SlideLookScreen(settings.slideLook, viewModel::setSlideLook) { choosingLook = false }
+        return
+    }
     BackHandler(onBack = onBack)
     val uriHandler = LocalUriHandler.current
     val songs by viewModel.songs.collectAsStateWithLifecycle()
@@ -62,7 +71,7 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = 16.dp),
         ) {
             SettingsGroup(stringResource(R.string.settings_game)) {
@@ -135,7 +144,11 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                     onClick = viewModel::openDesigns,
                 )
                 RowDivider()
-                SlideLookRow(settings.slideLook, viewModel::setSlideLook)
+                ClickRow(
+                    title = stringResource(R.string.settings_slide_look),
+                    summary = stringResource(R.string.settings_slide_look_summary, stringResource(slideLookName(settings.slideLook))),
+                    onClick = { choosingLook = true },
+                )
                 RowDivider()
                 SwitchRow(
                     title = stringResource(R.string.settings_effects),
@@ -343,23 +356,4 @@ private fun speedName(speed: TileSpeed): Int = when (speed) {
     TileSpeed.SLOWER -> R.string.speed_slower
     TileSpeed.NORMAL -> R.string.speed_normal
     TileSpeed.FASTER -> R.string.speed_faster
-}
-
-/** Ten ways to draw where a long tile meets its slide tile (round 10), each playing, to pick from. */
-@Composable
-private fun SlideLookRow(look: SlideLook, onSelect: (SlideLook) -> Unit) {
-    Column(Modifier.padding(vertical = 14.dp)) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            Text(stringResource(R.string.settings_slide_look), style = MaterialTheme.typography.titleMedium, color = Neon.Text)
-            Text(
-                stringResource(R.string.settings_slide_look_summary, stringResource(slideLookName(look))),
-                style = MaterialTheme.typography.bodySmall,
-                color = Neon.TextMuted,
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        val design = LocalDesign.current
-        val skin = remember(design) { design.board.forSong(null, design.neon) }
-        SlideLookPicker(skin, look, onSelect)
-    }
 }

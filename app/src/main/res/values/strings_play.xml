@@ -43,7 +43,8 @@
 
     <!-- Ten looks for where a long tile meets its slide tile (round 10) -->
     <string name="settings_slide_look">Slides look</string>
-    <string name="settings_slide_look_summary">Ten ways to draw a long tile that ends in a slide: it reaches the next tile, and this joins them. Now: %1$s. Tell us which is best.</string>
+    <string name="settings_slide_look_summary">Now: %1$s. Ten ways to draw a long tile that ends in a slide; tap to see them all playing, and pick the best.</string>
+    <string name="slide_look_intro">Each plays a slide as the game draws it: the long tile reaches the next tile, and the look joins them. Tap one to use it, then tell us which is best.</string>
     <string name="slide_look_number">%1$d · %2$s</string>
     <string name="slide_look_ramp">Ramp</string>
     <string name="slide_look_hook">Hook</string>

@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +40,8 @@ import io.github.eyalshimshi.opentiles.ui.board.BoardSkin
 import io.github.eyalshimshi.opentiles.ui.board.LongTileState
 import io.github.eyalshimshi.opentiles.ui.board.SlideLook
 import io.github.eyalshimshi.opentiles.ui.components.NeonButton
+import io.github.eyalshimshi.opentiles.ui.components.NeonTopBar
+import io.github.eyalshimshi.opentiles.ui.theme.LocalDesign
 import io.github.eyalshimshi.opentiles.ui.theme.LocalNeon
 import io.github.eyalshimshi.opentiles.ui.theme.Neon
 import kotlin.math.max
@@ -68,42 +72,54 @@ internal fun SlidePreview(skin: BoardSkin, look: SlideLook, modifier: Modifier) 
 }
 
 /**
- * The ten slide looks side by side (round 10, Settings → Look), each playing the tutorial's loop,
- * numbered so the player can say which is best; tap one to use it.
+ * The ten slide looks (round 10, Settings → Look → Slides look), on a page of their own so the
+ * settings stay still: each plays the tutorial's loop, numbered so the player can say which is
+ * best; tap one to use it. Only the ones in sight play.
  */
 @Composable
-internal fun SlideLookPicker(skin: BoardSkin, selected: SlideLook, onSelect: (SlideLook) -> Unit, modifier: Modifier = Modifier) {
+internal fun SlideLookScreen(selected: SlideLook, onSelect: (SlideLook) -> Unit, onClose: () -> Unit) {
+    val design = LocalDesign.current
+    val skin = remember(design) { design.board.forSong(null, design.neon) }
     val density = LocalDensity.current.density
     val painter = remember(skin, density) { BoardPainter(skin, density) }
     val clock = rememberLoopClock()
     val accent = LocalNeon.current.accent
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = modifier,
-    ) {
-        itemsIndexed(SlideLook.entries, key = { _, look -> look.name }) { index, look ->
-            val chosen = look == selected
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .width(PREVIEW_WIDTH.dp)
-                    .selectable(selected = chosen, role = Role.RadioButton, onClick = { onSelect(look) }),
-            ) {
-                Canvas(
-                    Modifier
-                        .size(PREVIEW_WIDTH.dp, PREVIEW_HEIGHT.dp)
-                        .border(if (chosen) 2.dp else 1.dp, if (chosen) accent else skin.colors.laneLine),
+    Column(Modifier.fillMaxSize()) {
+        NeonTopBar(stringResource(R.string.settings_slide_look), onClose)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+        ) {
+            item(key = "intro", span = { GridItemSpan(maxLineSpan) }) {
+                Text(stringResource(R.string.slide_look_intro), style = MaterialTheme.typography.bodyMedium, color = Neon.TextMuted)
+            }
+            itemsIndexed(SlideLook.entries, key = { _, look -> look.name }) { index, look ->
+                val chosen = look == selected
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.selectable(selected = chosen, role = Role.RadioButton, onClick = { onSelect(look) }),
                 ) {
-                    clipRect { drawTutorial(painter, (clock.longValue % LOOP_MS).toDouble(), look) }
+                    Canvas(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(PREVIEW_HEIGHT.dp)
+                            .border(if (chosen) 2.dp else 1.dp, if (chosen) accent else skin.colors.laneLine),
+                    ) {
+                        clipRect { drawTutorial(painter, (clock.longValue % LOOP_MS).toDouble(), look) }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        stringResource(R.string.slide_look_number, index + 1, stringResource(slideLookName(look))),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (chosen) accent else Neon.Text,
+                        textAlign = TextAlign.Center,
+                    )
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.slide_look_number, index + 1, stringResource(slideLookName(look))),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (chosen) accent else Neon.TextMuted,
-                    textAlign = TextAlign.Center,
-                )
             }
         }
     }
@@ -191,6 +207,5 @@ private const val RISE_MS = 90.0
 private const val ROWS = 4.25f
 private const val LINE = 0.75f
 
-/** The picker's previews, in dp. */
-private const val PREVIEW_WIDTH = 104
-private const val PREVIEW_HEIGHT = 156
+/** The slide looks' previews are this tall, in dp. */
+private const val PREVIEW_HEIGHT = 170

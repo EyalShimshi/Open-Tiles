@@ -304,13 +304,6 @@ check_no_crash "after Tap Studio"
 echo "Opening Tile Lab"
 tap_when_shown "Settings" 10 "The home screen showed no Settings button"
 sleep 2
-# On the way: the ten slide looks, each playing (round 10).
-tap_scrolling_to "Slides look" "The settings showed no Slides look row" 10
-sleep 1.5
-screenshot slide-looks
-adb shell input swipe $((screen_width * 3 / 4)) $((screen_height * 6 / 10)) $((screen_width / 8)) $((screen_height * 6 / 10)) 500
-sleep 1.2
-screenshot slide-looks-more
 tap_scrolling_to "Tile Lab" "The settings showed no Tile Lab" 10
 tap_when_shown "WATCH DEMO" 20 "Tile Lab showed no Watch demo button for its song"
 sleep 8
@@ -358,6 +351,13 @@ echo "Trying another design"
   sleep 2
   check_no_crash "after choosing the Classic design"
   screenshot design-classic
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  # The ten slide looks play on their own page (round 10), just below Design: opened and left without scrolling it.
+  tap_scrolling_to "Slides look" "The settings showed no Slides look row" 4
+  sleep 3
+  check_no_crash "on the slide looks page"
+  screenshot slide-looks
   adb shell input keyevent KEYCODE_BACK
   sleep 2
   adb shell input keyevent KEYCODE_BACK
