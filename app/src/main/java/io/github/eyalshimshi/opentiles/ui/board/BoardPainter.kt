@@ -1,5 +1,6 @@
 package io.github.eyalshimshi.opentiles.ui.board
 
+import io.github.eyalshimshi.opentiles.data.SlideStyle
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -248,14 +249,14 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
         paintHoldFlash(this@BoardPainter, left, top, width, height, alpha)
     }
 
-    /** A slide tile's mark on a waiting tile: chevrons pointing the way the finger slides in ([direction] 1: rightward). */
-    fun DrawScope.drawSlideMark(left: Float, top: Float, width: Float, height: Float, direction: Float) {
-        paintSlideMark(this@BoardPainter, left, top, width, height, direction)
+    /** A slide tile's mark on a waiting tile in [lane], in [style] ([direction] 1: the finger slides in rightward). */
+    fun DrawScope.drawSlideMark(left: Float, top: Float, width: Float, height: Float, direction: Float, style: SlideStyle = SlideStyle.BAND, lane: Int = 0) {
+        paintSlideMark(this@BoardPainter, left, top, width, height, direction, style, lane.coerceIn(0, LANES - 1))
     }
 
-    /** Where a long tile in [fromLane] turns into its slide tile in [toLane], at [joinY]: a slanted band with chevrons. */
-    fun DrawScope.drawSlideLink(fromLane: Int, toLane: Int, joinY: Float, rowHeight: Float, laneWidth: Float) {
-        paintSlideLink(this@BoardPainter, fromLane.coerceIn(0, LANES - 1), toLane.coerceIn(0, LANES - 1), joinY, rowHeight, laneWidth)
+    /** Where a long tile in [fromLane] turns into its slide tile in [toLane], at [joinY], in [style] (animated ones by [timeMs]). */
+    fun DrawScope.drawSlideLink(fromLane: Int, toLane: Int, joinY: Float, rowHeight: Float, laneWidth: Float, style: SlideStyle = SlideStyle.BAND, timeMs: Double = 0.0) {
+        paintSlideLink(this@BoardPainter, fromLane.coerceIn(0, LANES - 1), toLane.coerceIn(0, LANES - 1), joinY, rowHeight, laneWidth, style, timeMs)
     }
     /** The line where tiles are hit; [pulse] from 0 to 1 on the beat (0 with effects off). */
     fun DrawScope.drawHitLine(lineY: Float, pulse: Float) {

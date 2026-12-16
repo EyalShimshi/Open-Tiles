@@ -1,47 +1,54 @@
 package io.github.eyalshimshi.opentiles.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.eyalshimshi.opentiles.BuildConfig
-import io.github.eyalshimshi.opentiles.R
-import io.github.eyalshimshi.opentiles.game.Timing
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.data.DesignIds
 import io.github.eyalshimshi.opentiles.data.SettingsRepository
+import io.github.eyalshimshi.opentiles.data.SlideStyle
 import io.github.eyalshimshi.opentiles.data.TileSpeed
 import io.github.eyalshimshi.opentiles.data.UpdateRules
-import io.github.eyalshimshi.opentiles.ui.MainViewModel
+import io.github.eyalshimshi.opentiles.game.Timing
+import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.ui.components.ChoiceRow
 import io.github.eyalshimshi.opentiles.ui.components.ClickRow
 import io.github.eyalshimshi.opentiles.ui.components.NeonButton
+import io.github.eyalshimshi.opentiles.ui.components.NeonChip
 import io.github.eyalshimshi.opentiles.ui.components.NeonSlider
 import io.github.eyalshimshi.opentiles.ui.components.NeonTopBar
+import io.github.eyalshimshi.opentiles.ui.components.reportProblemUrl
 import io.github.eyalshimshi.opentiles.ui.components.REPOSITORY_URL
 import io.github.eyalshimshi.opentiles.ui.components.RowDivider
 import io.github.eyalshimshi.opentiles.ui.components.SettingsGroup
 import io.github.eyalshimshi.opentiles.ui.components.SwitchRow
-import io.github.eyalshimshi.opentiles.ui.components.reportProblemUrl
+import io.github.eyalshimshi.opentiles.ui.MainViewModel
 import io.github.eyalshimshi.opentiles.ui.theme.LocalDesign
 import io.github.eyalshimshi.opentiles.ui.theme.Neon
 import kotlin.math.roundToInt
@@ -72,6 +79,13 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                 }
                 RowDivider()
                 AccuracyRow(settings.accuracy, viewModel::setAccuracy)
+                RowDivider()
+                SwitchRow(
+                    title = stringResource(R.string.settings_follow_taps),
+                    summary = stringResource(R.string.settings_follow_taps_summary),
+                    checked = settings.followTaps,
+                    onChange = viewModel::setFollowTaps,
+                )
                 RowDivider()
                 ChoiceRow(
                     title = stringResource(R.string.settings_speed),
@@ -122,6 +136,8 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                     summary = stringResource(R.string.settings_design_summary, stringResource(LocalDesign.current.name), DesignIds.ALL.size - 1),
                     onClick = viewModel::openDesigns,
                 )
+                RowDivider()
+                SlideStyleRow(settings.slideStyle, viewModel::setSlideStyle)
                 RowDivider()
                 SwitchRow(
                     title = stringResource(R.string.settings_effects),
@@ -204,10 +220,77 @@ private fun OffsetRow(offsetMs: Int, onChange: (Int) -> Unit) {
             step = OFFSET_STEP,
             description = value,
         )
+        Spacer(Modifier.height(10.dp))
+        // Exact steps, for a value you know (GitHub #10).
+        OffsetSteps(offsetMs, onChange)
     }
 }
 
-private const val OFFSET_STEP = 5f
+/** Buttons that move the timing offset by 10 or 1 ms. */
+@Composable
+internal fun OffsetSteps(offsetMs: Int, onChange: (Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        for (step in listOf(-10, -1, 1, 10)) {
+            val label = if (step > 0) "+$step" else "\u2212${-step}"
+            NeonChip(
+                text = label,
+                selected = false,
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClickLabel = label) {
+                        onChange((offsetMs + step).coerceIn(SettingsRepository.MIN_OFFSET_MS, SettingsRepository.MAX_OFFSET_MS))
+                    },
+            )
+        }
+    }
+}
+
+/** How slides are drawn (round 7: several to try), with the tutorial's loop in the chosen look. */
+@Composable
+private fun SlideStyleRow(style: SlideStyle, onChange: (SlideStyle) -> Unit) {
+    val design = LocalDesign.current
+    val skin = remember(design) { design.board.forSong(null, design.neon) }
+    Column(Modifier.padding(16.dp)) {
+        Text(stringResource(R.string.settings_slide_style), style = MaterialTheme.typography.bodyLarge, color = Neon.Text)
+        Spacer(Modifier.height(2.dp))
+        Text(stringResource(slideStyleSummary(style)), style = MaterialTheme.typography.bodyMedium, color = Neon.TextMuted)
+        Spacer(Modifier.height(10.dp))
+        for (row in SlideStyle.entries.chunked(3)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                for (option in row) {
+                    val name = stringResource(slideStyleName(option))
+                    NeonChip(
+                        text = name,
+                        selected = option == style,
+                        modifier = Modifier
+                            .weight(1f)
+                            .selectable(selected = option == style, role = Role.RadioButton) { onChange(option) },
+                    )
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        SlidePreview(skin, style, Modifier.fillMaxWidth().height(200.dp))
+    }
+}
+
+private fun slideStyleName(style: SlideStyle): Int = when (style) {
+    SlideStyle.BAND -> R.string.slide_style_band
+    SlideStyle.ELBOW -> R.string.slide_style_elbow
+    SlideStyle.TWIN -> R.string.slide_style_twin
+    SlideStyle.TRAIL -> R.string.slide_style_trail
+    SlideStyle.FINGER -> R.string.slide_style_finger
+}
+
+private fun slideStyleSummary(style: SlideStyle): Int = when (style) {
+    SlideStyle.BAND -> R.string.slide_style_band_summary
+    SlideStyle.ELBOW -> R.string.slide_style_elbow_summary
+    SlideStyle.TWIN -> R.string.slide_style_twin_summary
+    SlideStyle.TRAIL -> R.string.slide_style_trail_summary
+    SlideStyle.FINGER -> R.string.slide_style_finger_summary
+}
+
+private const val OFFSET_STEP = 1f
 
 @Composable
 private fun LivesRow(lives: Int, onChange: (Int) -> Unit) {

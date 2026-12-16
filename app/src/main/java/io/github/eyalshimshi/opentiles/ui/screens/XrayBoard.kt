@@ -81,7 +81,7 @@ internal class XrayText(val measurer: TextMeasurer, sectionNames: List<String>, 
 internal fun DrawScope.drawXray(controller: GameController, xray: Xray, ink: Ink, text: XrayText) {
     val width = size.width
     val height = size.height
-    val lineY = height * GameController.LINE_POSITION
+    val lineY = height * controller.lineShare
     val pxPerMs = (height / controller.msOnBoard).toFloat()
     val clock = controller.clock
     val scroll = controller.scroll

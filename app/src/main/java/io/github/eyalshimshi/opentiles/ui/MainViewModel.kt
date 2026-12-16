@@ -16,6 +16,7 @@ import io.github.eyalshimshi.opentiles.data.AppUpdates
 import io.github.eyalshimshi.opentiles.data.FoundSong
 import io.github.eyalshimshi.opentiles.data.MusicScanner
 import io.github.eyalshimshi.opentiles.data.NeonColor
+import io.github.eyalshimshi.opentiles.data.SlideStyle
 import io.github.eyalshimshi.opentiles.data.Song
 import io.github.eyalshimshi.opentiles.data.TileSpeed
 import io.github.eyalshimshi.opentiles.data.UpdateRules
@@ -408,6 +409,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setLives(value: Int) = container.settings.setLives(value)
 
     fun setAccuracy(value: Int) = container.settings.setAccuracy(value)
+
+    fun setFollowTaps(value: Boolean) = container.settings.setFollowTaps(value)
+
+    fun setSlideStyle(value: SlideStyle) = container.settings.setSlideStyle(value)
+
+    fun slideTutorialSeen() = container.settings.setSlideTutorialSeen()
     fun setVibration(value: Boolean) = container.settings.setVibration(value)
 
     fun setAutoUpdateCheck(value: Boolean) {
@@ -450,8 +457,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startGame(song: Song, chart: Chart, sheet: Sheet, level: Level, demo: Boolean) {
-        val current = settings.value ?: return
+        // Played again from the pause or failure panel, the new game starts where the old one left the line.
+        val learned = (screenState.value as? Screen.Game)?.controller?.learnedLine
         closeGame()
+        val saved = settings.value ?: return
+        val current = if (learned != null) saved.copy(linePosition = learned) else saved
         val controller = GameController(
             context = getApplication<Application>(),
             song = song,
@@ -475,6 +485,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onFinished(song: Song, sheet: Sheet, result: GameResult, demo: Boolean) {
+        (screenState.value as? Screen.Game)?.let { keepLine(it.controller) }
         if (demo) {
             leaveGame()
             return
@@ -483,9 +494,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         screenState.value = Screen.Results(song, sheet, result, newBest)
     }
 
+    /** The next game starts with the line where this one left it (round 7). */
+    private fun keepLine(controller: GameController) {
+        controller.learnedLine?.let { container.settings.setLinePosition(it) }
+    }
+
     private fun closeGame() {
         when (val current = screenState.value) {
-            is Screen.Game -> current.controller.close()
+            is Screen.Game -> {
+                keepLine(current.controller)
+                current.controller.close()
+            }
             is Screen.Studio -> current.controller.close()
             else -> Unit
         }

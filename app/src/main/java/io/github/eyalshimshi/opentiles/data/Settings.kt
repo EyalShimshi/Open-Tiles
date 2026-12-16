@@ -25,6 +25,15 @@ enum class NeonColor(val argb: Int, val partner: Int) {
     BLUE(0xFF3D8BFF.toInt(), 0xFFB6FF1A.toInt()),
 }
 
+/**
+ * How a long tile followed by a slide tile is drawn (round 7: several to try, the owner picks one).
+ * BAND: a slanted band with chevrons (round 5); ELBOW: the long tile's line bends into the next
+ * lane and ends in an arrowhead on the slide tile; TWIN: the slide tile drawn as part of the long
+ * tile, one stepped piece; TRAIL: chevrons marching along a curve into the slide tile; FINGER: a
+ * touch point on the long tile's top that glides over to the slide tile, again and again.
+ */
+enum class SlideStyle { BAND, ELBOW, TWIN, TRAIL, FINGER }
+
 /** How fast tiles fall: a factor on each difficulty's fall time. */
 enum class TileSpeed(val factor: Float) { SLOWER(1.25f), NORMAL(1f), FASTER(0.8f) }
 
@@ -59,6 +68,13 @@ data class AppSettings(
     val vibration: Boolean = true,
     /** Once a day, ask GitHub whether a newer Open Tiles is out (D-51); off, the app never goes online by itself. */
     val autoUpdateCheck: Boolean = true,
+    /** The line moves to where the player taps (round 7), and [linePosition] is where it was left. */
+    val followTaps: Boolean = true,
+    val linePosition: Float = SettingsRepository.DEFAULT_LINE,
+    /** How slides are drawn. */
+    val slideStyle: SlideStyle = SlideStyle.ELBOW,
+    /** The slide tutorial was shown (before the first level with slides). */
+    val slideTutorialSeen: Boolean = false,
 )
 
 
@@ -90,6 +106,10 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val ACCURACY = "accuracy"
         const val VIBRATION = "vibration"
         const val AUTO_UPDATE_CHECK = "auto_update_check"
+        const val FOLLOW_TAPS = "follow_taps"
+        const val LINE_POSITION = "line_position"
+        const val SLIDE_STYLE = "slide_style"
+        const val SLIDE_TUTORIAL = "slide_tutorial_seen"
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -113,6 +133,10 @@ class SettingsRepository(private val prefs: SharedPreferences) {
                 accuracy = p.getInt(Keys.ACCURACY, DEFAULT_ACCURACY).coerceIn(0, MAX_ACCURACY),
                 vibration = p.getBoolean(Keys.VIBRATION, true),
                 autoUpdateCheck = p.getBoolean(Keys.AUTO_UPDATE_CHECK, true),
+                followTaps = p.getBoolean(Keys.FOLLOW_TAPS, true),
+                linePosition = p.getFloat(Keys.LINE_POSITION, DEFAULT_LINE),
+                slideStyle = p.getString(Keys.SLIDE_STYLE, null).toEnum(SlideStyle.ELBOW),
+                slideTutorialSeen = p.getBoolean(Keys.SLIDE_TUTORIAL, false),
             )
         }
         .distinctUntilChanged()
@@ -150,6 +174,19 @@ class SettingsRepository(private val prefs: SharedPreferences) {
     }
 
     fun setAutoUpdateCheck(value: Boolean) = putBoolean(Keys.AUTO_UPDATE_CHECK, value)
+
+    /** Off, the line goes back to its usual place. */
+    fun setFollowTaps(value: Boolean) {
+        prefs.edit().putBoolean(Keys.FOLLOW_TAPS, value).remove(Keys.LINE_POSITION).apply()
+    }
+
+    fun setLinePosition(value: Float) {
+        prefs.edit().putFloat(Keys.LINE_POSITION, value).apply()
+    }
+
+    fun setSlideStyle(value: SlideStyle) = putString(Keys.SLIDE_STYLE, value.name)
+
+    fun setSlideTutorialSeen() = putBoolean(Keys.SLIDE_TUTORIAL, true)
 
     /** Whether the daily update check is on, as it is now (read as the app comes to the screen). */
     fun autoUpdateCheck(): Boolean = prefs.getBoolean(Keys.AUTO_UPDATE_CHECK, true)
@@ -191,11 +228,14 @@ class SettingsRepository(private val prefs: SharedPreferences) {
 
     companion object {
         const val MIN_OFFSET_MS = -300
-        const val MAX_OFFSET_MS = 300
+        /** Bluetooth headphones can be this late (GitHub #10). */
+        const val MAX_OFFSET_MS = 500
         const val MAX_VOLUME = 100
         const val MAX_LIVES = 9
         const val MAX_ACCURACY = 100
         const val DEFAULT_ACCURACY = 50
+        /** The line's usual place, a share of the board's height from the top. */
+        const val DEFAULT_LINE = 0.75f
     }
 }
 

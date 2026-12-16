@@ -59,7 +59,7 @@ import kotlin.random.Random
 object ChartGenerator {
 
     /** Raise when the charts change, so that stored charts are made again. */
-    const val VERSION = 9
+    const val VERSION = 10
 
     /** The four levels, each made with its own tuning from [tunings]. */
     fun generate(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tunings: LevelTunings = LevelTunings()): Chart =
@@ -1369,8 +1369,8 @@ private class SongMap(
          * [START_EXCITEMENT]; later parts dip at most [MAX_SPEED_DIP] below the highest so far;
          * parts this close in intensity count as alike.
          */
-        const val SPEED_RANGE = 0.1
-        const val MAX_SPEED_RANGE = 0.2
+        const val SPEED_RANGE = 0.2
+        const val MAX_SPEED_RANGE = 0.35
         const val SPEED_ENERGY = 0.65
         const val START_EXCITEMENT = 0.25
         const val MAX_SPEED_DIP = 0.3

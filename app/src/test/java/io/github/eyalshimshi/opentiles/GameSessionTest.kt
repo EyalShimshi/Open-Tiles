@@ -9,6 +9,7 @@ import io.github.eyalshimshi.opentiles.game.SmoothClock
 import io.github.eyalshimshi.opentiles.game.SpeedPoint
 import io.github.eyalshimshi.opentiles.game.Tile
 import io.github.eyalshimshi.opentiles.play.holdTicksBy
+import io.github.eyalshimshi.opentiles.ui.screens.tapOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -135,6 +136,37 @@ class GameSessionTest {
         assertNull(early2.move(7, 1, 1250.0, touchBeat = 2.5))
         assertTrue("letting go that early ends a Classic game", early2.failure != null)
         assertNull("and the slide tile isn't judged", early2.judgementOf(1))
+    }
+
+    @Test
+    fun aLongTilePressedAboveTheLineEndsWhereItsLightMeetsItsEnd() {
+        // The long tile at beat 4 lasts 1.6 beats: from 2000 to 2800 ms. Pressed 150 ms early with
+        // the finger 0.3 beats up the tile (at 2150 ms), it is held to its end 300 ms sooner.
+        val early = session(classic = false)
+        assertEquals(Judgement.GOOD, early.press(2, 5, 1850.0, touchBeat = 4.3)?.judgement)
+        assertEquals(2150.0, early.contactMs(2), 1e-9)
+        assertEquals(2500.0, early.holdEndMs(2), 1e-9)
+        early.release(5, 2400.0)
+        assertFalse("let go as its light meets its end, it is held to the end", early.isBroken(2))
+        assertEquals(1, early.result().perfect + early.result().great + early.result().good)
+
+        val held = session(classic = false)
+        held.press(2, 5, 1850.0, touchBeat = 4.3)
+        held.update(2520.0)
+        assertFalse("kept down, it ends by itself there", held.isHolding(2))
+
+        val onTheLine = session(classic = false)
+        onTheLine.press(2, 5, 2010.0, touchBeat = 4.02)
+        assertEquals("pressed on the line, it ends at its end", 2800.0, onTheLine.holdEndMs(2), 1.0)
+    }
+
+    @Test
+    fun tapCalibrationKeepsLongDelaysPositive() {
+        val beat = 1000.0 + 6 * 750.0
+        assertEquals("a tap 300 ms after a click is late, not early (GitHub #10)", 300.0, tapOffset(beat + 300.0)!!, 1e-9)
+        assertEquals(480.0, tapOffset(beat + 480.0)!!, 1e-9)
+        assertEquals(-100.0, tapOffset(beat - 100.0)!!, 1e-9)
+        assertNull("the count-in doesn't count", tapOffset(1000.0 + 750.0))
     }
 
     @Test

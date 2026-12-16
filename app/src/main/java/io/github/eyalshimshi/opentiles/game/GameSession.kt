@@ -3,6 +3,7 @@ package io.github.eyalshimshi.opentiles.game
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** How well a tile was hit, and the points it gives (as in Magic Tiles 3: 3, 2 or 1). */
@@ -81,10 +82,14 @@ data class GameResult(
  *
  * A slide tile starts where a long tile ends, in the lane beside it: the finger keeping the long
  * tile can slide into it ([move]), or it can be tapped.
+ *
+ * A long tile may be pressed anywhere on it (round 7): its light rises from the finger, and it is
+ * held to its end when the part under the finger has scrolled by its whole length ([holdEnds]):
+ * pressed above the line (early), it ends that much earlier; pressed on the line, at its end.
  */
 class GameSession(
     val tiles: List<Tile>,
-    clock: BeatClock,
+    private val clock: BeatClock,
     private val tileBeats: Double,
     private val classic: Boolean,
     /** Mistakes a Classic game survives, plus one. */
@@ -93,8 +98,11 @@ class GameSession(
     accuracy: Int = 0,
     /** How much longer (beats) the board draws long tiles than they last: a tap there is on the tile's picture, never a mistake. */
     private val drawnLeadBeats: Double = 0.0,
+    /** How the board scrolls ([ScrollMap]), so a long tile pressed away from the line ends where its light meets its end. */
+    private val scroll: ScrollMap? = null,
 ) {
-    private val strictness = accuracy.coerceIn(0, Timing.MAX_ACCURACY) / Timing.MAX_ACCURACY.toDouble()
+    // A gentle curve (round 7): 50% is a touch looser than halfway (a window of 0.58 rows, not 0.55).
+    private val strictness = (accuracy.coerceIn(0, Timing.MAX_ACCURACY) / Timing.MAX_ACCURACY.toDouble()).pow(STRICTNESS_CURVE)
 
     /** At full accuracy a tap must be on the tile; time alone doesn't hit it. */
     private val touchOnly = strictness >= 1.0
@@ -135,6 +143,9 @@ class GameSession(
             }
         }
     }
+    /** For each long tile once pressed: where it was pressed (song time of the point under the finger) and when it is held to its end. */
+    private val contacts = DoubleArray(tiles.size) { times[it] }
+    private val holdEnds = ends.copyOf()
     private val judgements = arrayOfNulls<Judgement>(tiles.size)
     private val judgedTimes = DoubleArray(tiles.size) { Double.NaN }
     private val holds = ByteArray(tiles.size)
@@ -187,6 +198,12 @@ class GameSession(
     /** A long tile that was let go before its end. */
     fun isBroken(index: Int): Boolean = holds[index] == BROKEN
 
+    /** Where long tile [index] was pressed: the song time of the point that was under the finger (its start before it is pressed). */
+    fun contactMs(index: Int): Double = contacts[index]
+
+    /** When long tile [index] counts as held to its end (its end, until it is pressed away from the line). */
+    fun holdEndMs(index: Int): Double = holdEnds[index]
+
     /** The slide tile that starts where long tile [index] ends, or -1. */
     fun slideAfter(index: Int): Int = slides[index]
 
@@ -203,7 +220,7 @@ class GameSession(
         if (failure != null) return null
         var index = if (classic) lowestRow(lane, neighbor, timeMs, touchBeat) else reachable(lane, timeMs, touchBeat)
         if (index < 0 && !classic && neighbor >= 0) index = reachable(neighbor, timeMs, touchBeat)
-        if (index >= 0) return hit(index, pointer, timeMs)
+        if (index >= 0) return hit(index, pointer, timeMs, touchBeat)
         if (isWrongTap(lane, neighbor, timeMs, touchBeat)) wrongTap(lane, timeMs, touchBeat)
         return null
     }
@@ -221,19 +238,19 @@ class GameSession(
         if (slide < 0 || tiles[slide].lane != lane) return null
         if (held != null) {
             holding.remove(pointer)
-            if (timeMs >= ends[held] - max(Timing.HOLD_GRACE.toDouble(), windowMs)) completeHold(held) else letGo(held, timeMs)
+            if (timeMs >= holdEnds[held] - max(Timing.HOLD_GRACE.toDouble(), windowMs)) completeHold(held) else letGo(held, timeMs)
         }
         sliding.remove(pointer)
         if (failure != null) return null
         if (judgements[slide] != null || !(inTime(slide, timeMs) || covers(slide, touchBeat))) return null
-        return hit(slide, pointer, timeMs)
+        return hit(slide, pointer, timeMs, touchBeat)
     }
 
     /** A finger went up: ends the hold it was keeping, with a bonus if held (nearly) to the end. */
     fun release(pointer: Long, timeMs: Double) {
         sliding.remove(pointer)
         val index = holding.remove(pointer) ?: return
-        if (timeMs >= ends[index] - Timing.HOLD_GRACE) completeHold(index) else letGo(index, timeMs)
+        if (timeMs >= holdEnds[index] - Timing.HOLD_GRACE) completeHold(index) else letGo(index, timeMs)
     }
 
     /** Long tile [index] let go of before its end at [timeMs]: no bonus, and where the floor is lava, a mistake. */
@@ -252,7 +269,7 @@ class GameSession(
             while (iterator.hasNext()) {
                 val entry = iterator.next()
                 val index = entry.value
-                if (timeMs >= ends[index]) {
+                if (timeMs >= holdEnds[index]) {
                     iterator.remove()
                     completeHold(index)
                     // The finger is still down: it may slide on into the slide tile.
@@ -428,7 +445,7 @@ class GameSession(
         return false
     }
 
-    private fun hit(index: Int, pointer: Long, timeMs: Double): TileEvent {
+    private fun hit(index: Int, pointer: Long, timeMs: Double, touchBeat: Double = Double.NaN): TileEvent {
         val offset = timeMs - times[index]
         val judgement = when {
             abs(offset) <= Timing.PERFECT -> Judgement.PERFECT
@@ -443,10 +460,25 @@ class GameSession(
         judge(index, judgement, timeMs)
         if (tiles[index].isHold) {
             holds[index] = HOLDING
+            pressedAt(index, timeMs, touchBeat)
             // One finger keeps one tile: a hold it was still keeping is let go.
             holding.put(pointer, index)?.let { previous -> letGo(previous, timeMs) }
         }
         return TileEvent(index, judgement, timeMs)
+    }
+
+    /**
+     * Long tile [index] pressed at [timeMs] with the finger at beat position [touchBeat] (NaN: on
+     * the line): the point under the finger, on the tile, is where its light rises from, and the
+     * tile is held to its end once the board has scrolled by the length from there to its end,
+     * at most [HOLD_SHIFT_SHARE] of its length earlier, or a window later, than its end.
+     */
+    private fun pressedAt(index: Int, timeMs: Double, touchBeat: Double) {
+        val tile = tiles[index]
+        val contact = if (touchBeat.isNaN()) timeMs.coerceIn(times[index], ends[index]) else clock.timeOf(touchBeat.coerceIn(tile.beat, tile.endBeat))
+        contacts[index] = contact
+        val end = if (scroll != null) scroll.timeAt(scroll.position(timeMs) + scroll.position(ends[index]) - scroll.position(contact)) else timeMs + ends[index] - contact
+        holdEnds[index] = end.coerceIn(ends[index] - HOLD_SHIFT_SHARE * (ends[index] - times[index]), ends[index] + windowMs)
     }
 
     private fun completeHold(index: Int) {
@@ -468,6 +500,9 @@ class GameSession(
     }
 
     companion object {
+        private const val STRICTNESS_CURVE = 1.2
+        /** A long tile pressed early ends at most this share of its length before its end. */
+        private const val HOLD_SHIFT_SHARE = 0.5
         private const val HOLDING: Byte = 1
         private const val DONE: Byte = 2
         private const val BROKEN: Byte = 3

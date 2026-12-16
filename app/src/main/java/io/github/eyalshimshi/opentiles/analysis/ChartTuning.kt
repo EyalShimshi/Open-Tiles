@@ -29,7 +29,7 @@ data class ChartTuning(
     val slides: Boolean = true,
     /** At most this many tiles a second in any stretch of the song, however busy it is (0: no cap, the level's own limits; GitHub #8). */
     val maxSpeed: Double = 0.0,
-    /** How much the board speeds up and slows down with the song's parts (0: one speed all through; 1: ± 10%). */
+    /** How much the board speeds up and slows down with the song's parts (0: one speed all through; 1: ± 20%). */
     val speedChanges: Double = 1.0,
     /** How much more intense bars get than calm ones, and how sparse quiet passages stay (0: the same everywhere). */
     val contrast: Double = 1.0,

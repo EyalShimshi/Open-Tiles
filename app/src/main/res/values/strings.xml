@@ -129,7 +129,7 @@
     <string name="lab_level_default_others">This level uses the tile maker\'s own settings; other levels have yours.</string>
     <string name="action_every_level">Use these settings on every level</string>
     <string name="lab_speed_changes">Speed changes</string>
-    <string name="lab_speed_changes_summary">How much the board speeds up with the song: slower at the start, faster in the exciting parts and toward the end (×1: about ±10%; 0: one speed all through).</string>
+    <string name="lab_speed_changes_summary">How much the board speeds up with the song: slower at the start, faster in the exciting parts and toward the end (×1: about ±20%; 0: one speed all through).</string>
     <string name="lab_max_speed">Max speed</string>
     <string name="lab_max_speed_summary">At most this many tiles a second anywhere in the song, so no part gets too fast for you. Off: the level\'s own limits.</string>
     <string name="lab_max_speed_off">Off</string>
@@ -235,6 +235,10 @@
 
     <!-- Calibration -->
     <string name="calibrate_title">Calibrate timing</string>
+    <string name="calibrate_mode_look">Look and listen</string>
+    <string name="calibrate_mode_tap">Tap along</string>
+    <string name="calibrate_look_body">Use the headphones or speaker you play with. A tile falls onto the line on every click. Move the setting until the line flashes exactly when you hear the click. Nothing to tap: your reaction doesn\'t count.</string>
+    <string name="calibrate_look_hint">Flash before the click: higher. Flash after the click: lower. If you know your delay, set it here exactly.</string>
     <string name="calibrate_body">Use the headphones or speaker you play with. A metronome plays; tap the square on every click, following the sound. The first four clicks are a count-in.</string>
     <string name="calibrate_tap">Tap</string>
     <string name="calibrate_done">Done</string>

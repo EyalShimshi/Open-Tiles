@@ -128,7 +128,7 @@
     <string name="lab_level_default_others">הרמה הזאת משתמשת בהגדרות של יוצר האריחים עצמו; לרמות אחרות יש הגדרות שלך.</string>
     <string name="action_every_level">אותן הגדרות לכל הרמות</string>
     <string name="lab_speed_changes">שינויי מהירות</string>
-    <string name="lab_speed_changes_summary">כמה הלוח מאיץ עם השיר: לאט יותר בהתחלה, מהר יותר בקטעים המרגשים ולקראת הסוף (×1: בערך ±10%; 0: מהירות אחת לאורך כל השיר).</string>
+    <string name="lab_speed_changes_summary">כמה הלוח מאיץ עם השיר: לאט יותר בהתחלה, מהר יותר בקטעים המרגשים ולקראת הסוף (×1: בערך ±20%; 0: מהירות אחת לאורך כל השיר).</string>
     <string name="lab_max_speed">מהירות מרבית</string>
     <string name="lab_max_speed_summary">לכל היותר כך וכך אריחים לשנייה בכל מקום בשיר, כדי ששום קטע לא יהיה מהיר מדי בשבילך. כבוי: המגבלות של הרמה עצמה.</string>
     <string name="lab_max_speed_off">כבוי</string>
@@ -234,6 +234,10 @@
 
     <!-- Calibration -->
     <string name="calibrate_title">כיול התזמון</string>
+    <string name="calibrate_mode_look">להסתכל ולהקשיב</string>
+    <string name="calibrate_mode_tap">להקיש בקצב</string>
+    <string name="calibrate_look_body">כדאי להשתמש באוזניות או ברמקול שמשחקים איתם. אריח נופל על הקו בכל תקתוק. מזיזים את ההגדרה עד שהקו מהבהב בדיוק כשהתקתוק נשמע. לא צריך להקיש: זמן התגובה שלך לא נספר.</string>
+    <string name="calibrate_look_hint">ההבהוב לפני התקתוק: להעלות. ההבהוב אחרי התקתוק: להוריד. אם יודעים את ההשהיה, אפשר לקבוע אותה כאן בדיוק.</string>
     <string name="calibrate_body">כדאי להשתמש באוזניות או ברמקול שמשחקים איתם. מטרונום מתנגן; יש להקיש על הריבוע בכל תקתוק, לפי הצליל. ארבעת התקתוקים הראשונים הם ספירה לפני ההתחלה.</string>
     <string name="calibrate_tap">הקשה</string>
     <string name="calibrate_done">מוכן</string>

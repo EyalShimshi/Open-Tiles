@@ -207,6 +207,14 @@ Classic mode: 1 to 9 lives (default 1, Piano Tiles' rule); a mistake takes one a
 - **Precision 50% by default; the floor is lava from 50%** (D-69).
 - **Smooth while songs are analyzed** (D-70); **Calibrate timing on the home screen** (D-71).
 
+### F-41 Round 7 (P0)
+- **The line follows your taps** (D-73), as in Magic Tiles; Settings switch.
+- **Long tiles pressed anywhere** (D-74): the light rises from the finger, and the tile ends where its light meets its end.
+- **Slides:** five looks to choose from, with a preview, and a tutorial before the first level with slides (D-75).
+- **Judgements under the score** (D-76).
+- **Calibration without reaction time, exact values, long delays** (D-77, GitHub #10).
+- **Speed ±20%**, precision 50% a touch looser (D-72).
+
 ## 7. Non-functional requirements
 
 | Area | Requirement |

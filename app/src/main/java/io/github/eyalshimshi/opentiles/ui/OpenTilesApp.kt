@@ -130,6 +130,7 @@ private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: Ap
             onRestart = viewModel::playAgain,
             onExit = viewModel::leaveGame,
             onXray = viewModel::setXray,
+            onSlideTutorialSeen = viewModel::slideTutorialSeen,
         )
         Screen.Scan -> {
             val scan by viewModel.scan.collectAsStateWithLifecycle()

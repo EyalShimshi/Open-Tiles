@@ -93,6 +93,7 @@ The hard part of a rhythm game is that the picture and the sound must agree.
 | Shared songs | `files/songs/<id>.<ext>` | Copies of songs shared from other apps |
 | Tap Studio takes | `files/takes/<id>.json` | All takes of a song, oldest first, written atomically |
 | Kept sounds | `files/sounds/<id>.bin` | What the analysis heard (`SongSoundsFile` v2: the 10 frame-feature arrays as 32-bit floats, the beat grid, the tracker's raw beats and downbeats, the attacks, loudness, peak, beat source; the grid is rebuilt from the raw beats when read, so grid fixes reach kept songs; a v1 file reads as nothing and the song is analyzed again); about 1 MB for 4 minutes; remade with the tiles |
+| Line and slides | SharedPreferences `open_tiles`: `follow_taps`, `line_position`, `slide_style`, `slide_tutorial_seen` | Where the line was left (round 7), the slide look, whether the slide tutorial was shown |
 | Tile Lab tuning | SharedPreferences `level_tunings` | `LevelTunings` (a `ChartTuning` per level) as JSON; absent when it is the default. The older `chart_tuning` (one for every level) is read once and carried over to every level |
 | Update check | SharedPreferences `updates` | When GitHub last answered, the last failed check, the newer release found (build, version, APK link and size, page), the build put off with *Later* (D-51) |
 | Tap Studio export | `cache/exports/open-tiles-taps-….json` | The newest export only; shared through `FileProvider` ([TUNING.md](TUNING.md)) |

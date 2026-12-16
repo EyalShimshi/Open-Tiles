@@ -49,8 +49,10 @@ internal class Ink(density: Float) {
  *
  * Long tiles show [GameController.HOLD_LEAD_ROWS] of a row longer than they last, and while one is
  * held it is lit from the finger up to a front that far ahead: the front meets the tile's end just
- * as the finger should let go, and the end's flash plays there (round 6). Only the picture changes;
- * when to press and let go doesn't.
+ * as the finger should let go, and the end's flash plays there (round 6). Since round 7 a long
+ * tile may be pressed anywhere on it: it is lit from where the finger is, and it ends when that
+ * light meets its end ([GameSession.holdEndMs]). The line itself follows where the player taps
+ * ([GameController.lineShare]).
  */
 internal fun DrawScope.drawBoard(
     controller: GameController,
@@ -63,7 +65,7 @@ internal fun DrawScope.drawBoard(
     val width = size.width
     val height = size.height
     val laneWidth = width / LANES
-    val lineY = height * GameController.LINE_POSITION
+    val lineY = height * controller.lineShare
     val pxPerMs = (height / controller.msOnBoard).toFloat()
     val nowMs = controller.drawnMs
     val clock = controller.clock
@@ -119,11 +121,13 @@ internal fun DrawScope.drawBoard(
                     }
                     // Pressed, the light reaches its front quickly, from the finger up.
                     val lit = if (state == LongTileState.HOLDING) holdLead * riseOf((nowMs - session.judgedAt(index)).toFloat()) else holdLead
-                    drawLongTile(tile.lane, left, top, bottom, tileWidth, headTop, lineY, rowHeight, state, effects, index, lit)
+                    // Held, it is lit from where the finger pressed it, wherever that is (round 7).
+                    val contactY = if (state == LongTileState.HOLDING) controller.contactShareOf(index) * height else lineY
+                    drawLongTile(tile.lane, left, top, bottom, tileWidth, headTop, contactY, rowHeight, state, effects, index, lit)
                 }
                 judgement == null -> {
                     drawTile(tile.lane, left, top, tileWidth, bottom - top, index)
-                    if (tile.slide) drawSlideMark(left, top, tileWidth, bottom - top, slideDirection(tile.lane))
+                    if (tile.slide) drawSlideMark(left, top, tileWidth, bottom - top, slideDirection(tile.lane), controller.slideStyle, tile.lane)
                 }
                 else -> drawHitTile(tile.lane, left, top, tileWidth, bottom - top, (nowMs - session.judgedAt(index)).toFloat(), effects, index)
             }
@@ -135,7 +139,7 @@ internal fun DrawScope.drawBoard(
     while (index < tiles.size && session.times[index] <= toMs) {
         val slide = session.slideAfter(index)
         if (slide >= 0 && session.judgementOf(slide) == null && !session.isBroken(index) && session.judgementOf(index) != Judgement.MISS) {
-            drawSlideLink(tiles[index].lane, tiles[slide].lane, yAt(session.ends[index]), rowHeight, laneWidth)
+            drawSlideLink(tiles[index].lane, tiles[slide].lane, yAt(session.ends[index]), rowHeight, laneWidth, controller.slideStyle, nowMs)
         }
         index++
     }
@@ -235,7 +239,7 @@ private fun DrawScope.drawStrikes(
         if (index < 0 || !controller.session.isHolding(index)) continue
         val centerX = (controller.tiles[index].lane + 0.5f) * laneWidth
         // Touched before it reached the line, the contact rides the tile's bottom edge down to the line.
-        val contactY = min(lineY, lineY - ((controller.scroll.position(controller.session.times[index]) - controller.boardPosition) * pxPerMs).toFloat())
+        val contactY = min(controller.contactShareOf(index) * size.height, lineY - ((controller.scroll.position(controller.session.times[index]) - controller.boardPosition) * pxPerMs).toFloat())
         drawHoldSparks(controller, index, centerX, contactY, laneWidth, painter)
         val nowBeat = controller.drawnBeat
         drawHoldContact(centerX, contactY, laneWidth, (nowBeat - floor(nowBeat)).toFloat())
@@ -305,7 +309,7 @@ private fun DrawScope.drawHoldEnds(
             val text = measurer.measure("+${strike.bonus}", style = bonusStyle)
             val progress = age / HOLD_BONUS_MS
             val x = (strike.lane + 0.5f) * laneWidth
-            val y = lineY - controller.holdLeadShare() * size.height - rowHeight * BONUS_HEIGHT - (if (effects) rowHeight * BONUS_RISE * (1f - (1f - progress) * (1f - progress)) else 0f)
+            val y = strike.y * size.height - rowHeight * BONUS_HEIGHT - (if (effects) rowHeight * BONUS_RISE * (1f - (1f - progress) * (1f - progress)) else 0f)
             val alpha = if (progress < 0.6f) 1f else (1f - progress) / 0.4f
             val pop = if (effects) 1f + (BONUS_POP - 1f) * (1f - (age / BONUS_POP_MS).coerceIn(0f, 1f)) else 1f
             scale(pop, Offset(x, y)) {

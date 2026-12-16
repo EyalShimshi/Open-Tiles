@@ -114,7 +114,7 @@ a board that races. The row length stays the same for the whole song.
 ### The board's speed follows the song (round 6)
 
 The board scrolls **a little slower at the start and picks up toward the exciting parts and the
-end**, about ±10% around the level's speed: each part of the song gets an "excitement" from how
+end**, about ±20% around the level's speed (±10% in round 6): each part of the song gets an "excitement" from how
 intense it is among the song's parts and how far into the song it is. The first part is the
 calmest; later parts never drop much below the most exciting so far, except a quiet ending.
 Build-ups speed up smoothly into the drop; other changes take one bar. The notes stay exactly
@@ -260,18 +260,32 @@ hear the beat:
 - A frame takes about two screen refreshes to appear, so the board is drawn where the song will be
   when you see it.
 - Your taps are timed by the moment your finger touched the glass, not by when the app noticed.
-- **Calibrate timing** (on the home screen since round 6, and in Settings) plays a metronome; you tap along and Open Tiles measures your
-  headphones' delay plus your own habit, and corrects for both.
+- **Calibrate timing** (on the home screen since round 6, and in Settings) has two ways (round 7,
+  GitHub #10). **Look and listen**: a metronome plays and a tile falls onto the line on every
+  click; you move the setting until the line flashes exactly as you hear the click. Nothing to tap,
+  so your reaction time doesn't count; a value you know can be set to the millisecond. **Tap
+  along**: you tap with the metronome, and Open Tiles measures your headphones' delay plus your
+  own habit (delays up to half a second now come out right; before, a long Bluetooth delay could
+  come out as an early tap).
 - The board scrolls **by time** (round 5), so tiles never bunch up or stretch when the beat grid
   bends a little; since round 6 its speed follows the song's parts a little (section 5).
 - **Tapping an empty lane is a mistake** in every mode (round 5): in the forgiving mode it breaks
   the combo and counts as a miss; in Classic it costs a life. In the forgiving mode a tap just
   before a tile reaches its window is ignored, not counted.
-- **Long tiles** (round 6): when you press one, the light under your finger rises at once to half a
-  row above it, like Magic Tiles. Long tiles are drawn that much longer than they last, so the
-  light reaches the tile's end exactly when you should lift your finger, and the end flashes with
-  rings right there, a little above the line. Only the picture is shifted: when to press and when
-  to let go are as before.
+- **The line follows your taps** (round 7, as in Magic Tiles): Open Tiles watches where on the
+  screen you hit tiles. If, over the last two seconds, you keep tapping clearly higher or lower
+  than the line (more than about a quarter of a tile), the line glides there, slowly enough that
+  the tiles only seem to slow down or speed up a little, and tiles then reach it there, on time.
+  Tapping near the line doesn't move it, and it stays put while you hold a long tile. The next
+  song starts where you left it (Settings → *The line follows your taps*).
+- **Long tiles** (rounds 6 and 7): press one anywhere on it. The light appears under your finger
+  and rises at once to half a row above it, like Magic Tiles. Long tiles are drawn that much
+  longer than they last, so the light reaches the tile's end exactly when you should lift your
+  finger, and the end flashes with rings right there. Pressed above the line, the tile ends as its
+  light reaches its end, that much earlier than on the line.
+- **Slides** have a short animated tutorial before the first level that has them (and *How slides
+  work* in the menu before the start). Five ways to draw them can be tried in Settings → Look →
+  *Slides look*.
 - **Precision** (Settings → Game; GitHub #7, round 6): mostly about timing. A tap hits a tile when
   your finger is on it **or** the tile is at the line within its window, with a little room around
   the tile and the lane's edge; raising precision narrows the window (and the room). From **50%,

@@ -4,8 +4,8 @@
 
 | | |
 |---|---|
-| **Status** | v0.6, round 6 (tile maker version 9: the level scale moved up, the board's speed follows the song; long tiles that end at the light; precision with "the floor is lava"; smooth while songs are analyzed) |
-| **Date** | 2026-12-13 |
+| **Status** | v0.7, round 7 (the line follows your taps; long tiles pressed anywhere; five slide looks and a slide tutorial; reaction-free timing calibration, GitHub #10; ±20% speed) |
+| **Date** | 2026-12-16 |
 | **License** | GPL-3.0-or-later |
 | **Distribution** | GitHub Releases (APK, Obtainium, and the app's own update check, D-51) |
 | **Process / look** | [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md) / [SPEC-02-design.md](SPEC-02-design.md) (neon; overrides the Material 3 look of [DESIGN-PHILOSOPHY.md](DESIGN-PHILOSOPHY.md), keeps its principles) |
@@ -117,15 +117,25 @@
 | D-70 | Smooth while analyzing | Analyses run on **one thread at background priority** (the beat model's threads, made from it, too), the model uses all cores but two (at most 4), and an analysis **waits while a game, Tap Studio or the calibration is on screen**. A song row's analysis progress runs along its bottom edge, so rows don't change height. X-ray's insight is made for its one level only | Owner, round 6: "The X-ray jumps around all the time… The normal gameplay also jumps around… The entire app jumps around sometimes when scrolling" (v0.5 analyzed every song again on its first start) |
 | D-71 | Calibrate on Home | **Calibrate timing (−94 ms)** on the home screen, under *Find songs*; still in Settings too. The name reads "OPEN TILES" in Hebrew too (it showed "TILES OPEN") | Owner, round 6: "Move the option to calibrate to the front screen, it's critical"; "In the Hebrew version the title says TILES OPEN" |## Next steps
 
-1. **Owner:** install v0.6 from the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases) (or *Update* on the home screen). Songs are remade in an instant on first start (no new analysis this time).
-2. **The new scale:** is Normal now about your natural tapping, and are Hard and Hardest "for daring people" without being unreadable? Hardest goes down to 115 ms rows.
-3. **Speed:** does the board's pick-up feel like the song's, and is ±10% the right amount (Tile Lab → *Speed changes*)?
-4. **Long tiles:** does the light now meet the end as you lift your finger?
-5. **Precision 50%:** is the floor-is-lava right, and the timing still a little loose?
-6. **Smoothness:** gameplay, X-ray and scrolling should no longer stutter, even while songs are analyzed.
+1. **Owner:** update to v0.7 (the card on the home screen, or the releases page). Songs are remade in an instant.
+2. **The line:** play a few songs tapping where it feels right; the line should come to you within a few seconds and stay calm when you tap near it.
+3. **Long tiles:** press them where they are; the light should rise from your finger and the tile end as it reaches its end.
+4. **Slides:** watch the tutorial, then try the five looks (Settings → Look → *Slides look*) and say which one to keep.
+5. **Calibration:** *Look and listen* on the home screen; glxguard can say whether #10 is solved.
+6. **Speed ±20%** and **precision 50%**: right now?
 7. **Designs:** which to keep, and which as the default (round 5).
 8. Still open: *Create release signing key* (MAINTAINING.md), so builds install as updates (the update check needs it too); F-Droid / Obtainium listing (#1).
 
+## Implementation notes — round 7 (v0.7)
+
+| Owner asked | v0.7 does | Why / next step |
+|---|---|---|
+| Speed ±20%; 50% precision very slightly looser | D-72 | — |
+| Issue #10 | D-77 | Not tried with Bluetooth headphones here |
+| The line moves to where the player taps (Magic Tiles) | D-73 | Tuned by reasoning only (2 s, 6%, 15% of the scroll speed): try it |
+| Long tiles pressed anywhere | D-74 | — |
+| A tutorial and more intuitive slide drawings, several to choose from | D-75 | Owner picks one next round |
+| Judgements at the top under the score | D-76 | — |
 ## Implementation notes — round 6 (v0.6)
 
 | Owner asked | v0.6 does | Why / next step |

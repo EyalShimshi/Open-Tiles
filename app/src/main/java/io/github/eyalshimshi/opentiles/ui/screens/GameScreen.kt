@@ -98,11 +98,20 @@ import kotlinx.coroutines.delay
 
 private const val JUDGEMENT_SHOW_MS = 550.0
 private const val MIN_COMBO_SHOWN = 5
+/** The judgement's place under the score. */
+private val JUDGEMENT_HEIGHT = 40.dp
 /** A finger this close to the edge of its lane (share of the lane's width) may also hit the next lane's tile. */
 private const val FAIL_PANEL_DELAY_MS = 1100L
 
 @Composable
-fun GameScreen(controller: GameController, settings: AppSettings, onRestart: () -> Unit, onExit: () -> Unit, onXray: (Boolean) -> Unit) {
+fun GameScreen(
+    controller: GameController,
+    settings: AppSettings,
+    onRestart: () -> Unit,
+    onExit: () -> Unit,
+    onXray: (Boolean) -> Unit,
+    onSlideTutorialSeen: () -> Unit = {},
+) {
     val phase by controller.phase.collectAsStateWithLifecycle()
     val hud by controller.hud.collectAsStateWithLifecycle()
     val design = LocalDesign.current
@@ -131,9 +140,16 @@ fun GameScreen(controller: GameController, settings: AppSettings, onRestart: () 
     var menu by remember(controller) { mutableStateOf(false) }
     val waiting = phase == Phase.LOADING || phase == Phase.READY
     val showMenu = menu && waiting
+    // Before the first game with slides, how they are played (and again from the menu).
+    var tutorial by remember(controller) { mutableStateOf(controller.hasSlides && !controller.demo && !settings.slideTutorialSeen) }
+    val showTutorial = tutorial && waiting
     ImmersiveWhilePlaying()
     BackHandler {
         when {
+            showTutorial -> {
+                tutorial = false
+                onSlideTutorialSeen()
+            }
             showMenu -> menu = false
             phase == Phase.PLAYING && !controller.demo -> controller.pause()
             else -> onExit()
@@ -153,7 +169,6 @@ fun GameScreen(controller: GameController, settings: AppSettings, onRestart: () 
                 .fillMaxHeight(),
         ) {
             Board(controller, { frameNanos }, skin, settings.effects, controller.demo && settings.xray, Modifier.fillMaxSize())
-            JudgementText(hud, { controller.drawnMs }, colors, settings.effects)
             if (!controller.demo && waiting) {
                 StartTile(controller, phase == Phase.READY, colors)
             }
@@ -166,7 +181,12 @@ fun GameScreen(controller: GameController, settings: AppSettings, onRestart: () 
         }
         Hud(controller, hud, colors, onPause, settings.xray, onXray, settings.effects) { frameNanos }
         when (phase) {
-            Phase.LOADING, Phase.READY -> if (showMenu) {
+            Phase.LOADING, Phase.READY -> if (showTutorial) {
+                SlideTutorial(skin, controller.slideStyle) {
+                    tutorial = false
+                    onSlideTutorialSeen()
+                }
+            } else if (showMenu) {
                 Overlay(stringResource(R.string.game_paused), null) {
                     NeonButton(
                         text = stringResource(R.string.game_start),
@@ -178,6 +198,17 @@ fun GameScreen(controller: GameController, settings: AppSettings, onRestart: () 
                         icon = AppIcons.PlayArrow,
                         enabled = phase == Phase.READY,
                     )
+                    if (controller.hasSlides) {
+                        NeonButton(
+                            stringResource(R.string.tutorial_slide_open),
+                            {
+                                menu = false
+                                tutorial = true
+                            },
+                            Modifier.fillMaxWidth(),
+                            filled = false,
+                        )
+                    }
                     NeonButton(stringResource(R.string.action_close), { menu = false }, Modifier.fillMaxWidth(), filled = false)
                     NeonButton(stringResource(R.string.action_back_to_songs), onExit, Modifier.fillMaxWidth(), filled = false, color = Neon.TextMuted)
                 }
@@ -302,7 +333,7 @@ private fun StartTile(controller: GameController, ready: Boolean, colors: BoardC
         val laneWidth = maxWidth / LANES
         val firstMs = controller.session.times.firstOrNull() ?: 0.0
         val tileHeight = maxHeight * (controller.startTileMs * controller.scroll.factorAt(firstMs) / controller.msOnBoard).toFloat()
-        val lineY = maxHeight * GameController.LINE_POSITION
+        val lineY = maxHeight * controller.lineShare
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -430,6 +461,8 @@ private fun Hud(
                 }
             },
         )
+        // "Perfect", "Great"… right under the score, as in Magic Tiles (round 6: it was over the line).
+        JudgementText(hud, { frame(); controller.drawnMs }, colors, effects)
         if (hud.combo >= MIN_COMBO_SHOWN) {
             Text(
                 text = stringResource(R.string.game_combo, hud.combo),
@@ -544,10 +577,14 @@ private fun ReasonItem(reason: TileReason, label: String, colors: BoardColors) {
     }
 }
 
-/** "Perfect", "Great"… just above the line, popping in and fading out. */
+/** "Perfect", "Great"… under the score, popping in and fading out; its place is kept, so nothing below moves. */
 @Composable
 private fun JudgementText(hud: GameController.Hud, time: () -> Double, colors: BoardColors, effects: Boolean) {
-    val judgement = hud.judgement ?: return
+    val judgement = hud.judgement
+    if (judgement == null) {
+        Spacer(Modifier.height(JUDGEMENT_HEIGHT))
+        return
+    }
     val text = stringResource(
         when (judgement) {
             Judgement.PERFECT -> R.string.judgement_perfect
@@ -563,14 +600,13 @@ private fun JudgementText(hud: GameController.Hud, time: () -> Double, colors: B
         Judgement.MISS -> colors.miss
     }
     val judgedAt = hud.judgedAt
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.height(JUDGEMENT_HEIGHT)) {
         GlowText(
             text = text,
             color = color,
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineSmall,
+            maxLines = 1,
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = maxHeight * GameController.LINE_POSITION - 96.dp)
                 .graphicsLayer {
                     val age = (time() - judgedAt).toFloat()
                     alpha = (1f - age / JUDGEMENT_SHOW_MS.toFloat()).coerceIn(0f, 1f)

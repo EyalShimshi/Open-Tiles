@@ -1,4 +1,4 @@
-# SPEC-04 — Tile engine (chart version 9)
+# SPEC-04 — Tile engine (chart version 10)
 
 [← Spec index](SPEC.md) · Plain-language version: [HOW-IT-WORKS.md](HOW-IT-WORKS.md)
 
@@ -6,11 +6,11 @@ How a song becomes charts. Code: `app/src/main/java/io/github/eyalshimshi/openti
 Android side (decoding) is `audio/SongAnalyzer.kt`; the model export is `tools/beat_model/`.
 
 Version 2 replaces v1's engine after the owner found v0.1's beat wrong and its tiles of mixed
-lengths (D-21…D-27). `ChartGenerator.VERSION` is 9 (2: build 3; 3: build 4, before holds could
+lengths (D-21…D-27). `ChartGenerator.VERSION` is 10 (2: build 3; 3: build 4, before holds could
 ring over drums; 4: build 5, before lanes after a hold were freed; 5: builds 6–7, before Hardest
 and the floor on Hard; 6: up to build 10; 7: build 11, before even levels, song parts and
-slides; 8: builds 12–13, before the harder scale and the speed profile), so older charts are
-remade on the first launch. Every rule below can be
+slides; 8: builds 12–13, before the harder scale and the speed profile; 9: builds 15–17, at ±10%), so
+older charts are remade on the first launch. Every rule below can be
 scaled in Tile Lab (§12); the numbers here are its defaults.
 
 ## 1. Goals
@@ -377,15 +377,15 @@ second stay as §7.7 makes them: only how fast the board scrolls changes.
   at most 0.25; no later part goes below the first, nor more than 0.3 below the most exciting so
   far, except a quiet ending (an outro, or silence). A build-up ramps from its own to the next
   part's; a near-silent part keeps the one before.
-- Excitement 0 to 1 is a factor of 1 ± 0.1 × Tile Lab's *Speed changes* (at most ± 0.2) on the
+- Excitement 0 to 1 is a factor of 1 ± 0.2 × Tile Lab's *Speed changes* (at most ± 0.35; ± 0.1 in round 6) on the
   level's speed. A change takes the first bar of the new part (the factor goes evenly from one
   bar's end to the next). The level keeps the points (`Level.speeds`, beat and factor).
 - The game scrolls by the integral of the factor over time (`ScrollMap`), so every tile still
   reaches the line on time; in faster parts tiles are a little taller. **Upper limit:** the factor
   never shows less than 450 ms of song above the line (unless the level is that fast anyway).
 
-On *Heart Afire* the board goes from 0.95 at the start through a build-up into 1.05 at the first
-climax and ends at 1.06; the synthetic calm–build-up–drop test goes 0.90 → 1.08.
+At ± 10% (round 6) *Heart Afire*'s board went from 0.95 at the start through a build-up into 1.05
+at the first climax and ended at 1.06; at ± 20% (round 7) the same shape spans twice as much.
 
 ## 8. Chart format
 
@@ -478,7 +478,7 @@ defaults are the rules above.
 | Even levels | on | Every song's levels brought to the same effort (§7.7); off: each song as busy as it sounds |
 | Song shape | ×1 (0–2) | How far each part's factor is from 1 (§7.8); 0: build-ups, drops and the climax don't change how busy a bar is |
 | Slides | on | Slides on Normal and harder (§7.9) |
-| Speed changes | ×1 (0–2) | How far the board's speed moves with the song's parts (§7.11): ± 10% × this, at most ± 20%; 0: one speed all through |
+| Speed changes | ×1 (0–2) | How far the board's speed moves with the song's parts (§7.11): ± 20% × this, at most ± 35%; 0: one speed all through |
 | Max speed | off (1–8 tiles a second) | At most this many tiles a second in any 4 s **and** any 2 s (doubles counting extra), the weakest going first (§7.7); the level's effort and Hardest's floor are kept 25% under it (D-64, GitHub #8) |
 | Loud vs. quiet parts | ×1 (0–2) | The fills' spread around their middle (0: every bar the same), and how much strength is judged against the whole song (0.75 × this, at most 1; 0: only the 12 s around) |
 | Row length | ×1 (0.5–2) | Every level's target row length |
