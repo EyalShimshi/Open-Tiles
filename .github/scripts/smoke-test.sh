@@ -195,6 +195,12 @@ check_no_crash "after leaving the demo"
 
 echo "Playing the demo song"
 tap_scrolling_to "Ode to Joy" "There is no \"Ode to Joy\" row to tap after the demo" 4
+sleep 3
+# A level with slides first shows how slides work (round 7).
+if tap_text "GOT IT"; then
+  echo "- The slide tutorial showed before the demo song" >> "$summary"
+  sleep 1
+fi
 tap_when_shown "START" 30 "The game showed no Start tile within 30 seconds"
 sleep 6
 screenshot game
@@ -235,6 +241,11 @@ tap_when_shown "Settings" 10 "The home screen showed no Settings button"
 sleep 2
 screenshot settings
 tap_scrolling_to "CALIBRATE TIMING" "The settings showed no Calibrate timing button" 10
+sleep 4
+# Look and listen (round 7) starts its metronome by itself; then Tap along has the Start button.
+check_no_crash "while calibrating by looking and listening"
+screenshot calibration-look
+tap_when_shown "TAP ALONG" 10 "The calibration showed no Tap along mode"
 sleep 2
 tap_scrolling_to "START" "The calibration showed no Start button"
 sleep 4
