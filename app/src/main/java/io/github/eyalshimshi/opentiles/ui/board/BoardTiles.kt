@@ -7,9 +7,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -192,7 +195,9 @@ internal fun DrawScope.paintShape(p: BoardPainter, left: Float, top: Float, widt
  * is lit from the finger (on the line, or on the tile's bottom edge if it was touched before it got
  * there) up to a bright front [lead] pixels ahead, and the part already played is used up: a
  * faint ghost with effects on, gone without. Let go early, it dims; held to its end, it scrolls
- * away as a ghost.
+ * away as a ghost. [rounded] (round 9): its top is round, as is its light's front; a long tile
+ * that turns into a slide tile is square on top instead, where its slide band ([paintSlideBand])
+ * goes on.
  */
 internal fun DrawScope.paintLongTile(
     p: BoardPainter,
@@ -209,30 +214,40 @@ internal fun DrawScope.paintLongTile(
     seed: Int,
     /** How far ahead of the finger the lit front is. */
     lead: Float,
+    rounded: Boolean,
 ) {
     val colors = p.colors
+    val rise = if (rounded) topRise(width) else 0f
     when (state) {
         LongTileState.WAITING -> {
-            holdBody(p, lane, left, top, bottom, width)
+            holdBody(p, lane, left, top, bottom, width, rise)
             // The head: hit it like a tap tile, then keep the finger down.
             paintTile(p, lane, left, headTop, width, bottom - headTop, seed, glow = false)
-            holdCap(p, lane, left, top, width)
+            if (rounded) holdCap(p, lane, left, top, width, rise)
         }
         LongTileState.HOLDING -> {
             val contact = min(lineY, bottom)
-            if (effects && bottom > contact) holdShape(p, left, contact, width, bottom, colors.tileHit, 1f)
-            val front = max(top, contact - lead)
-            if (front - top > p.edge * 3) holdBody(p, lane, left, top, front, width)
-            holdLit(p, left, front, contact, width, effects)
-            holdCap(p, lane, left, top, width)
+            if (effects && bottom > contact) holdShape(p, left, contact, width, bottom, colors.tileHit, 1f, 0f)
+            val reach = contact - lead
+            val front = max(top, reach)
+            // The front is as round as the top it meets; under a slide band it flattens on its way into the band.
+            val frontRise = min(if (rounded) topRise(width) else min(topRise(width), max(0f, reach - top)), contact - front)
+            if (front - top > p.edge * 3) holdBody(p, lane, left, top, min(contact, front + frontRise), width, rise)
+            holdLit(p, left, front, contact, width, effects, frontRise)
+            if (rounded) holdCap(p, lane, left, top, width, rise)
         }
         LongTileState.BROKEN -> {
-            if (effects && bottom > lineY) holdShape(p, left, max(top, lineY), width, bottom, colors.tileHit, 0.35f)
+            if (effects && bottom > lineY) holdShape(p, left, max(top, lineY), width, bottom, colors.tileHit, 0.35f, if (lineY <= top) rise else 0f)
             val visibleBottom = min(bottom, lineY)
             if (visibleBottom > top) {
-                holdShape(p, left, top, width, visibleBottom, colors.tileHit, 0.35f)
+                val shown = min(rise, visibleBottom - top)
+                holdShape(p, left, top, width, visibleBottom, colors.tileHit, 0.35f, shown)
                 if (p.skin.hold == HoldStyle.NEON || p.skin.hold == HoldStyle.OUTLINE) {
-                    drawRect(p.fill[lane], Offset(left, top), Size(width, visibleBottom - top), alpha = 0.6f, style = p.outline)
+                    if (shown > 0f) {
+                        drawPath(dome(p.path, left, top, width, visibleBottom, shown), p.fill[lane], alpha = 0.6f, style = p.outline)
+                    } else {
+                        drawRect(p.fill[lane], Offset(left, top), Size(width, visibleBottom - top), alpha = 0.6f, style = p.outline)
+                    }
                 }
                 if (p.skin.hold != HoldStyle.BEADS) {
                     val center = left + width / 2
@@ -240,41 +255,53 @@ internal fun DrawScope.paintLongTile(
                 }
             }
         }
-        LongTileState.DONE -> if (effects) holdShape(p, left, top, width, bottom, colors.tileHit, 1f)
+        LongTileState.DONE -> if (effects) holdShape(p, left, top, width, bottom, colors.tileHit, 1f, rise)
     }
 }
 
-/** A long tile's body from [top] to [bottom], in the hold style, waiting or still ahead of the finger. */
-private fun DrawScope.holdBody(p: BoardPainter, lane: Int, left: Float, top: Float, bottom: Float, width: Float) {
+/** How tall a long tile's round top (and its light's front) is: a little flatter than a half circle (round 9). */
+internal fun topRise(width: Float): Float = width * TOP_ROUND
+
+/** Fills or strokes a long tile's outline: [shape] when its top is round, else the rectangle. */
+private fun DrawScope.holdOutline(shape: Path?, color: Color, left: Float, top: Float, width: Float, bottom: Float, alpha: Float, style: DrawStyle = Fill) {
+    if (shape != null) drawPath(shape, color, alpha = alpha, style = style) else drawRect(color, Offset(left, top), Size(width, bottom - top), alpha = alpha, style = style)
+}
+
+/** A long tile's body from [top] (round [rise] pixels tall; 0: square) to [bottom], in the hold style, waiting or still ahead of the finger. */
+private fun DrawScope.holdBody(p: BoardPainter, lane: Int, left: Float, top: Float, bottom: Float, width: Float, rise: Float) {
     if (bottom - top <= 0f) return
     val colors = p.colors
-    val topLeft = Offset(left, top)
-    val body = Size(width, bottom - top)
     val center = left + width / 2
     val fill = p.fill[lane]
+    val round = min(rise, bottom - top)
+    val shape = if (round > 0f && p.skin.hold != HoldStyle.RIBBON && p.skin.hold != HoldStyle.BEADS) dome(p.path2, left, top, width, bottom, round) else null
     when (p.skin.hold) {
         HoldStyle.NEON -> {
             // Translucent, outlined and glowing, with a bright center line.
             if (p.neon) {
-                drawRect(colors.glow, topLeft, body, alpha = 0.12f, style = p.glowWide)
-                drawRect(colors.glow, topLeft, body, alpha = 0.25f, style = p.glowNarrow)
+                holdOutline(shape, colors.glow, left, top, width, bottom, 0.12f, p.glowWide)
+                holdOutline(shape, colors.glow, left, top, width, bottom, 0.25f, p.glowNarrow)
             }
-            drawRect(colors.holdBody, topLeft, body, alpha = 0.75f)
-            drawRect(fill, topLeft, body, alpha = 0.6f, style = p.outline)
+            holdOutline(shape, colors.holdBody, left, top, width, bottom, 0.75f)
+            holdOutline(shape, fill, left, top, width, bottom, 0.6f, p.outline)
             if (bottom - top > p.gap * 6) {
                 drawLine(colors.holdLine, Offset(center, top + p.gap * 3), Offset(center, bottom - p.gap * 3), strokeWidth = p.holdLine, alpha = 0.85f)
             }
         }
         HoldStyle.SOLID -> {
-            drawRect(colors.holdBody, topLeft, body, alpha = 0.75f)
+            holdOutline(shape, colors.holdBody, left, top, width, bottom, 0.75f)
             if (bottom - top > p.gap * 6) {
                 drawLine(colors.holdLine, Offset(center, top + p.gap * 3), Offset(center, bottom - p.gap * 3), strokeWidth = p.holdLine * 0.6f, alpha = 0.6f)
             }
         }
         HoldStyle.OUTLINE -> {
             val inset = p.frame.width / 2
-            drawRect(fill, topLeft, body, alpha = 0.1f)
-            drawRect(fill, Offset(left + inset, top + inset), Size(width - 2 * inset, bottom - top - 2 * inset), alpha = 0.65f, style = p.frame)
+            holdOutline(shape, fill, left, top, width, bottom, 0.1f)
+            if (shape != null) {
+                drawPath(dome(p.path, left + inset, top + inset, width - 2 * inset, bottom - inset, max(0f, round - inset)), fill, alpha = 0.65f, style = p.frame)
+            } else {
+                drawRect(fill, Offset(left + inset, top + inset), Size(width - 2 * inset, bottom - top - 2 * inset), alpha = 0.65f, style = p.frame)
+            }
             if (bottom - top > p.gap * 6) {
                 drawLine(
                     colors.holdLine,
@@ -291,65 +318,69 @@ private fun DrawScope.holdBody(p: BoardPainter, lane: Int, left: Float, top: Flo
                 val ribbon = width * RIBBON
                 drawRect(colors.glow, Offset(center - ribbon / 2, top), Size(ribbon, bottom - top), alpha = 0.22f, style = p.glowNarrow)
             }
-            holdShape(p, left, top, width, bottom, fill, 0.65f)
+            holdShape(p, left, top, width, bottom, fill, 0.65f, round)
         }
-        HoldStyle.BEADS -> holdShape(p, left, top, width, bottom, fill, 0.75f)
+        HoldStyle.BEADS -> holdShape(p, left, top, width, bottom, fill, 0.75f, round)
     }
 }
 
-/** The lit part of a long tile being held: filled from the finger ([bottom]) up to a bright front at [top]. */
-private fun DrawScope.holdLit(p: BoardPainter, left: Float, top: Float, bottom: Float, width: Float, effects: Boolean) {
+/** The lit part of a long tile being held: filled from the finger ([bottom]) up to a bright front at [top], round [rise] pixels tall (0: flat). */
+private fun DrawScope.holdLit(p: BoardPainter, left: Float, top: Float, bottom: Float, width: Float, effects: Boolean, rise: Float) {
     if (bottom - top <= 0f) return
     val colors = p.colors
     val glows = effects && p.neon
     val center = left + width / 2
     when (p.skin.hold) {
         HoldStyle.NEON, HoldStyle.SOLID, HoldStyle.OUTLINE -> {
-            // Lit up to a round front, like a fingertip (round 8: it was square).
-            val path = dome(p.path2, left, top, width, bottom, min(width / 2, bottom - top))
+            // Lit up to a round front, like a fingertip (round 8; a little flatter since round 9).
+            val path = dome(p.path2, left, top, width, bottom, rise)
             if (glows) {
                 drawPath(path, colors.glow, alpha = 0.2f, style = p.glowWide)
                 drawPath(path, colors.glow, alpha = 0.5f, style = p.glowNarrow)
             }
             drawPath(path, colors.flash, alpha = 0.9f)
-            drawLine(Color.White, Offset(center, top + min(width / 2, bottom - top) * 0.5f), Offset(center, bottom), strokeWidth = p.holdLine, alpha = 0.9f)
+            drawLine(Color.White, Offset(center, top + rise * 0.5f), Offset(center, bottom), strokeWidth = p.holdLine, alpha = 0.9f)
             // The front's bright rim.
             drawPath(path, Color.White, alpha = 0.85f, style = p.frame)
         }
         HoldStyle.RIBBON, HoldStyle.BEADS -> {
             val ribbon = width * RIBBON
             if (glows) drawRect(colors.glow, Offset(center - ribbon / 2, top), Size(ribbon, bottom - top), alpha = 0.45f, style = p.glowNarrow)
-            holdShape(p, left, top, width, bottom, p.lit, 0.95f)
+            holdShape(p, left, top, width, bottom, p.lit, 0.95f, rise)
             val front = ribbon * 1.4f
-            drawPath(dome(p.path2, center - front / 2, top, front, top + front * 0.5f, front * 0.5f), Color.White, alpha = 0.9f)
+            drawPath(dome(p.path2, center - front / 2, top, front, top + front * 0.5f, front * TOP_ROUND), Color.White, alpha = 0.9f)
         }
     }
 }
 
 /**
  * [path] (reset) as a shape from [bottom] up to [top] across [width] from [left], its top a half
- * ellipse [rise] tall (a semicircle when [rise] is half the width), drawn with curves so it needs no
- * new objects.
+ * ellipse [rise] tall (a semicircle when [rise] is half the width; square when 0), drawn with
+ * curves so it needs no new objects.
  */
 private fun dome(path: Path, left: Float, top: Float, width: Float, bottom: Float, rise: Float): Path {
-    val right = left + width
-    val center = left + width / 2
-    val radiusX = width / 2
-    val shoulder = top + rise
-    val kx = radiusX * ELLIPSE_K
-    val ky = rise * ELLIPSE_K
     path.reset()
     path.moveTo(left, bottom)
-    path.lineTo(left, shoulder)
-    path.cubicTo(left, shoulder - ky, center - kx, top, center, top)
-    path.cubicTo(center + kx, top, right, shoulder - ky, right, shoulder)
-    path.lineTo(right, bottom)
+    arc(path, left, top, width, rise, start = false)
+    path.lineTo(left + width, bottom)
     path.close()
     return path
 }
 
-/** A long tile's end cap: a bright bar across its top, where the finger may let go. */
-private fun DrawScope.holdCap(p: BoardPainter, lane: Int, left: Float, top: Float, width: Float) {
+/** Adds the half ellipse across [width] from [left], peaking at [top], [rise] pixels tall, to [path] (from its left end; [start]: as a new contour). */
+private fun arc(path: Path, left: Float, top: Float, width: Float, rise: Float, start: Boolean) {
+    val right = left + width
+    val center = left + width / 2
+    val shoulder = top + rise
+    val kx = width / 2 * ELLIPSE_K
+    val ky = rise * ELLIPSE_K
+    if (start) path.moveTo(left, shoulder) else path.lineTo(left, shoulder)
+    path.cubicTo(left, shoulder - ky, center - kx, top, center, top)
+    path.cubicTo(center + kx, top, right, shoulder - ky, right, shoulder)
+}
+
+/** A long tile's end cap: a bright rim along its round top (a bar on the ribbon and bead styles), where the finger may let go. */
+private fun DrawScope.holdCap(p: BoardPainter, lane: Int, left: Float, top: Float, width: Float, rise: Float) {
     val colors = p.colors
     when (p.skin.hold) {
         HoldStyle.RIBBON, HoldStyle.BEADS -> {
@@ -358,27 +389,34 @@ private fun DrawScope.holdCap(p: BoardPainter, lane: Int, left: Float, top: Floa
             if (p.round) {
                 drawRoundRect(p.fill[lane], Offset(center - cap / 2, top), Size(cap, p.edge * 3), CornerRadius(p.edge * 1.5f))
             } else {
-                drawRect(p.fill[lane], Offset(center - cap / 2, top), Size(cap, p.edge * 3))
+                drawPath(dome(p.path, center - cap / 2, top, cap, top + p.edge * 3, min(p.edge * 3, cap * TOP_ROUND)), p.fill[lane])
             }
         }
         else -> {
-            drawRect(colors.holdLine, Offset(left, top), Size(width, p.edge * 2))
-            drawRect(p.fill[lane], Offset(left, top + p.edge * 2), Size(width, p.edge), alpha = 0.8f)
+            val bar = p.cap.width
+            val path = p.path
+            path.reset()
+            arc(path, left + bar / 2, top + bar / 2, width - bar, max(0f, rise - bar / 2), start = true)
+            drawPath(path, colors.holdLine, style = p.cap)
+            path.reset()
+            val inner = bar + p.edge / 2
+            arc(path, left + inner, top + inner, width - 2 * inner, max(0f, rise - inner), start = true)
+            drawPath(path, p.fill[lane], alpha = 0.8f, style = p.frame)
         }
     }
 }
 
-/** A long tile's body silhouette from [top] to [bottom] in one [color]. */
-private fun DrawScope.holdShape(p: BoardPainter, left: Float, top: Float, width: Float, bottom: Float, color: Color, alpha: Float) {
+/** A long tile's body silhouette from [top] (round [rise] pixels tall; 0: square) to [bottom] in one [color]. */
+private fun DrawScope.holdShape(p: BoardPainter, left: Float, top: Float, width: Float, bottom: Float, color: Color, alpha: Float, rise: Float) {
     if (bottom - top <= 0f || alpha <= 0f) return
     val center = left + width / 2
     when (p.skin.hold) {
         HoldStyle.RIBBON -> {
             val ribbon = width * RIBBON
-            if (p.round) {
-                drawRoundRect(color, Offset(center - ribbon / 2, top), Size(ribbon, bottom - top), CornerRadius(ribbon / 2), alpha = alpha)
-            } else {
-                drawRect(color, Offset(center - ribbon / 2, top), Size(ribbon, bottom - top), alpha = alpha)
+            when {
+                p.round -> drawRoundRect(color, Offset(center - ribbon / 2, top), Size(ribbon, bottom - top), CornerRadius(ribbon / 2), alpha = alpha)
+                rise > 0f -> drawPath(dome(p.path2, center - ribbon / 2, top, ribbon, bottom, min(ribbon * TOP_ROUND, bottom - top)), color, alpha = alpha)
+                else -> drawRect(color, Offset(center - ribbon / 2, top), Size(ribbon, bottom - top), alpha = alpha)
             }
         }
         HoldStyle.BEADS -> {
@@ -396,55 +434,89 @@ private fun DrawScope.holdShape(p: BoardPainter, left: Float, top: Float, width:
                 count++
             }
         }
-        else -> drawRect(color, Offset(left, top), Size(width, bottom - top), alpha = alpha)
+        else -> if (rise > 0f) {
+            drawPath(dome(p.path2, left, top, width, bottom, min(rise, bottom - top)), color, alpha = alpha)
+        } else {
+            drawRect(color, Offset(left, top), Size(width, bottom - top), alpha = alpha)
+        }
     }
 }
 
-/** A long tile held to its end, flashing as a whole for a moment. */
-internal fun DrawScope.paintHoldFlash(p: BoardPainter, left: Float, top: Float, width: Float, height: Float, alpha: Float) {
+/** A long tile held to its end, flashing as a whole for a moment; [rounded]: with its round top. */
+internal fun DrawScope.paintHoldFlash(p: BoardPainter, left: Float, top: Float, width: Float, height: Float, alpha: Float, rounded: Boolean) {
+    val rise = if (rounded) topRise(width) else 0f
     if (p.skin.hold == HoldStyle.RIBBON || p.skin.hold == HoldStyle.BEADS) {
-        holdShape(p, left, top, width, top + height, p.lit, alpha)
+        holdShape(p, left, top, width, top + height, p.lit, alpha, rise)
+    } else if (rise > 0f) {
+        drawPath(dome(p.path2, left, top, width, top + height, min(rise, height)), p.lit, alpha = alpha)
     } else {
         drawRect(p.lit, Offset(left, top), Size(width, height), alpha = alpha)
     }
 }
 
 /**
- * Where a long tile in [fromLane] turns into its slide tile in [toLane], at [joinY] (round 8: the
- * one look kept, the owner's pick): the long tile's center line bends, up its lane, across into
- * the next, and up into the slide tile as an arrow.
+ * Where a long tile in [fromLane] turns into its slide tile in [toLane] (round 9, from the owner's
+ * drawing): from the long tile's square top at [columnTop], a solid band as wide as the long tile
+ * slants up across the lane line into the slide tile ([slideTop] to [slideBottom]), meeting it down
+ * its inner side and along [SLIDE_JOIN] of its bottom edge, so the two read as one note going to
+ * the side. Its lower edge crosses the lane line about when the slide is due. While the long tile
+ * is held, the band is lit from below [litTop] (NaN: not lit), and is a ghost below [playedFrom],
+ * where the finger has passed (gone without [effects]).
  */
-internal fun DrawScope.paintSlideLink(p: BoardPainter, fromLane: Int, toLane: Int, joinY: Float, rowHeight: Float, laneWidth: Float) {
-    val fromX = (fromLane + 0.5f) * laneWidth
-    val toX = (toLane + 0.5f) * laneWidth
-    val thick = laneWidth * ELBOW_THICK
-    val turnY = joinY - rowHeight * ELBOW_TURN
-    val head = thick * 1.6f
-    // Its arrow always points up from the bend, even on a short preview with wide lanes.
-    val tipY = min(joinY - rowHeight * ELBOW_TIP, turnY - thick - head)
-    val color = slideBand(p, toLane)
-    val left = min(fromX, toX) - thick / 2
-    val right = max(fromX, toX) + thick / 2
-    for (pass in (if (p.neon) 0 else 1)..1) {
-        val glow = pass == 0
-        val grow = if (glow) thick * 0.6f else 0f
-        val alpha = if (glow) 0.3f else 0.95f
-        val tint = if (glow) p.colors.glow else color
-        drawRect(tint, Offset(fromX - thick / 2 - grow, turnY - thick / 2 - grow), Size(thick + 2 * grow, joinY + rowHeight * 0.3f - turnY + thick / 2 + grow), alpha = alpha)
-        drawRect(tint, Offset(left - grow, turnY - thick / 2 - grow), Size(right - left + 2 * grow, thick + 2 * grow), alpha = alpha)
-        drawRect(tint, Offset(toX - thick / 2 - grow, tipY + head - grow), Size(thick + 2 * grow, turnY + thick / 2 - tipY - head + 2 * grow), alpha = alpha)
-    }
+internal fun DrawScope.paintSlideBand(
+    p: BoardPainter,
+    fromLane: Int,
+    toLane: Int,
+    columnTop: Float,
+    slideTop: Float,
+    slideBottom: Float,
+    laneWidth: Float,
+    litTop: Float,
+    playedFrom: Float,
+    effects: Boolean,
+) {
+    if (columnTop <= slideTop + 1f || fromLane == toLane) return
+    val gap = p.gap
+    val width = laneWidth - 2 * gap
+    val toRight = toLane > fromLane
+    val dir = if (toRight) 1f else -1f
+    val columnLeft = fromLane * laneWidth + gap
+    val outer = if (toRight) columnLeft else columnLeft + width
+    val inner = if (toRight) columnLeft + width else columnLeft
+    val slideLeft = toLane * laneWidth + gap
+    val slideInner = if (toRight) slideLeft else slideLeft + width
+    // The upper edge runs from the long tile's outer top corner to the slide tile's top inner corner;
+    // the lower edge is parallel, from the long tile's inner top corner to the slide tile's bottom.
+    val slope = (columnTop - slideTop) / abs(slideInner - outer)
+    // It covers the slide tile's lower rim where they meet, and overlaps the joins a little so no seam shows.
+    val lip = min((slideBottom - slideTop) * 0.14f, 4f * p.density) + p.thin
+    val seam = p.thin
+    val meetY = slideBottom - lip
+    val across = ((columnTop - meetY) / slope).coerceIn(abs(slideInner - inner) + seam, abs(slideInner - inner) + width * 0.9f)
     val path = p.path
     path.reset()
-    path.moveTo(toX - head, tipY + head)
-    path.lineTo(toX, tipY)
-    path.lineTo(toX + head, tipY + head)
+    path.moveTo(outer, columnTop + seam)
+    path.lineTo(outer, columnTop)
+    path.lineTo(slideInner + dir * seam, slideTop)
+    path.lineTo(slideInner + dir * seam, meetY)
+    path.lineTo(inner + dir * across, meetY)
+    path.lineTo(inner, columnTop)
+    path.lineTo(inner, columnTop + seam)
     path.close()
-    drawPath(path, color, alpha = 0.95f)
+    val color = p.fill[toLane]
+    val lit = !litTop.isNaN() && litTop < columnTop + seam
+    clipRect(bottom = min(playedFrom, size.height)) {
+        drawPath(path, color)
+        if (lit) {
+            clipRect(top = litTop) { drawPath(path, p.colors.flash, alpha = 0.9f) }
+            // The light's front, bright.
+            clipRect(top = litTop, bottom = litTop + p.edge) { drawPath(path, Color.White, alpha = 0.85f) }
+        }
+    }
+    if (effects && playedFrom < columnTop + seam) {
+        clipRect(top = playedFrom) { drawPath(path, p.colors.tileHit) }
+    }
 }
-
-/** The slide band: the long tile's line color on the neon boards, the slide tile's color on the others. */
-private fun slideBand(p: BoardPainter, lane: Int): Color = if (p.skin.tile == TileStyle.NEON) p.colors.holdLine else p.fill[lane]
 
 /** The line where tiles are hit, pulsing with [pulse]. */
 internal fun DrawScope.paintHitLine(p: BoardPainter, lineY: Float, pulse: Float) {
@@ -554,10 +626,11 @@ private const val SHEEN_MS = 2400.0
 private const val RIBBON = 0.34f
 private const val MAX_BEADS = 64
 
-/** A slide's bend: the line's thickness (share of a lane), where it turns and where its arrow's tip is (rows above the join). */
-private const val ELBOW_THICK = 0.16f
-private const val ELBOW_TURN = 0.22f
-private const val ELBOW_TIP = 0.75f
+/** A long tile's round top is this share of its width tall (a half circle would be 0.5; round 9). */
+private const val TOP_ROUND = 0.38f
+
+/** A slide band meets this share of its slide tile's bottom edge (round 9). */
+internal const val SLIDE_JOIN = 0.45f
 
 /** How far a cubic curve's control points sit to draw a quarter ellipse. */
 private const val ELLIPSE_K = 0.5523f

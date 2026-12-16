@@ -196,7 +196,10 @@ check_no_crash "after leaving the demo"
 echo "Playing the demo song"
 tap_scrolling_to "Ode to Joy" "There is no \"Ode to Joy\" row to tap after the demo" 4
 sleep 3
-# A level with slides first shows how slides work (round 7).
+# A level with slides first shows how slides work (round 7); two moments of its loop (round 9: the slide band).
+screenshot slide-tutorial-1
+sleep 1.4
+screenshot slide-tutorial-2
 if tap_text "GOT IT"; then
   echo "- The slide tutorial showed before the demo song" >> "$summary"
   sleep 1

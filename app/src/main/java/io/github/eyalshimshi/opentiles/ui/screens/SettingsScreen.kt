@@ -141,6 +141,22 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                 )
             }
 
+            SettingsGroup(stringResource(R.string.settings_making_tiles)) {
+                SwitchRow(
+                    title = stringResource(R.string.settings_tiles_while_playing),
+                    summary = stringResource(R.string.settings_tiles_while_playing_summary),
+                    checked = settings.tilesWhilePlaying,
+                    onChange = viewModel::setTilesWhilePlaying,
+                )
+                RowDivider()
+                SwitchRow(
+                    title = stringResource(R.string.settings_tiles_background),
+                    summary = stringResource(R.string.settings_tiles_background_summary),
+                    checked = settings.tilesInBackground,
+                    onChange = viewModel::setTilesInBackground,
+                )
+            }
+
             SettingsGroup(stringResource(R.string.settings_tuning)) {
                 ClickRow(
                     title = stringResource(R.string.lab_title),

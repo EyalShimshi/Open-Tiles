@@ -7,7 +7,7 @@ plugins {
 }
 
 /** Raised every round (BUILD-PLAYBOOK.md §3): development builds are 0.<minor>.<CI run number>. */
-val minorVersion = 8
+val minorVersion = 9
 
 android {
     namespace = "io.github.eyalshimshi.opentiles"

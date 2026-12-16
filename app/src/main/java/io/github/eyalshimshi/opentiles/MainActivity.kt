@@ -1,6 +1,8 @@
 package io.github.eyalshimshi.opentiles
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.AudioManager
 import android.net.Uri
@@ -10,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +30,9 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
 
+    /** Android 13 and newer: may the background tile making show its progress? (Without it, the work goes on unseen.) */
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Light system-bar icons over the dark launch screen, until the design says otherwise.
         enableEdgeToEdge(
@@ -41,6 +47,13 @@ class MainActivity : ComponentActivity() {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val current = settings
             if (current != null) {
+                // The first time one of the player's own songs gets its tiles, asks once whether they may show in a notification.
+                val making by viewModel.progress.collectAsStateWithLifecycle()
+                val songs by viewModel.songs.collectAsStateWithLifecycle()
+                val ownSong = making.keys.any { id -> songs.orEmpty().any { it.id == id && !it.builtIn } }
+                LaunchedEffect(ownSong, current.tilesInBackground) {
+                    if (ownSong && current.tilesInBackground && !current.notificationsAsked) askForNotifications()
+                }
                 OpenTilesTheme(current) {
                     // Light designs get dark system-bar icons, dark ones light icons.
                     val dark = LocalDesign.current.palette.dark
@@ -71,6 +84,13 @@ class MainActivity : ComponentActivity() {
         // A game never plays on while the app isn't in front.
         viewModel.onAppPaused()
         super.onPause()
+    }
+
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        viewModel.notificationsAsked()
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     /** A song shared to Open Tiles, or opened with it from a file manager or music app. */

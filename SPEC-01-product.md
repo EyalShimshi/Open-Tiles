@@ -31,7 +31,7 @@ Research on 2026-11-29 (GitHub, F-Droid, Google Play, papers). Full notes are in
 1. Any song file on the phone becomes a fun, playable chart, without internet.
 2. Charts feel musical: taps land on what you hear, lanes follow the melody, difficulty is fair.
 3. Calm, native Material 3 design in English and Hebrew ([DESIGN-PHILOSOPHY.md](DESIGN-PHILOSOPHY.md)).
-4. Private by construction: nothing about the player leaves the phone; the network only for a daily update check that can be turned off (D-51); the permissions are vibration, internet (for that check) and, for the music scanner, reading the phone's music.
+4. Private by construction: nothing about the player leaves the phone; the network only for a daily update check that can be turned off (D-51); the permissions are vibration, internet (for that check), a foreground service, a wake lock and notifications (for making tiles in the background, round 9) and, for the music scanner, reading the phone's music.
 
 **Non-goals (for now):** online song catalogs or downloads; sharing charts or songs; leaderboards or accounts; streaming services; a chart editor.
 
@@ -223,11 +223,15 @@ Classic mode: 1 to 9 lives (default 1, Piano Tiles' rule); a mistake takes one a
 - **Precision 50% a little looser again; the volume buttons set the media volume anywhere in the app; calmer shards** (D-84).
 - **Just-downloaded songs offered on top of the music scanner**, with Add / Not now (D-85).
 
+### F-43 Round 9 (P0)
+- **Long tiles with a round top**; a long tile that ends in a slide is drawn as **one note bending into the slide tile**, with a solid diagonal band (D-86).
+- **Tiles made while you play and in the background**, with a quiet progress notification; two switches in Settings → Making tiles (D-87).
+
 ## 7. Non-functional requirements
 
 | Area | Requirement |
 |---|---|
-| Privacy | Permissions: music (asked, for the scanner), vibration and internet (granted at install); the network only for the update check (off with a switch); nothing about the player leaves the phone |
+| Privacy | Permissions: music (asked, for the scanner), notifications (asked once, for the background tile making), vibration, internet, foreground service and wake lock (granted at install); the network only for the update check (off with a switch); nothing about the player leaves the phone |
 | Performance | 60 fps (or the screen's rate) while playing; tile making off the main thread; app start under 1 s on a mid-range phone |
 | Sync | Tiles follow the audio's presentation timestamps; a user offset covers what Android can't measure |
 | Size | About 40 MB since v0.2 (build 3: 40.0 MB; the beat model and ONNX Runtime for three ABIs, accepted by the owner); native libraries compressed |

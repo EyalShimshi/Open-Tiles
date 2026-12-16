@@ -36,6 +36,9 @@ class AppContainer(private val application: Application) {
         tunings = { settings.currentTunings() },
     )
 
+    /** Tiles go on being made while the app is in the background ([TileService], round 9). */
+    val tileWork = TileWork(application, library, settings)
+
     /** Tap Studio recordings as a file to share, for tuning the tile maker. */
     val exporter = TapExporter(application, repository, takes)
 
@@ -75,6 +78,7 @@ class OpenTilesApplication : Application() {
         super.onCreate()
         CrashReporter.install(this)
         container = AppContainer(this)
+        container.tileWork.start(container.scope)
         container.library.start()
     }
 }

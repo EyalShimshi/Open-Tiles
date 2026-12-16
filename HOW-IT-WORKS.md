@@ -284,15 +284,17 @@ hear the beat:
   scrolling and can still be hit (usually a Good: its timing is late); it's missed only once it
   has left the bottom of the screen. So tapping low is never punished while the line comes down to
   you. (In Classic, tapping the next row instead lets the skipped one get away right then.)
-- **Long tiles** (rounds 6 to 8): press one anywhere on it. The light appears under your finger
-  and rises at once to half a row above it, like Magic Tiles; its front is round. Long tiles are drawn that much
+- **Long tiles** (rounds 6 to 9): press one anywhere on it. The light appears under your finger
+  and rises at once to half a row above it, like Magic Tiles; the tile's top and the light's front
+  are equally round, so the light fills the top just as the tile ends. Long tiles are drawn that much
   longer than they last, so the light reaches the tile's end exactly when you should lift your
   finger, and the end flashes with rings right there. Pressed above the line, the tile ends as its
   light reaches its end, that much earlier than on the line.
 - **Slides** have a short animated tutorial before the first level that has them (and *How slides
-  work* in the menu before the start). They are drawn as an **elbow**: the long tile's line bends
-  across into the next lane and up into the slide tile as an arrow (the owner's pick of five,
-  round 8).
+  work* in the menu before the start). Since round 9 a long tile and its slide tile are drawn as
+  **one note bending to the side**: the long tile stops a little early and a solid band slants up
+  from it across the lane line into the slide tile. The band is timed so that a finger following
+  it crosses into the next lane just when the slide is due, and the light climbs on into it.
 - **Precision** (Settings → Game; GitHub #7, round 6): mostly about timing. A tap hits a tile when
   your finger is on it **or** the tile is at the line within its window, with a little room around
   the tile and the lane's edge; raising precision narrows the window (and the room). From **50%,
@@ -301,9 +303,11 @@ hear the beat:
   end is a mistake too; below that it only loses the bonus (round 8). Below 50% taps a little early
   are forgiven. At 100% only a finger on the tile counts. Round 8 made 50% a little looser again:
   a tap counts within about 0.6 of a row (130–305 ms) of the tile's time.
-- **Smooth while songs are analyzed** (round 6): analyses run on one background-priority thread,
-  the beat model leaves two cores free, and an analysis waits while you play, record or
-  calibrate. (After an update every song was analyzed again, which made games and scrolling
+- **Smooth while songs are analyzed** (round 6): analyses run on one background-priority thread
+  and the beat model leaves two cores free. Since round 9 they go on while you play other songs
+  (Settings → Making tiles → *Make tiles while you play*; off, they wait), and also when you leave
+  the app or turn the screen off (*Keep making tiles in the background*, with a quiet notification
+  of how far they are). They always wait while you record in Tap Studio or calibrate. (After an update every song was analyzed again, which made games and scrolling
   stutter.)
 
 ## 7. Tuning it yourself: Tile Lab

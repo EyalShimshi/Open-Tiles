@@ -66,6 +66,12 @@ data class AppSettings(
     val slideTutorialSeen: Boolean = false,
     /** Songs just downloaded that the player put off ("Not now" in the music scanner), by file. */
     val dismissedNewSongs: Set<String> = emptySet(),
+    /** Tiles are made while a song is played too (off: they wait, for the smoothest game). */
+    val tilesWhilePlaying: Boolean = true,
+    /** Tiles go on being made when Open Tiles is in the background, with a notification. */
+    val tilesInBackground: Boolean = true,
+    /** Android 13 and newer: the notification permission was asked for once (for that notification). */
+    val notificationsAsked: Boolean = false,
 )
 
 
@@ -101,6 +107,9 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val LINE_POSITION = "line_position"
         const val SLIDE_TUTORIAL = "slide_tutorial_seen"
         const val DISMISSED_NEW_SONGS = "dismissed_new_songs"
+        const val TILES_WHILE_PLAYING = "tiles_while_playing"
+        const val TILES_IN_BACKGROUND = "tiles_in_background"
+        const val NOTIFICATIONS_ASKED = "notifications_asked"
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -128,6 +137,9 @@ class SettingsRepository(private val prefs: SharedPreferences) {
                 linePosition = p.getFloat(Keys.LINE_POSITION, DEFAULT_LINE),
                 slideTutorialSeen = p.getBoolean(Keys.SLIDE_TUTORIAL, false),
                 dismissedNewSongs = p.getStringSet(Keys.DISMISSED_NEW_SONGS, null)?.toSet().orEmpty(),
+                tilesWhilePlaying = p.getBoolean(Keys.TILES_WHILE_PLAYING, true),
+                tilesInBackground = p.getBoolean(Keys.TILES_IN_BACKGROUND, true),
+                notificationsAsked = p.getBoolean(Keys.NOTIFICATIONS_ASKED, false),
             )
         }
         .distinctUntilChanged()
@@ -165,6 +177,15 @@ class SettingsRepository(private val prefs: SharedPreferences) {
     }
 
     fun setAutoUpdateCheck(value: Boolean) = putBoolean(Keys.AUTO_UPDATE_CHECK, value)
+
+    fun setTilesWhilePlaying(value: Boolean) = putBoolean(Keys.TILES_WHILE_PLAYING, value)
+
+    fun setTilesInBackground(value: Boolean) = putBoolean(Keys.TILES_IN_BACKGROUND, value)
+
+    fun setNotificationsAsked() = putBoolean(Keys.NOTIFICATIONS_ASKED, true)
+
+    /** Whether tiles go on being made in the background (read off the main thread too). */
+    fun tilesInBackground(): Boolean = prefs.getBoolean(Keys.TILES_IN_BACKGROUND, true)
 
     /** Off, the line goes back to its usual place. */
     fun setFollowTaps(value: Boolean) {

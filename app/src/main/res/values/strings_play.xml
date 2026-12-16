@@ -23,6 +23,21 @@
     <string name="settings_follow_taps">The line follows your taps</string>
     <string name="settings_follow_taps_summary">As in Magic Tiles: if you keep tapping tiles higher or lower than the line, it glides to where you tap, and tiles reach it there. The next song starts where you left it.</string>
     <string name="tutorial_slide_title">Slides</string>
-    <string name="tutorial_slide_body">Some long tiles end in a tile in the lane beside them. Hold the long tile, and when it ends, slide the same finger over into that tile without lifting it.</string>
+    <string name="tutorial_slide_body">Some long tiles bend into the lane beside them and end in a tile there. Hold the long tile, and as it bends, slide the same finger along with it into that tile without lifting it.</string>
     <string name="tutorial_got_it">Got it</string>
-    <string name="tutorial_slide_open">How slides work</string></resources>
+    <string name="tutorial_slide_open">How slides work</string>
+
+    <!-- Making tiles while playing and in the background (round 9) -->
+    <string name="settings_making_tiles">Making tiles</string>
+    <string name="settings_tiles_while_playing">Make tiles while you play</string>
+    <string name="settings_tiles_while_playing_summary">Songs you added get their tiles while you play other songs. Off: they wait until you leave the game, for the smoothest game on a slower phone. Tap Studio and the calibration always wait, so their timing stays exact.</string>
+    <string name="settings_tiles_background">Keep making tiles in the background</string>
+    <string name="settings_tiles_background_summary">Tiles go on being made when you leave Open Tiles or turn the screen off, with a quiet notification of how far they are. Off: only while Open Tiles is open.</string>
+    <string name="tiles_channel">Making tiles</string>
+    <string name="tiles_notification_title">Making tiles</string>
+    <string name="tiles_notification_starting">Getting ready…</string>
+    <plurals name="tiles_notification_more">
+        <item quantity="one">%1$s · and %2$d more song</item>
+        <item quantity="other">%1$s · and %2$d more songs</item>
+    </plurals>
+</resources>

@@ -61,7 +61,7 @@ GitHub Releases (pre-release per push, releases per tag) and Obtainium (D-12). U
 
 ## 8. Privacy
 
-- No analytics, no ads, no accounts. The network only for the update check (D-51): at most once a day, one request for GitHub's list of releases, carrying nothing about the player; *Check for updates automatically* turns it off. Permissions: reading the phone's music, asked only when the music scanner opens (picked and shared songs need none); vibration and internet, granted at install.
+- No analytics, no ads, no accounts. The network only for the update check (D-51): at most once a day, one request for GitHub's list of releases, carrying nothing about the player; *Check for updates automatically* turns it off. Permissions: reading the phone's music, asked only when the music scanner opens (picked and shared songs need none); notifications, asked once for the background tile making (D-87); vibration, internet, a foreground service and a wake lock, granted at install.
 - Songs are read through the system picker's grants; songs shared from other apps are copied into private storage; tiles, artwork and scores stay in the app's private storage. The beat model runs on the phone.
 - The only ways data leaves the phone: the user opening a pre-filled GitHub issue or copying crash details, sharing files through the share sheet, and the update check's request (which GitHub sees like any web request: the IP address and the app's version).
 

@@ -94,10 +94,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val screenState = MutableStateFlow<Screen>(Screen.Home)
     val screen: StateFlow<Screen> = screenState.asStateFlow()
 
+    /** Whether Open Tiles is on screen. */
+    private val foreground = MutableStateFlow(true)
+
     init {
-        // Analyses wait while a game, Tap Studio or the calibration is on screen, so it stays smooth.
+        // Analyses wait while Tap Studio or the calibration is on screen, so their timing stays exact,
+        // and during games too if the player wants them as smooth as can be (round 9: else they go on).
+        // In the background nothing waits.
         viewModelScope.launch {
-            screenState.collect { library.quiet = it is Screen.Game || it is Screen.Studio || it is Screen.Calibration }
+            combine(screenState, foreground, settings) { screen, visible, current ->
+                visible && (screen is Screen.Studio || screen is Screen.Calibration || (screen is Screen.Game && current?.tilesWhilePlaying == false))
+            }.collect { library.quiet = it }
         }
     }
 
@@ -372,12 +379,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The app came back: songs may have been deleted from the phone meanwhile, and a day may have gone by since the update check. */
     fun onAppResumed() {
+        foreground.value = true
         library.removeDeleted()
         container.updates.checkIfDue()
+        container.tileWork.refresh()
     }
 
     /** The app went to the background: never let a game or a recording run on unseen. */
     fun onAppPaused() {
+        foreground.value = false
         when (val current = screenState.value) {
             is Screen.Game -> current.controller.pause()
             is Screen.Studio -> current.controller.pause()
@@ -414,6 +424,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun slideTutorialSeen() = container.settings.setSlideTutorialSeen()
 
     fun dismissNewSong(song: FoundSong) = container.settings.dismissNewSong(song.uri)
+
+    fun setTilesWhilePlaying(value: Boolean) = container.settings.setTilesWhilePlaying(value)
+
+    fun setTilesInBackground(value: Boolean) = container.settings.setTilesInBackground(value)
+
+    fun notificationsAsked() = container.settings.setNotificationsAsked()
     fun setVibration(value: Boolean) = container.settings.setVibration(value)
 
     fun setAutoUpdateCheck(value: Boolean) {

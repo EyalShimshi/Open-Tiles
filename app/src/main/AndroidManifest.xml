@@ -19,6 +19,15 @@
          Never add REQUEST_INSTALL_PACKAGES or an APK download: Update opens the browser, and an
          app that installs apps itself is flagged by Play Protect (MAINTAINING.md). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Tiles go on being made while Open Tiles is in the background (Settings: Keep making tiles
+         in the background), in a foreground service that shows its progress in a quiet
+         notification (asked for once on Android 13 and newer; without it, the work goes on
+         unseen). The wake lock keeps it going with the screen off, only while tiles are made. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".OpenTilesApplication"
@@ -54,6 +63,12 @@
                 <data android:mimeType="audio/*" />
             </intent-filter>
         </activity>
+
+        <!-- Makes tiles in the background: media processing on Android 15 and newer, data sync before. -->
+        <service
+            android:name=".TileService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaProcessing" />
 
         <!-- Hands a Tap Studio file to the app chosen in the share sheet (cache/exports only). -->
         <provider
