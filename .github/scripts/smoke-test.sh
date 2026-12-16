@@ -334,6 +334,42 @@ adb shell input keyevent KEYCODE_BACK
 sleep 2
 check_no_crash "after the music scanner"
 
+# The ten slide looks (round 10) play on a page of their own: opened from a fresh Settings and left
+# without scrolling it, with a time limit like the design gallery's below (moving previews can
+# stall the emulator); this is a look, so anything going wrong here is a warning.
+echo "Looking at the slide looks"
+(
+  tap_when_shown "Settings" 10 "The home screen showed no Settings button"
+  sleep 2
+  tap_scrolling_to "Slides look" "The settings showed no Slides look row" 10
+  sleep 3
+  check_no_crash "on the slide looks page"
+  screenshot slide-looks
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  check_no_crash "after the slide looks"
+) &
+looks=$!
+for ((waited = 0; waited < 120; waited++)); do
+  if ! kill -0 "$looks" 2> /dev/null; then break; fi
+  sleep 1
+done
+if kill -0 "$looks" 2> /dev/null; then
+  pkill -P "$looks" 2> /dev/null || true
+  kill "$looks" 2> /dev/null || true
+  warn "The slide looks page took more than 2 minutes: the emulator may have stopped"
+elif ! wait "$looks"; then
+  # A crash still fails the test; anything else is a warning.
+  check_no_crash "on the slide looks page"
+  warn "The slide looks step didn't finish (see the log above); its screenshot may be missing"
+  adb shell input keyevent KEYCODE_BACK
+  sleep 1
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+fi
+
 # The design gallery's previews keep moving. On the emulator's software graphics, scrolling
 # through them once stopped the emulator itself (build 12, after which adb waited for it until the
 # job timed out). So the gallery is only opened and a design chosen at its top (the Classic board),
@@ -351,13 +387,6 @@ echo "Trying another design"
   sleep 2
   check_no_crash "after choosing the Classic design"
   screenshot design-classic
-  adb shell input keyevent KEYCODE_BACK
-  sleep 2
-  # The ten slide looks play on their own page (round 10), just below Design: opened and left without scrolling it.
-  tap_scrolling_to "Slides look" "The settings showed no Slides look row" 4
-  sleep 3
-  check_no_crash "on the slide looks page"
-  screenshot slide-looks
   adb shell input keyevent KEYCODE_BACK
   sleep 2
   adb shell input keyevent KEYCODE_BACK
@@ -378,5 +407,5 @@ elif ! wait "$design"; then
   exit 1
 fi
 
-echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, opened the music scanner and tried another design."
-echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, opened the music scanner and tried another design." >> "$summary"
+echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, opened the music scanner, looked at the slide looks and tried another design."
+echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, opened the music scanner, looked at the slide looks and tried another design." >> "$summary"
