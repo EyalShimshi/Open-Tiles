@@ -358,6 +358,10 @@ private const val SCORE_BUMP_MS = 180f
 
 private const val HEART = "♥"
 
+/** Lanes narrower than this (five or six on a phone) get the Start tile's label smaller. */
+private val NARROW_LANE = 72.dp
+private const val NARROW_TEXT = 0.72f
+
 /** The tile that starts the song, on the line in the first tile's lane. */
 @Composable
 private fun StartTile(controller: GameController, ready: Boolean, colors: BoardColors) {
@@ -382,7 +386,9 @@ private fun StartTile(controller: GameController, ready: Boolean, colors: BoardC
             if (ready) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(AppIcons.PlayArrow, contentDescription = null, tint = content, modifier = Modifier.size(28.dp))
-                    Text(label.uppercase(), color = content, style = MaterialTheme.typography.labelLarge)
+                    // On five or six lanes the tile is narrow: smaller, never broken in two.
+                    val style = MaterialTheme.typography.labelLarge.let { if (laneWidth < NARROW_LANE) it.copy(fontSize = it.fontSize * NARROW_TEXT) else it }
+                    Text(label.uppercase(), color = content, style = style, maxLines = 1, softWrap = false)
                 }
             } else {
                 Text("…", color = content, style = MaterialTheme.typography.titleLarge)
@@ -737,9 +743,10 @@ private fun MultiplierRing(multiplier: Int, progress: Float, colors: BoardColors
 /** The rank the game is on its way to, and the accuracy so far (round 11, as in Beat Saber). */
 @Composable
 private fun LiveRank(rank: Rank?, accuracy: Double, colors: BoardColors) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(52.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(min = 64.dp)) {
         Text(
             text = rank?.label ?: "",
+            softWrap = false,
             style = MaterialTheme.typography.titleLarge.copy(fontFamily = DisplayFont, fontWeight = FontWeight.Black, shadow = Shadow(rankColor(rank, colors), Offset.Zero, 14f)),
             color = rankColor(rank, colors),
             maxLines = 1,

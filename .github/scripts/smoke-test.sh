@@ -138,6 +138,15 @@ tap_scrolling_to() {
   fail "$2" decoded.txt
 }
 
+# Leaves a game for the songs: from its failure panel if the health bar ran out (the test doesn't
+# tap the tiles; round 11), else from the pause menu; fails the test with $1 if neither shows.
+leave_game() {
+  if tap_text "BACK TO SONGS"; then return 0; fi
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  tap_scrolling_to "BACK TO SONGS" "$1"
+}
+
 adb install -r "$apk" || fail "The APK didn't install"
 adb logcat -c || true
 size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -n 1)
@@ -187,11 +196,13 @@ tap_scrolling_to "Ode to Joy" "There is no \"Ode to Joy\" row in the built-in al
 sleep 2
 screenshot song-panel
 
-echo "Playing with modifiers: six lanes and Ghost"
+echo "Playing with modifiers: No fail, Ghost and six lanes"
 tap_scrolling_to "MODIFIERS" "The song panel showed no Modifiers button"
 sleep 2
 screenshot modifiers
-# The cards come in a grid that scrolls on the emulator's small screen: Ghost is above Six lanes.
+# The test doesn't tap the tiles: with No fail the health bar running out doesn't end the game.
+# The cards come in a grid that scrolls on the emulator's small screen, in this order.
+tap_scrolling_to "No fail" "The modifiers showed no No fail"
 tap_scrolling_to "Ghost" "The modifiers showed no Ghost"
 tap_scrolling_to "Six lanes" "The modifiers showed no Six lanes"
 sleep 1
@@ -217,9 +228,11 @@ sleep 2
 screenshot pause
 tap_scrolling_to "BACK TO SONGS" "The paused game showed no Back to songs button"
 sleep 2
-# The panel stays open after a game, as in Beat Saber; its Modifiers button counts them.
-tap_scrolling_to "MODIFIERS [0-9]+ · [0-9]+%" "The song panel didn't show the two modifiers chosen"
+# The panel stays open after a game, as in Beat Saber; its Modifiers button counts them. No fail
+# stays on for the rest of the test.
+tap_scrolling_to "MODIFIERS [0-9]+ · [0-9]+%" "The song panel didn't show the modifiers chosen"
 tap_when_shown "CLEAR" 10 "The modifiers showed no Clear button"
+tap_scrolling_to "No fail" "The modifiers showed no No fail after clearing them"
 tap_when_shown "DONE" 10 "The modifiers showed no Done button"
 sleep 1
 check_no_crash "after the game with modifiers"
@@ -342,9 +355,7 @@ tap_when_shown "START" 30 "The game showed no Start tile for the recorded sheet"
 sleep 5
 check_no_crash "while playing the recorded sheet"
 screenshot my-sheet
-adb shell input keyevent KEYCODE_BACK
-sleep 2
-tap_scrolling_to "BACK TO SONGS" "The paused game showed no Back to songs button"
+leave_game "The recorded sheet's game showed no Back to songs button"
 sleep 2
 adb shell input keyevent KEYCODE_BACK
 sleep 1
