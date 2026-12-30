@@ -9,6 +9,9 @@ on:
     paths-ignore:
       - "**.md"
       - "LICENSE"
+      # The web version has its own workflow (web.yml).
+      - "web/**"
+      - ".github/workflows/web.yml"
   workflow_dispatch:
 
 permissions:

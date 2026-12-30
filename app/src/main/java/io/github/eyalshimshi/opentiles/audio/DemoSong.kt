@@ -1,8 +1,5 @@
 package io.github.eyalshimshi.opentiles.audio
 
-import java.io.OutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -15,6 +12,7 @@ import kotlin.random.Random
 /**
  * The built-in song: Beethoven's "Ode to Joy" (a public-domain melody) with bass and drums,
  * synthesized on the device, so a first launch has something to play and nothing is downloaded.
+ * Common Kotlin: the web version (web/engine) makes the same song; [WavFile] writes it on the phone.
  */
 object DemoSong {
 
@@ -110,29 +108,6 @@ object DemoSong {
             for (i in buffer.indices) buffer[i] *= scale
         }
         return buffer
-    }
-
-    /** Writes [samples] as a 16-bit mono WAV file. */
-    fun writeWav(samples: FloatArray, sampleRate: Int, out: OutputStream) {
-        val dataBytes = samples.size * 2
-        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
-        header.put("RIFF".toByteArray(Charsets.US_ASCII))
-        header.putInt(36 + dataBytes)
-        header.put("WAVE".toByteArray(Charsets.US_ASCII))
-        header.put("fmt ".toByteArray(Charsets.US_ASCII))
-        header.putInt(16)
-        header.putShort(1)
-        header.putShort(1)
-        header.putInt(sampleRate)
-        header.putInt(sampleRate * 2)
-        header.putShort(2)
-        header.putShort(16)
-        header.put("data".toByteArray(Charsets.US_ASCII))
-        header.putInt(dataBytes)
-        out.write(header.array())
-        val body = ByteBuffer.allocate(dataBytes).order(ByteOrder.LITTLE_ENDIAN)
-        for (sample in samples) body.putShort((sample.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort())
-        out.write(body.array())
     }
 
     private fun addPiano(buffer: FloatArray, start: Double, note: Int, beats: Double, gain: Float = 1f) {

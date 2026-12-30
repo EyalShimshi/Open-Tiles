@@ -30,6 +30,7 @@ import io.github.eyalshimshi.opentiles.game.SmoothClock
 import io.github.eyalshimshi.opentiles.game.Tile
 import io.github.eyalshimshi.opentiles.game.TileEvent
 import io.github.eyalshimshi.opentiles.game.Timing
+import io.github.eyalshimshi.opentiles.game.holdTicksBy
 import io.github.eyalshimshi.opentiles.game.lowerBound
 import io.github.eyalshimshi.opentiles.game.rate
 import kotlinx.coroutines.CoroutineScope

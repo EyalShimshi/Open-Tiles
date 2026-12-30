@@ -8,7 +8,7 @@ import io.github.eyalshimshi.opentiles.game.ScrollMap
 import io.github.eyalshimshi.opentiles.game.SmoothClock
 import io.github.eyalshimshi.opentiles.game.SpeedPoint
 import io.github.eyalshimshi.opentiles.game.Tile
-import io.github.eyalshimshi.opentiles.play.holdTicksBy
+import io.github.eyalshimshi.opentiles.game.holdTicksBy
 import io.github.eyalshimshi.opentiles.ui.screens.tapOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -1,0 +1,147 @@
+name: Web app
+
+# Publishes the web version (web/) to GitHub Pages, at https://www.shimshii.com/Open-Tiles/
+# (www.shimshii.com/open-tiles/ leads there), whenever it, the shared tile engine or the app's
+# strings change. The engine is the app's own analysis/ and game/ code compiled to JavaScript
+# (web/engine); the starter songs' charts are made here, with the same Beat This! model as the
+# app, so they're ready on the first visit. Then a headless Chrome plays the site before it's
+# published; its screenshots are kept with each run.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "app/src/main/java/io/github/eyalshimshi/opentiles/analysis/**"
+      - "app/src/main/java/io/github/eyalshimshi/opentiles/game/**"
+      - "app/src/main/java/io/github/eyalshimshi/opentiles/audio/DemoSong*.kt"
+      - "app/src/main/java/io/github/eyalshimshi/opentiles/data/StarterSongs.kt"
+      - "app/src/main/assets/songs/**"
+      - "app/src/main/res/values/strings*.xml"
+      - "app/src/main/res/values-iw/strings*.xml"
+      - "gradle/libs.versions.toml"
+      - ".github/workflows/web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 9.5.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.5.0"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Check the app's strings are current
+        run: node web/scripts/strings.mjs --check
+
+      # The model the app's build exports and caches (build.yml); if that cache is gone, the one
+      # in the newest published APK.
+      - name: Restore the beat model
+        id: beat-model
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            app/src/main/assets/beat_this_small0.onnx
+            app/src/test/resources/beat_reference
+          key: beat-model-${{ hashFiles('tools/beat_model/**') }}
+
+      - name: Take the beat model from the newest APK
+        if: steps.beat-model.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Every build is a pre-release, which GitHub never calls "latest": take the newest by name.
+          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName -q '.[0].tagName')
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'open-tiles-*.apk' --dir apk
+          unzip -p apk/*.apk assets/beat_this_small0.onnx > app/src/main/assets/beat_this_small0.onnx
+          test -s app/src/main/assets/beat_this_small0.onnx
+
+      - name: Build and test the engine
+        run: gradle -p web/engine --console=plain jsBrowserProductionLibraryDistribution jsNodeTest
+
+      - name: Install the web tools
+        working-directory: web
+        run: npm ci
+
+      - name: Run the unit tests
+        run: node --test web/test/
+
+      # The starter MP3s are decoded with ffmpeg, which GitHub's Ubuntu machines don't have.
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ffmpeg
+          ffmpeg -version | head -n 1
+
+      - name: Make the starter songs' charts
+        run: node web/scripts/precompute.mjs precomputed
+
+      - name: Put the site together
+        run: |
+          node web/scripts/assemble.mjs _site --charts precomputed
+          build="$(date -u +%Y-%m-%d) · ${GITHUB_SHA::7}"
+          sed -i "s|<meta name=\"open-tiles-build\" content=\"dev\">|<meta name=\"open-tiles-build\" content=\"$build\">|" _site/index.html
+          grep -q "content=\"$build\"" _site/index.html
+          du -sh _site
+
+      - name: Try the site in Chrome
+        env:
+          BROWSER_ARGS: --no-sandbox
+        run: node web/scripts/smoke.mjs _site --shots=screenshots
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-screenshots
+          path: screenshots/
+          if-no-files-found: ignore
+
+      - name: Upload the site
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

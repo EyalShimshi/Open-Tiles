@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' blob: data:; font-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'"
+    >
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>Open Tiles</title>
+    <meta name="description" content="A rhythm game that makes tiles from your own songs, in your browser: tap each tile as it reaches the line. Free and open source, no account, nothing leaves your device.">
+    <meta name="theme-color" content="#05040B">
+    <meta name="color-scheme" content="dark">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Open Tiles">
+    <!-- Replaced with the date and commit when the site is published. -->
+    <meta name="open-tiles-build" content="dev">
+    <link rel="canonical" href="https://www.shimshii.com/Open-Tiles/">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Open Tiles">
+    <meta property="og:description" content="A rhythm game that makes tiles from your own songs. In your browser, free and open source.">
+    <meta property="og:url" content="https://www.shimshii.com/Open-Tiles/">
+    <meta property="og:image" content="https://www.shimshii.com/Open-Tiles/icon-512.png">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon-512.png">
+    <link rel="preload" href="fonts/audiowide.ttf" as="font" type="font/ttf" crossorigin>
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/game.css">
+    <link rel="modulepreload" href="js/main.js">
+    <script src="js/boot.js"></script>
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <div class="boot">
+        <img class="boot__logo" src="icon.svg" alt="" width="112" height="112">
+        <noscript>
+          <p>Open Tiles needs JavaScript to play. Open Tiles צריכה JavaScript כדי לשחק.</p>
+        </noscript>
+      </div>
+    </div>
+  </body>
+</html>

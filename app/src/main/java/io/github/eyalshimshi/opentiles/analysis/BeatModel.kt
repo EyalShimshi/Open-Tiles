@@ -45,11 +45,18 @@ object BeatWindows {
         val from = max(start, 0)
         val to = min(start + WINDOW, frames)
         val padLeft = max(0, -start)
-        val padRight = max(0, min(BORDER, start + WINDOW - frames))
-        val length = padLeft + (to - from) + padRight
-        val input = FloatArray(length * LogMel.BANDS)
+        val input = FloatArray(length(frames, start) * LogMel.BANDS)
         mel.copyInto(input, padLeft * LogMel.BANDS, from * LogMel.BANDS, to * LogMel.BANDS)
         return input
+    }
+
+    /** How many frames the window at [start] of a [frames]-frame song gives the model ([input]'s length). */
+    fun length(frames: Int, start: Int): Int {
+        val from = max(start, 0)
+        val to = min(start + WINDOW, frames)
+        val padLeft = max(0, -start)
+        val padRight = max(0, min(BORDER, start + WINDOW - frames))
+        return padLeft + (to - from) + padRight
     }
 
     /** Puts a window's output ([length] frames) into the song's [beat] and [downbeat] logits, its edges dropped. */

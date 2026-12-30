@@ -4,7 +4,9 @@
 
 Free and open source (GPL-3.0-or-later). No ads, no accounts; online only to check for updates, which you can switch off.
 
-[![Build APK](https://github.com/EyalShimshi/Open-Tiles/actions/workflows/build.yml/badge.svg)](https://github.com/EyalShimshi/Open-Tiles/actions/workflows/build.yml)
+[![Build APK](https://github.com/EyalShimshi/Open-Tiles/actions/workflows/build.yml/badge.svg)](https://github.com/EyalShimshi/Open-Tiles/actions/workflows/build.yml) [![Web app](https://github.com/EyalShimshi/Open-Tiles/actions/workflows/web.yml/badge.svg)](https://github.com/EyalShimshi/Open-Tiles/actions/workflows/web.yml)
+
+**Play in the browser:** [www.shimshii.com/open-tiles](https://www.shimshii.com/open-tiles/) works on phones and computers, iPhone included: the same game and the same tile maker, made for the browser. Your songs are analyzed on your device and never uploaded; it can be installed as an app and works offline. A few tools are only in the Android app (Tap Studio, Tile Lab, the design gallery, finding songs on the phone).
 
 ## Features
 
@@ -35,14 +37,16 @@ How the tiles are made, and how games are scored, in plain language: [HOW-IT-WOR
 
 ## Install
 
-Open Tiles runs on Android 8.0 and newer (ARM phones, 64- or 32-bit; x86-64 emulators and Chromebooks).
+**In a browser:** open [www.shimshii.com/open-tiles](https://www.shimshii.com/open-tiles/) (a recent Chrome, Edge, Firefox or Safari). To keep it like an app, use the browser's *Install* or *Add to Home Screen*. Songs you add stay in that browser on that device.
+
+**On Android:** Open Tiles runs on Android 8.0 and newer (ARM phones, 64- or 32-bit; x86-64 emulators and Chromebooks).
 
 - **On your phone:** open the [releases page](https://github.com/EyalShimshi/Open-Tiles/releases), open the newest build and tap the `.apk` file. Allow installing from your browser when Android asks; if Play Protect asks, choose *Install anyway*.
 - **Updates:** once a day Open Tiles asks GitHub whether a newer build is out, and offers it on the home screen and in **Settings → About**. *Update* opens the new `.apk` in your browser; open the downloaded file to install it over the app. Open Tiles never downloads or installs anything itself. If Android refuses the update, uninstall Open Tiles first (early builds were signed with different keys).
 - **Automatic updates:** in [Obtainium](https://github.com/ImranR98/Obtainium), add `https://github.com/EyalShimshi/Open-Tiles` and turn on *Include prereleases*.
 - **From a computer:** `adb install -r open-tiles-<number>.apk`.
 
-The APK is about 55 MB: it carries the beat-tracking model and the engine that runs it (about 40 MB), and the nine songs that come with it (about 15 MB).
+The APK is about 59 MB: it carries the beat-tracking model and the engine that runs it (about 44 MB), and the nine songs that come with it (about 15 MB).
 
 ## How to play
 
@@ -74,6 +78,8 @@ Spotify's developer rules forbid games, syncing its recordings with visuals and 
 
 Builds run on GitHub Actions ([build.yml](.github/workflows/build.yml)); every push to `main` publishes a pre-release. CI first exports the beat model to `app/src/main/assets/beat_this_small0.onnx` with [tools/beat_model/export.py](tools/beat_model/export.py) (Python 3.12; it downloads the authors' checkpoint and checks its SHA-256). To build locally, run that script once (`pip install -r tools/beat_model/requirements.txt`), then, with JDK 21, Gradle 9.5 and the Android SDK, `gradle assembleRelease` and `gradle testDebugUnitTest`. Without the model the app still builds and uses a simpler beat tracker. See [MAINTAINING.md](MAINTAINING.md) for the release flow and [SPEC.md](SPEC.md) for the full specification.
 
+The web version is in [web/](web/README.md): the app's engine compiled to JavaScript (`web/engine`) and the site (`web/app`), published by [web.yml](.github/workflows/web.yml) to GitHub Pages.
+
 ## Contributing
 
 Issues and pull requests are welcome. Bugs, crashes and songs whose tiles feel wrong are especially useful: say which song, which level, the moment, and what felt off (early, late, too many, too few). Even better: record how you'd tap it in **Tap Studio** and share the file ([TUNING.md](TUNING.md)).
@@ -91,7 +97,8 @@ Issues and pull requests are welcome. Bugs, crashes and songs whose tiles feel w
   - "Maple Leaf Rag" — Scott Joplin (1899), piano rendition by Pracchia-78 (Wikimedia Commons), public domain
   - Ode to Joy — Ludwig van Beethoven, public domain, synthesized by the app.
 - **[Beat This!](https://github.com/CPJKU/beat_this)** by Francesco Foscarin, Jan Schlüter and Gerhard Widmer (Johannes Kepler University Linz), "Beat this! Accurate beat tracking without DBN postprocessing", ISMIR 2024. Code and model weights under the MIT license.
-- **[ONNX Runtime](https://onnxruntime.ai/)** by Microsoft (MIT) runs the model on the phone.
+- **[ONNX Runtime](https://onnxruntime.ai/)** by Microsoft (MIT) runs the model on the phone, and ONNX Runtime Web in the browser.
+- The web version's screens use **[Preact](https://preactjs.com)** (MIT) and **[htm](https://github.com/developit/htm)** (Apache-2.0).
 - **[Audiowide](https://fonts.google.com/specimen/Audiowide)** by Astigmatic, under the [SIL Open Font License](licenses/Audiowide-OFL.txt).
 - The designs' fonts, all from [Google Fonts](https://github.com/google/fonts) under the SIL Open Font License (each license is in [app/src/main/assets/licenses/fonts](app/src/main/assets/licenses/fonts)): Amatic SC (Vernon Adams, Ben Nathan, Thomas Jockin), Bangers (Vernon Adams), Bellefair (Nick Shinn, Liron Lavi Turkenich), Bungee (David Jonathan Ross), Chakra Petch (Cadson Demak), Cinzel (Natanael Gama), Comic Neue (Craig Rozynski, Hrant Papazian), DM Serif Display (Colophon Foundry), Fredoka (Milena Brandão, Hafontia), Monoton (Vernon Adams), Press Start 2P (CodeMan38), Righteous (Astigmatic), Rubik (Hubert and Fischer, Meir Sadan, Cyreal, Daniel Grumer, Omaima Dajani), Russo One (Jovanny Lemonad), Secular One (Michal Sahar), Share Tech Mono (Carrois Apostrophe), Silkscreen (Jason Kottke), Space Grotesk (Florian Karsten), Suez One (Michal Sahar), VT323 (Peter Hull) and Varela Round (Joe Prince). Cinzel, Space Grotesk, Fredoka and Rubik are bundled as single static weights made from their variable fonts.
 - **[Gato Tiles](https://github.com/elgatolinux/gato-tiles)** (GPL-3.0): ideas from its published approach (sound-persistence weighting, relative salience, density by loudness, melody lanes, demo mode, metronome calibration) were reimplemented; no code was copied.

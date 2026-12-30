@@ -1,0 +1,1006 @@
+/* The game, the results and the calibration in the Neon design (the app's GameScreen, ResultsScreen,
+   CalibrationScreen and ui/components/Neon.kt): always dark, glowing, sharp, cut corners. The board
+   itself is one canvas (js/game/board.js); this styles what is over and around it. */
+
+.og {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--body);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  --og-tint: var(--accent);
+  --og-under: var(--surface);
+}
+
+.og button {
+  font: inherit;
+  color: inherit;
+}
+
+.og :focus {
+  outline: none;
+}
+
+.og :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* --- The board ---------------------------------------------------------------------------------- */
+
+.og-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+}
+
+/* The board doesn't mirror in Hebrew: lanes are a keyboard. */
+.og-board {
+  position: relative;
+  height: 100%;
+  flex: none;
+  direction: ltr;
+}
+
+.og-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.og .og-start {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  background: var(--accent);
+  color: var(--bg);
+  font: 400 14px/20px var(--display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.og-start[hidden] {
+  display: none;
+}
+
+.og-start-narrow .og-start-label {
+  font-size: 10px;
+}
+
+.og-start-wait {
+  font: 400 22px/28px var(--display);
+}
+
+.og-start:disabled {
+  cursor: default;
+}
+
+/* --- The heads-up display --------------------------------------------------------------------- */
+
+.og-hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 6px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  pointer-events: none;
+  contain: layout style;
+}
+
+.og-hud-top {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0 8px;
+  min-height: 48px;
+}
+
+.og-icon-btn {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 4px;
+  margin: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  cursor: pointer;
+  --og-tint: var(--text);
+}
+
+.og-icon-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid color-mix(in srgb, var(--og-tint) 55%, transparent);
+  color: var(--og-tint);
+}
+
+.og-icon-btn:active .og-icon-frame {
+  background: color-mix(in srgb, var(--og-tint) 25%, transparent);
+  border-color: var(--og-tint);
+}
+
+.og-icon-btn:disabled {
+  cursor: default;
+}
+
+.og-icon-btn:disabled .og-icon-frame {
+  color: color-mix(in srgb, var(--og-tint) 30%, transparent);
+  border-color: color-mix(in srgb, var(--og-tint) 16%, transparent);
+}
+
+.og-icon {
+  display: block;
+  flex: none;
+}
+
+[dir='rtl'] .og-back .og-icon {
+  transform: scaleX(-1);
+}
+
+.og-badge {
+  flex: none;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  padding: 4px 8px;
+  font: 400 14px/20px var(--display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+
+/* The song's progress (the app's NeonProgress): it fills from the left in both languages. */
+.og-progress {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  margin-inline-start: 12px;
+  margin-inline-end: 12px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  direction: ltr;
+}
+
+.og-progress-fill {
+  position: absolute;
+  left: 0;
+  top: -2px;
+  width: 100%;
+  height: 8px;
+  transform: scaleX(0);
+  transform-origin: 0 0;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--accent) 30%, transparent) 0 2px, var(--accent) 2px 6px, color-mix(in srgb, var(--accent) 30%, transparent) 6px);
+  will-change: transform;
+}
+
+.og-health {
+  position: relative;
+  width: 60%;
+  height: 5px;
+  margin-top: 2px;
+  background: color-mix(in srgb, var(--muted) 25%, transparent);
+  direction: ltr;
+  overflow: hidden;
+}
+
+.og-health-fill {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(0.5);
+  transform-origin: 0 0;
+  background: var(--text);
+}
+
+.og-score-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.og-ring {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 46px;
+}
+
+.og-ring svg {
+  position: absolute;
+  inset: 0;
+}
+
+.og-ring-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 400 16px/24px var(--display);
+  color: var(--text);
+  direction: ltr;
+}
+
+.og-score {
+  margin: 0 12px;
+  font: 400 45px/52px var(--display);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 85%, transparent);
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.og-live-rank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 64px;
+}
+
+.og-rank {
+  min-height: 28px;
+  font: 900 22px/28px var(--display);
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.og-accuracy {
+  font: 500 11px/16px var(--body);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.og-judgement-slot {
+  position: relative;
+  width: 100%;
+  height: 40px;
+}
+
+.og-judgement {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.og-combo {
+  min-height: 24px;
+  font: 400 16px/24px var(--display);
+  color: var(--muted);
+}
+
+.og-combo:empty {
+  min-height: 0;
+}
+
+.og-lives {
+  display: flex;
+  font: 500 16px/24px var(--body);
+}
+
+.og-heart {
+  color: var(--danger);
+}
+
+.og-heart-lost {
+  color: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+
+/* Within reach at the bottom, when the player wants it there (GitHub #13). */
+.og-pause-bottom {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  inset-inline-start: calc(env(safe-area-inset-left, 0px) + 12px);
+}
+
+/* --- Ready hint and countdown ------------------------------------------------------------------- */
+
+.og-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(env(safe-area-inset-top, 0px) + 150px) 32px 0;
+  pointer-events: none;
+  text-align: center;
+}
+
+.og-hint[hidden] {
+  display: none;
+}
+
+.og-hint-title {
+  font: 400 24px/32px var(--display);
+  letter-spacing: 1px;
+  color: var(--text);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 85%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.og-hint-level {
+  margin-top: 6px;
+  font: 400 14px/20px var(--display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.og-hint-text {
+  margin-top: 14px;
+  max-width: 420px;
+  font: 400 14px/20px var(--body);
+  letter-spacing: 0.25px;
+  color: var(--muted);
+}
+
+.og-countdown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font: 400 57px/64px var(--display);
+  color: var(--text);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 85%, transparent);
+}
+
+/* --- Buttons and panels (the app's NeonButton, NeonPanel and Overlay) -------------------------------- */
+
+.og-btn {
+  --og-fill: var(--og-tint);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 12px 20px;
+  border: 0;
+  background: none;
+  font: 400 14px/20px var(--display) !important;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  cursor: pointer;
+  touch-action: manipulation;
+  filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--og-tint) 45%, transparent)) drop-shadow(0 0 6px color-mix(in srgb, var(--og-tint) 22%, transparent));
+}
+
+.og-btn::before,
+.og-btn::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+}
+
+.og-btn::before {
+  inset: 0;
+  background: var(--og-tint);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+
+.og-btn::after {
+  inset: 1.5px;
+  background: var(--og-fill);
+  clip-path: polygon(11.1px 0, 100% 0, 100% calc(100% - 11.1px), calc(100% - 11.1px) 100%, 0 100%, 0 11.1px);
+}
+
+[dir='rtl'] .og-btn::before {
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+}
+
+[dir='rtl'] .og-btn::after {
+  clip-path: polygon(0 0, calc(100% - 11.1px) 0, 100% 11.1px, 100% 100%, 11.1px 100%, 0 calc(100% - 11.1px));
+}
+
+.og-btn.og-filled {
+  color: var(--on-accent) !important;
+}
+
+.og-btn.og-filled:active {
+  --og-fill: color-mix(in srgb, var(--og-tint) 70%, white);
+}
+
+.og-btn.og-outline {
+  --og-fill: var(--og-under);
+  color: var(--og-tint) !important;
+}
+
+.og-btn.og-outline:active {
+  --og-fill: color-mix(in srgb, var(--og-tint) 20%, var(--og-under));
+}
+
+.og-btn:active {
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--og-tint) 70%, transparent)) drop-shadow(0 0 10px color-mix(in srgb, var(--og-tint) 40%, transparent));
+}
+
+/* (.og raises it above the panel's own button color) */
+.og .og-btn:disabled {
+  cursor: default;
+  filter: none;
+  --og-tint: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.og-btn.og-filled:disabled::before,
+.og-btn.og-filled:disabled::after {
+  background: color-mix(in srgb, var(--accent) 30%, var(--og-under));
+}
+
+.og-btn-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A dimmed board under a glowing panel; touches stop here. */
+.og-layer:empty {
+  display: none;
+}
+
+.og-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+  touch-action: none;
+  z-index: 2;
+}
+
+.og-panel-scroll {
+  width: 100%;
+  max-width: 428px;
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 24px;
+  touch-action: pan-y;
+}
+
+.og-panel {
+  --og-panel: var(--og-tint);
+  position: relative;
+  isolation: isolate;
+  padding: 24px;
+}
+
+.og-panel::before,
+.og-panel::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+}
+
+.og-panel::before {
+  inset: 0;
+  background: color-mix(in srgb, var(--og-panel) 40%, var(--bg));
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+}
+
+.og-panel::after {
+  inset: 1px;
+  background: var(--surface);
+  clip-path: polygon(0 0, calc(100% - 15.4px) 0, 100% 15.4px, 100% 100%, 15.4px 100%, 0 calc(100% - 15.4px));
+}
+
+[dir='rtl'] .og-panel::before {
+  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+}
+
+[dir='rtl'] .og-panel::after {
+  clip-path: polygon(15.4px 0, 100% 0, 100% calc(100% - 15.4px), calc(100% - 15.4px) 100%, 0 100%, 0 15.4px);
+}
+
+.og-panel-glow {
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--og-panel) 40%, transparent)) drop-shadow(0 0 8px color-mix(in srgb, var(--og-panel) 18%, transparent));
+}
+
+.og-panel-glow::before {
+  background: color-mix(in srgb, var(--og-panel) 90%, var(--bg));
+}
+
+/* The panel's color is its own: its buttons keep the accent. */
+.og-panel .og-btn {
+  --og-tint: var(--accent);
+}
+
+.og-panel-title {
+  margin: 0;
+  font: 400 24px/32px var(--display);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--og-panel);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--og-panel) 85%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.og-panel-body {
+  margin: 10px 0 0;
+  font: 400 14px/20px var(--body);
+  letter-spacing: 0.25px;
+  color: var(--muted);
+}
+
+.og-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.og-tutorial-preview {
+  display: block;
+  width: 100%;
+  height: 280px;
+  border: 1px solid;
+}
+
+/* --- Results -------------------------------------------------------------------------------- */
+
+.og-results {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) calc(env(safe-area-inset-right, 0px) + 24px) calc(env(safe-area-inset-bottom, 0px) + 16px) calc(env(safe-area-inset-left, 0px) + 24px);
+  --og-under: var(--bg);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.og-results-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 20px;
+  text-align: center;
+}
+
+.og-artwork {
+  width: 150px;
+  height: 150px;
+  flex: none;
+  border: 2px solid;
+  border-color: color-mix(in srgb, currentColor 80%, transparent);
+  overflow: hidden;
+}
+
+.og-artwork img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.og-monogram {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font: 400 57px/1 var(--display);
+  color: var(--text);
+}
+
+.og-results-title {
+  margin: 18px 0 0;
+  font: 400 24px/32px var(--display);
+  letter-spacing: 1px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.og-results-level {
+  font: 400 14px/20px var(--display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+
+.og-rank-letter {
+  margin-top: 18px;
+  font: 400 96px/112px var(--display);
+}
+
+.og-rank-zen {
+  font-size: 48px;
+  line-height: 64px;
+}
+
+.og-results-no-fail {
+  margin: 0;
+  font: 400 14px/20px var(--body);
+  color: var(--danger);
+}
+
+.og-new-best {
+  margin-top: 14px;
+  padding: 6px 12px;
+  border: 1.5px solid var(--gold);
+  color: var(--gold);
+  font: 400 14px/20px var(--display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  animation: og-pop-in 300ms ease-out;
+}
+
+@keyframes og-pop-in {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+.og-results-score {
+  margin-top: 10px;
+  font: 400 57px/64px var(--display);
+  font-variant-numeric: tabular-nums;
+}
+
+.og-results-score-label {
+  font: 400 14px/20px var(--display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.og-results-modifiers {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--muted);
+}
+
+.og-results-percent {
+  margin-inline-start: 4px;
+  font: 400 14px/20px var(--body);
+}
+
+.og-results-lower {
+  width: 100%;
+  max-width: 480px;
+  text-align: start;
+}
+
+.og-section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 0 10px;
+  font: 400 14px/20px var(--display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.og-section-bar {
+  width: 14px;
+  height: 3px;
+  background: var(--accent);
+}
+
+.og-panel-plain {
+  padding: 0;
+  --og-panel: var(--accent);
+}
+
+.og-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+}
+
+.og-stat-label {
+  font: 400 14px/20px var(--display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.og-stat-value {
+  font: 400 22px/28px var(--display);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.og-divider {
+  height: 1px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.og-results-timing {
+  margin: 16px 0 8px;
+  font: 400 14px/20px var(--body);
+  color: var(--muted);
+}
+
+.og-results-actions {
+  margin-top: 24px;
+}
+
+/* --- Calibration ---------------------------------------------------------------------------------- */
+
+.og-cal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  --og-under: var(--bg);
+}
+
+.og-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px;
+}
+
+.og-topbar .og-icon-btn {
+  --og-tint: var(--accent);
+}
+
+.og-topbar-title {
+  flex: 1;
+  margin: 0;
+  font: 400 24px/32px var(--display);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--accent);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 85%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.og-cal-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 24px calc(env(safe-area-inset-bottom, 0px) + 8px);
+}
+
+.og-cal-scroll > *,
+.og-cal-mode > * {
+  width: 100%;
+  max-width: 560px;
+}
+
+.og-cal-mode {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+
+.og-choice {
+  display: flex;
+  height: 46px;
+  border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.og-choice-cell {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--text) !important;
+  font: 400 14px/20px var(--display) !important;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.og-choice-on {
+  background: var(--accent);
+  color: var(--on-accent) !important;
+}
+
+.og-choice-gap {
+  width: 1px;
+  background: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+.og-cal-body {
+  margin: 0;
+  font: 400 16px/24px var(--body);
+  color: var(--muted);
+  text-align: center;
+}
+
+.og-cal-board {
+  display: block;
+  height: 240px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.og-cal-value {
+  font: 400 28px/36px var(--display);
+  color: var(--text);
+  text-align: center;
+  text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 85%, transparent);
+}
+
+.og-cal-hint,
+.og-cal-current {
+  margin: 0;
+  font: 400 12px/16px var(--body);
+  color: var(--muted);
+  text-align: center;
+}
+
+.og-slider {
+  position: relative;
+  height: 40px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.og-slider-track {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 19px;
+  height: 2px;
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+
+.og-slider-fill {
+  position: absolute;
+  top: 16px;
+  height: 8px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--accent) 30%, transparent) 0 2.5px, var(--accent) 2.5px 5.5px, color-mix(in srgb, var(--accent) 30%, transparent) 5.5px);
+}
+
+.og-slider-knob {
+  position: absolute;
+  top: 20px;
+  width: 12.7px;
+  height: 12.7px;
+  background: var(--accent);
+  transform: translate(-50%, -50%) rotate(45deg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.og-steps {
+  display: flex;
+  gap: 8px;
+}
+
+.og-chip {
+  flex: 1;
+  margin: 0;
+  padding: 5px 10px;
+  border: 1px solid var(--accent);
+  background: none;
+  color: var(--accent) !important;
+  font: 400 14px/20px var(--display) !important;
+  letter-spacing: 1.5px;
+  cursor: pointer;
+}
+
+.og-chip:active {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.og-tap {
+  width: 200px !important;
+  height: 200px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 25%, transparent);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.og-tap-running {
+  box-shadow: 0 0 4px color-mix(in srgb, var(--accent) 50%, transparent), 0 0 14px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.og-tap-lit {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.og-tap-label {
+  font: 400 28px/36px var(--display);
+  color: var(--text);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 85%, transparent);
+}
+
+.og-spread {
+  position: relative;
+  height: 36px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  direction: ltr;
+}
+
+.og-spread-zero {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--muted);
+}
+
+.og-spread-mark {
+  position: absolute;
+  top: 13px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  background: var(--accent);
+}
+
+.og-cal-scale {
+  margin: -8px 0 0;
+  font: 500 12px/16px var(--body);
+  color: var(--muted);
+  text-align: center;
+}
+
+.og-cal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.og-cal-result {
+  margin: 0;
+  font: 500 16px/24px var(--body);
+  color: var(--text);
+  text-align: center;
+}
+
+.og-cal-too-few {
+  margin: 0;
+  font: 400 14px/20px var(--body);
+  color: var(--danger);
+  text-align: center;
+}

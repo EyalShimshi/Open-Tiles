@@ -49,8 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.audio.AudioOutput
-import io.github.eyalshimshi.opentiles.audio.DemoSong
 import io.github.eyalshimshi.opentiles.audio.SongPlayer
+import io.github.eyalshimshi.opentiles.audio.WavFile
 import io.github.eyalshimshi.opentiles.data.SettingsRepository
 import io.github.eyalshimshi.opentiles.ui.components.GlowText
 import io.github.eyalshimshi.opentiles.ui.components.NeonButton
@@ -469,7 +469,7 @@ private fun metronomeFile(context: Context): File {
         }
     }
     val temporary = File(context.cacheDir, "metronome.tmp")
-    FileOutputStream(temporary).use { DemoSong.writeWav(samples, rate, it) }
+    FileOutputStream(temporary).use { WavFile.write(samples, rate, it) }
     temporary.renameTo(file)
     return file
 }

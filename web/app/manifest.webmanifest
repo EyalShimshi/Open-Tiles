@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "Open Tiles",
+  "short_name": "Open Tiles",
+  "description": "A rhythm game that makes tiles from your own songs. Free and open source; nothing leaves your device.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#05040B",
+  "theme_color": "#05040B",
+  "categories": ["games", "music", "entertainment"],
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "name": "open-tiles-web",
+  "private": true,
+  "description": "Open Tiles in the browser: the site (app/), its tools (scripts/) and tests (test/). The site needs no build step; these packages are only for CI and local tools.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "precompute": "node scripts/precompute.mjs",
+    "assemble": "node scripts/assemble.mjs",
+    "serve": "node scripts/serve.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "icons": "node scripts/icons.mjs"
+  },
+  "devDependencies": {
+    "onnxruntime-node": "1.31.1",
+    "onnxruntime-web": "1.31.1"
+  }
+}

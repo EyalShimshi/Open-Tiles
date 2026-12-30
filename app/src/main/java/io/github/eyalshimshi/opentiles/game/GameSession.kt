@@ -333,12 +333,14 @@ class GameSession(
             val iterator = holding.entries.iterator()
             while (iterator.hasNext()) {
                 val entry = iterator.next()
+                // Read before the entry is removed: Kotlin/JS (web/engine) can't read a removed entry.
+                val pointer = entry.key
                 val index = entry.value
                 if (timeMs >= holdEnds[index]) {
                     iterator.remove()
                     completeHold(index)
                     // The finger is still down: it may slide on into the slide tile.
-                    if (slides[index] >= 0) sliding[entry.key] = slides[index]
+                    if (slides[index] >= 0) sliding[pointer] = slides[index]
                 }
             }
         }

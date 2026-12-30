@@ -71,30 +71,53 @@ object SongAnalysis {
         val features = features(audio)
         val onsets = OnsetDetector.detect(features)
         onProgress(FEATURES_DONE)
-        var grid: BeatGrid? = null
-        var source = SIMPLE
-        var raw: PickedBeats? = null
+        var neural: Pair<BeatGrid, PickedBeats>? = null
         if (tracker != null) {
             try {
                 val mel = LogMel.compute(audio.samples, audio.length) { onProgress(FEATURES_DONE + (MEL_DONE - FEATURES_DONE) * it) }
                 val activations = tracker.activations(mel, LogMel.frameCount(audio.length)) { onProgress(MEL_DONE + (MODEL_DONE - MEL_DONE) * it) }
-                val picked = BeatPicker.pick(activations)
-                grid = BeatGridBuilder.build(picked.beats, picked.downbeats, features.durationSeconds, features, onsets, picked.beatLogits)
-                if (grid != null) {
-                    source = NEURAL
-                    raw = picked
-                }
+                neural = neuralGrid(activations, features, onsets)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                grid = null
+                neural = null
             } catch (e: Error) {
                 // Out of memory on a phone: the built-in tracker instead. Other errors go on.
                 if (e::class.simpleName != "OutOfMemoryError") throw e
-                grid = null
+                neural = null
             }
         }
         onProgress(MODEL_DONE)
+        val result = conclude(audio, features, onsets, neural?.first, neural?.second, seed, tunings)
+        onProgress(1.0)
+        return result
+    }
+
+    /**
+     * The beat grid made of the model's [activations] (Beat This!), with the beats picked from
+     * them; null when no grid can be made of them. The analysis's middle step, which the web
+     * version (web/engine) runs with the model in the browser.
+     */
+    internal fun neuralGrid(activations: BeatActivations, features: Features, onsets: List<Onset>): Pair<BeatGrid, PickedBeats>? {
+        val picked = BeatPicker.pick(activations)
+        val grid = BeatGridBuilder.build(picked.beats, picked.downbeats, features.durationSeconds, features, onsets, picked.beatLogits) ?: return null
+        return Pair(grid, picked)
+    }
+
+    /**
+     * The analysis's last step: the charts and what was heard, from the model's [grid] (and its
+     * [raw] beats), or from the built-in tracker's when [grid] is null.
+     */
+    internal fun conclude(
+        audio: MonoAudio,
+        features: Features,
+        onsets: List<Onset>,
+        grid: BeatGrid?,
+        raw: PickedBeats?,
+        seed: Long,
+        tunings: LevelTunings,
+    ): AnalysisResult {
+        val source = if (grid != null) NEURAL else SIMPLE
         val beats = grid ?: simpleGrid(features, onsets)
         val chart = ChartGenerator.generate(features, beats, onsets, seed, tunings)
         val sounds = SongSounds(
@@ -108,11 +131,11 @@ object SongAnalysis {
             rawDownbeats = raw?.downbeats ?: DoubleArray(0),
             rawBeatLogits = raw?.beatLogits ?: FloatArray(0),
         )
-        onProgress(1.0)
         return AnalysisResult(chart, source, sounds)
     }
 
-    private fun features(audio: MonoAudio): Features {
+    /** The sound features of [audio] (the analysis's first step, with the attacks). */
+    internal fun features(audio: MonoAudio): Features {
         val extractor = FeatureExtractor(LogMel.SAMPLE_RATE)
         val chunk = FloatArray(CHUNK)
         var position = 0
@@ -141,7 +164,8 @@ object SongAnalysis {
     }
 
     private const val CHUNK = 8192
-    private const val FEATURES_DONE = 0.05
-    private const val MEL_DONE = 0.10
-    private const val MODEL_DONE = 0.92
+    // Shares of the progress: the features and attacks, the spectrogram, the model (the web version reports the same).
+    internal const val FEATURES_DONE = 0.05
+    internal const val MEL_DONE = 0.10
+    internal const val MODEL_DONE = 0.92
 }

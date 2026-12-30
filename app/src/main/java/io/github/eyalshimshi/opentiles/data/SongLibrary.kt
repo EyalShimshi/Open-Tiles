@@ -21,6 +21,7 @@ import io.github.eyalshimshi.opentiles.analysis.SongSounds
 import io.github.eyalshimshi.opentiles.audio.DemoSong
 import io.github.eyalshimshi.opentiles.audio.SongAnalyzer
 import io.github.eyalshimshi.opentiles.audio.TooShortException
+import io.github.eyalshimshi.opentiles.audio.WavFile
 import io.github.eyalshimshi.opentiles.game.Chart
 import io.github.eyalshimshi.opentiles.game.GameResult
 import io.github.eyalshimshi.opentiles.game.Sheet
@@ -530,7 +531,7 @@ class SongLibrary(
         if (!file.exists()) {
             file.parentFile?.mkdirs()
             val temporary = File(file.parentFile, "ode-to-joy.tmp")
-            FileOutputStream(temporary).use { DemoSong.writeWav(DemoSong.render(), DemoSong.SAMPLE_RATE, it) }
+            FileOutputStream(temporary).use { WavFile.write(DemoSong.render(), DemoSong.SAMPLE_RATE, it) }
             temporary.renameTo(file)
         }
         return file

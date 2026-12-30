@@ -147,7 +147,8 @@ class FeatureExtractor(val sampleRate: Int) {
     private val energy = FloatList()
     private val newPitch = FloatList()
     private val newPitchStrength = FloatList()
-    private var written = 0L
+    /** Samples pushed so far (an Int, not a Long, which is slow in the web version: 2^31 samples is 27 hours at 22,050 Hz). */
+    private var written = 0
     private var sinceHop = 0
     private var hopSquares = 0.0
     private var frames = 0
@@ -156,7 +157,7 @@ class FeatureExtractor(val sampleRate: Int) {
     fun push(samples: FloatArray, count: Int = samples.size) {
         for (i in 0 until count) {
             val sample = samples[i]
-            ring[(written % ring.size).toInt()] = sample
+            ring[written % ring.size] = sample
             written++
             hopSquares += sample * sample
             sinceHop++
@@ -257,7 +258,7 @@ class FeatureExtractor(val sampleRate: Int) {
     private fun copyLatest(into: FloatArray) {
         var index = written - into.size
         for (i in into.indices) {
-            into[i] = if (index < 0) 0f else ring[(index % ring.size).toInt()]
+            into[i] = if (index < 0) 0f else ring[index % ring.size]
             index++
         }
     }

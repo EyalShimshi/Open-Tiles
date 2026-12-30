@@ -112,6 +112,27 @@ Open Tiles is set up for [Hosted Weblate](https://hosted.weblate.org/hosting/) (
 - **A new strings file** needs a new Weblate component with the same settings and its own file names, and a line in TRANSLATING.md's list.
 - **A new language** is started by a translator in Weblate; its pull request adds `app/src/main/res/values-<code>/`. Check the folder name: Android uses some old codes (Hebrew is `iw`, Indonesian `in`, Yiddish `ji`). Then add the language to `app/src/main/res/xml/locales_config.xml` (with its modern code: Hebrew is `he` there), so Android 13 and newer offer it in the app's language setting.
 
+## The web version
+
+[web/](web/README.md) is Open Tiles in the browser, published by **Web app**
+([web.yml](.github/workflows/web.yml)) to GitHub Pages at https://www.shimshii.com/Open-Tiles/
+(the owner's site, EyalShimshi.github.io, has `/open-tiles/` lead there and the app's card). It
+runs on every push that changes `web/`, the shared engine (`analysis/`, `game/`, the Ode to Joy
+synth, `StarterSongs.kt`), the starter songs or the app's strings; a run can also be started from
+the Actions tab. Pages is set to "GitHub Actions" in the repository's settings.
+
+- **The engine is shared:** a change to `analysis/` or `game/` reaches both the app and the web.
+  Keep that code common Kotlin (no `java.*`, `Math.*`, `System.*`): the web build fails
+  otherwise. After a chart change (`ChartGenerator.VERSION`), CI makes the starter charts again;
+  songs people added in their browser are analyzed again there, as in the app.
+- **Strings:** after changing `strings*.xml`, run `node web/scripts/strings.mjs` (CI checks
+  `web/app/js/strings.gen.js` is current).
+- **The model:** the web workflow takes it from the app build's cache, or else from the newest
+  published APK.
+- **Offline cache:** when the model, ONNX Runtime or the songs change under the same file names,
+  change `VERSION` in `web/app/sw.js`.
+- The run's **web-screenshots** artifact shows the site in a phone and a desktop, in both
+  languages.
 ## Spotify and other services
 
 Not possible for this app (SPEC-06 §2): Spotify's Developer Policy forbids games, syncing recordings with visuals and analyzing content, and gives new apps no audio or beat data. Apple Music's and YouTube's terms are similar. Songs come from files: the picker, or Share / Open with from another app (`MainActivity` handles `SEND` and `VIEW` for `audio/*`; `SongLibrary.addShared` keeps a private copy).

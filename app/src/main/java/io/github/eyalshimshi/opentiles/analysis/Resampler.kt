@@ -35,13 +35,16 @@ class Resampler(private val inputRate: Int, private val outputRate: Int) {
         kernel(x).toFloat()
     }
 
+    // Positions are Ints, not Longs (slow in the web version's JavaScript): 2^31 input samples is
+    // over 12 hours at 48 kHz, and songs are analyzed up to 15 minutes.
+
     /** Input samples not yet fully used, starting at input index [bufferStart]. */
     private var buffer = FloatArray(4096)
     private var bufferSize = 0
-    private var bufferStart = 0L
+    private var bufferStart = 0
 
     /** Position of the next output sample, in input samples. */
-    private var nextOutput = 0L
+    private var nextOutput = 0
     private var output = FloatArray(4096)
 
     val isIdentity: Boolean get() = inputRate == outputRate
@@ -69,7 +72,7 @@ class Resampler(private val inputRate: Int, private val outputRate: Int) {
         var produced = 0
         while (true) {
             val center = nextOutput * step
-            val last = floor(center).toLong() + reach
+            val last = floor(center).toInt() + reach
             if (!final && last >= available) break
             if (final && center >= available) break
             if (produced == output.size) output = output.copyOf(output.size * 2)
@@ -78,8 +81,8 @@ class Resampler(private val inputRate: Int, private val outputRate: Int) {
         }
         if (produced > 0) sink(output, produced)
         // Keep only what the next output samples still need.
-        val keepFrom = floor(nextOutput * step).toLong() - reach - 1
-        val drop = (keepFrom - bufferStart).coerceIn(0L, bufferSize.toLong()).toInt()
+        val keepFrom = floor(nextOutput * step).toInt() - reach - 1
+        val drop = (keepFrom - bufferStart).coerceIn(0, bufferSize)
         if (drop > 0) {
             buffer.copyInto(buffer, 0, drop, bufferSize)
             bufferSize -= drop
@@ -88,10 +91,10 @@ class Resampler(private val inputRate: Int, private val outputRate: Int) {
     }
 
     private fun sampleAt(center: Double): Float {
-        val first = floor(center).toLong() - reach + 1
+        val first = floor(center).toInt() - reach + 1
         var sum = 0.0
         var index = first
-        val end = floor(center).toLong() + reach
+        val end = floor(center).toInt() + reach
         while (index <= end) {
             val local = index - bufferStart
             if (local >= 0 && local < bufferSize) {
@@ -100,7 +103,7 @@ class Resampler(private val inputRate: Int, private val outputRate: Int) {
                 if (position < table.size - 1) {
                     val fraction = (distance - position).toFloat()
                     val weight = table[position] + (table[position + 1] - table[position]) * fraction
-                    sum += buffer[local.toInt()] * weight
+                    sum += buffer[local] * weight
                 }
             }
             index++

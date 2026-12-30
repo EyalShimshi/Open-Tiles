@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Status** | v0.11, round 11 (ready for the public, after Beat Saber: albums, a panel for each song, letter ranks, modifiers, a health bar, ten songs to start with, a short Settings with an Advanced mode). Round 10: the stutter fixed; sixteen slide looks |
+| **Status** | v0.11 and the web version (round 12: Open Tiles in the browser at www.shimshii.com/open-tiles/, the same engine compiled to JavaScript). Round 11: ready for the public, after Beat Saber: albums, a panel for each song, letter ranks, modifiers, a health bar, ten songs to start with, a short Settings with an Advanced mode |
 | **Date** | 2026-12-30 |
 | **License** | GPL-3.0-or-later |
 | **Distribution** | GitHub Releases (APK, Obtainium, and the app's own update check, D-51) |
@@ -30,6 +30,7 @@
 - **What:** a 4-lane tile game that plays like Piano Tiles and Magic Tiles 3. The song plays as recorded; every tap tile is one row tall, rows are a fixed slice of the beat, and each tile reaches the line on the song's beat grid.
 - **From any song:** MP3, AAC/M4A, Ogg, Opus, FLAC or WAV, picked with the system file picker, or shared/opened from another app. Analysis happens on the phone (seconds to a couple of minutes); nothing is uploaded.
 - **Albums** (round 11, after Beat Saber): ten songs come with the app (Ode to Joy and nine free songs); added songs go to Custom songs or the player's own albums (a name, a color, an emoji or a photo). A song opens its panel: a tab per level with its tiles, tiles a second, long tiles and slides, the best rank, the modifiers and Play.
+- **In the browser too** (round 12, D-105): www.shimshii.com/open-tiles/ plays the same game, with the app's engine compiled to JavaScript and a UI rebuilt for the browser; songs are analyzed on the device and never uploaded.
 - **The engine** ([SPEC-04](SPEC-04-engine.md), [HOW-IT-WORKS](HOW-IT-WORKS.md)):
   - beats and downbeats from **Beat This!** (a 2024 neural beat tracker, MIT), run with ONNX Runtime on the phone;
   - an even beat grid for songs with a steady tempo, **one tempo for the whole song** (round 5); tiles only on grid positions (the BPM decides right from wrong);
@@ -150,6 +151,7 @@
 | D-102 | Translations on Weblate (#12) | Open Tiles is ready for **Hosted Weblate** (free for open source): TRANSLATING.md says how to translate, and how the owner connects the project (English strings in app/src/main/res/values/strings*.xml as the source, Android format, translations as pull requests) | GitHub #12; the project itself has to be made by the owner |
 | D-103 | Only the music is played (chart version 11) | **Each chart has a play span** (`playFromMs`–`playToMs`): from 0.75 s before the music's first note to where its last sound dies away (0.5–2 s after the last note), so **silent starts and ends, fade-outs, and at the edges talk, crowd noise and logo jingles** are left out; the song starts playing there. Talk and noise are told from music by the beat model (a beat heard in tonal sound, or attacks that repeat with the beat), only at the edges, never more than 40% of a song; quiet or ambient intros and anything with a pulse stay. **No tiles after the music any more**: tile places lie only between the first and last notes, bars count from the first one with music, long tiles end by the span's end (before, reverb tails and fades got tiles, up to 8.5 s late). All detection is on the phone: SponsorBlock's non-music segments are not looked up (that would send which videos the songs came from to a server). Every song is analyzed again once (its kept sounds now hold the model's beat logits). SPEC-04 §7.10 | Owner, round 11: "we need to try to cut off quiet beginnings of songs and quiet ends… use segments from sponsorblock of non-music… the analyzer has this habit of dumping rogue notes at the very end of songs" |
 | D-104 | Modifier pictures | **The modifiers are drawn, not emoji:** line pictures as Beat Saber's, with sharp corners, one color (white when off; lit in the accent and glowing when on): a shield with a tick (No fail), an angular heart and four small ones (lives), a lotus (Zen), one, two and three chevrons (speeds), a long tile, an elbow arrow and two tiles struck through (No long tiles, No slides, No doubles), a tile of corners and dashes (Ghost), a tile showing up below a line (Sudden), a square crosshair (Strict), a wide arrow through a tile (Relaxed), shuffle arrows (Random), and boards of two, five and six lanes. They show on the results too. Emoji drew differently on every phone and didn't match the neon look | Owner, round 11: "replace the emojis on the modifiers with graphics (like in beatsaber)" |
+| D-105 | Open Tiles in the browser | **A web version at www.shimshii.com/open-tiles/** (published from this repository at /Open-Tiles/, GitHub Pages; the owner's site links it, next to the Android download): the same game, made for the browser. **The engine is shared, not copied:** `web/engine` compiles the app's own `analysis/` and `game/` Kotlin to JavaScript (Kotlin/JS), so a song gets the very same chart as on the phone (checked on four songs: the same beats and every tile) and plays by the same rules; the few Java-only calls became common Kotlin, with no change to the app. **The UI is rebuilt for speed** in plain JavaScript (Preact + htm for the screens, one canvas for the board, no work per frame beyond drawing), in the Neon look: the same screens, words (the app's strings, English and Hebrew), modifiers, scoring, albums, calibration and results. **Songs never leave the device:** a song is decoded by the browser, analyzed in a Web Worker with Beat This! run by ONNX Runtime Web (WebGPU where there is one, else WebAssembly): about 20 s for a 3-minute song; kept in the browser's storage (IndexedDB). The ten starter songs come with charts made by CI, so they play at once. It installs as an app and works offline. Not on the web: Tap Studio, Tile Lab, X-ray, the design gallery (Neon only, in the eight colors), album suggestions, finding songs on the device (pick files or drop them instead), and per-device offsets (a browser can't name the output). Keyboard play: D F J K | Owner, round 12: "Make it work the same as the app, but on browser. Rewrite the code if it will make it faster… share the engine and rebuild the web UI to be faster. Keep the same look and feel"; "make a new path on my site for open-tiles like the rest of the apps… a download button and a webui like shidur did" |
 
 ## Next steps
 
@@ -159,7 +161,17 @@
 4. **Modifiers:** try Six lanes, Ghost and Super fast; say which to drop or add.
 5. **The ten songs:** the first opening makes their tiles one after another (a few minutes); say which to swap. Your own songs are analyzed again once too (D-103): check that their starts and ends are cut well.
 6. **Weblate (#12):** create the project (TRANSLATING.md, "For the maintainer").
-7. Still open: F-Droid / Obtainium listing (#1).
+7. **The web version:** open www.shimshii.com/open-tiles/ on the phone and the computer: play a starter song, add one of your own (it is analyzed in the browser), install it as an app; say what feels different from the Android app (timing, look).
+8. Still open: F-Droid / Obtainium listing (#1).
+
+## Implementation notes — round 12 (web)
+
+| Owner asked | Round 12 does | Why / next step |
+|---|---|---|
+| Shidur first on the site, then QR Scanner, then Stips+ | Owner's site | Done; Open Tiles goes between QR Scanner and Stips+ |
+| Modifier pictures instead of emoji, as in Beat Saber | D-104 | |
+| A web version that works like the app, faster, same look | D-105 | web/ (README there); web.yml publishes it |
+| A path on the site with a download button and the web UI, like Shidur | D-105 | /open-tiles/ leads to the web app; the card has Download, Play in the browser and Source code |
 
 ## Implementation notes — round 11 (v0.11)
 

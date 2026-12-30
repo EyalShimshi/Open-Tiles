@@ -36,3 +36,9 @@ tuning/videos/
 
 # The web version's tools
 node_modules/
+# The web version's generated files (CI puts them in place)
+web/app/engine/
+web/app/vendor/ort/
+web/app/model/
+web/app/songs/
+.browser-profiles/
