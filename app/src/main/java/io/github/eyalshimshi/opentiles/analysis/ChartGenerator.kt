@@ -34,7 +34,10 @@ import kotlin.random.Random
  * slides.
  *
  * - **Where tiles may go:** only on the beat grid: beats, half beats and quarter beats (or the
- *   triplet thirds of swung songs).
+ *   triplet thirds of swung songs), and only where the music is (version 11): from its first
+ *   attack to its last, as [PlaySpanFinder] finds them, leaving out silence, sound fading below
+ *   hearing, and talk, crowds and jingles at the song's edges. The chart's play span
+ *   ([Chart.playFromMs] to [Chart.playToMs]) holds every tile, long tiles' ends too.
  * - **Which positions get one:** each grid position scores the attacks on it (weighted by how long
  *   their sound lasts, so clicks count little) and melody notes starting there; downbeats and beats
  *   weigh more than off-beats, and bars that sound alike share their scores. A position's strength
@@ -59,7 +62,7 @@ import kotlin.random.Random
 object ChartGenerator {
 
     /** Raise when the charts change, so that stored charts are made again. */
-    const val VERSION = 10
+    const val VERSION = 11
 
     /** The four levels, each made with its own tuning from [tunings]. */
     fun generate(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tunings: LevelTunings = LevelTunings()): Chart =
@@ -84,7 +87,7 @@ object ChartGenerator {
 
     /** [insight] for [difficulty] alone (X-ray in Watch demo): a quarter of the work, so the demo's X-ray is ready sooner. */
     fun levelInsight(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tunings: LevelTunings, difficulty: Difficulty): SongInsight {
-        val map = SongMap(features, grid, onsets, tunings[difficulty].limited())
+        val map = SongMap(features, grid, onsets, tunings[difficulty].limited(), PlaySpanFinder.find(features, grid, onsets))
         val reasons = map.level(difficulty, Random(seed + difficulty.ordinal)).second
         return map.insight(mapOf(difficulty to reasons))
     }
@@ -93,10 +96,11 @@ object ChartGenerator {
 
     /** Every level from the song map of its own tuning (one map for levels that share a tuning). */
     private fun make(features: Features, grid: BeatGrid, onsets: List<Onset>, seed: Long, tunings: LevelTunings): Made {
+        val span = PlaySpanFinder.find(features, grid, onsets)
         val byTuning = HashMap<ChartTuning, SongMap>()
         val maps = Difficulty.entries.associateWith { difficulty ->
             val tuning = tunings[difficulty].limited()
-            byTuning.getOrPut(tuning) { SongMap(features, grid, onsets, tuning) }
+            byTuning.getOrPut(tuning) { SongMap(features, grid, onsets, tuning, span) }
         }
         val levels = Difficulty.entries.associateWith { difficulty ->
             maps.getValue(difficulty).level(difficulty, Random(seed + difficulty.ordinal))
@@ -112,6 +116,8 @@ object ChartGenerator {
             normal = levels.getValue(Difficulty.NORMAL).first,
             hard = levels.getValue(Difficulty.HARD).first,
             hardest = levels.getValue(Difficulty.HARDEST).first,
+            playFromMs = (span.from * 1000).roundToInt(),
+            playToMs = (span.to * 1000).roundToInt(),
         )
         return Made(chart, maps, levels.mapValues { it.value.second })
     }
@@ -233,6 +239,8 @@ private class SongMap(
     private val grid: BeatGrid,
     private val onsets: List<Onset>,
     private val tuning: ChartTuning,
+    /** Where the music is: no tile before its first note or after its last, no long tile past its end. */
+    private val span: PlaySpan,
 ) {
 
     private val duration = features.durationSeconds
@@ -246,7 +254,13 @@ private class SongMap(
 
     /** Steps per beat: 4 for straight songs, 3 for swung ones. */
     val steps: Int = detectSwing()
-    private val firstBar = Math.floorDiv(-grid.downbeat, beatsPerBar)
+
+    /** The first and last times (seconds) a tile may go: the music's first and last notes, give or take the snap to the grid. */
+    private val tilesFrom = max(START_MARGIN, span.firstNote - NOTE_REACH_SECONDS)
+    private val tilesTo = min(duration - END_MARGIN, span.lastNote + NOTE_REACH_SECONDS)
+
+    /** Bars are counted from the one the music starts in. */
+    private val firstBar = Math.floorDiv(max(0, floor(grid.positionAt(tilesFrom)).toInt()) - grid.downbeat, beatsPerBar)
     private val points: List<Point> = buildPoints()
     private val barCount = (points.maxOfOrNull { it.bar } ?: 0) + 1
     private val byBar: List<List<Point>> = run {
@@ -255,7 +269,9 @@ private class SongMap(
         lists
     }
     private val loudness = DoubleArray(barCount) { barLoudness(it) }
-    private val lastPosition = grid.positionAt(duration - END_MARGIN)
+
+    /** Where long tiles must end by: the end of the play span. */
+    private val lastPosition = grid.positionAt(min(duration - END_MARGIN, span.to - END_SLACK_SECONDS))
 
     /** 0 to 1: how much the song drives on every eighth note, as a steady rock beat does. */
     private val drive: Double
@@ -404,7 +420,7 @@ private class SongMap(
             for (step in 0 until steps) {
                 val position = beat + step.toDouble() / steps
                 val time = grid.timeOf(position)
-                if (time < START_MARGIN || time > duration - END_MARGIN) continue
+                if (time < tilesFrom || time > tilesTo) continue
                 val level = when {
                     step == 0 -> if (grid.isDownbeat(beat)) 0 else 1
                     step == 2 -> 2
@@ -1290,7 +1306,13 @@ private class SongMap(
         val DOUBLE_PAIRS = listOf(intArrayOf(0, 2), intArrayOf(1, 3))
         const val START_MARGIN = 0.15
         const val END_MARGIN = 0.3
+
+        /** Long tiles end this much before the play span does. */
+        const val END_SLACK_SECONDS = 0.01
         const val MAX_SNAP_SECONDS = 0.05
+
+        /** Tiles go at most this far before the music's first note and after its last: an attack snaps to a grid place up to [MAX_SNAP_SECONDS] away. */
+        const val NOTE_REACH_SECONDS = 0.06
         const val SNAP_SHARE = 0.42
         const val REFERENCE_SECONDS = 6.0
         const val FLOOR = 0.05

@@ -10,12 +10,14 @@ import kotlin.math.sqrt
 /**
  * A song's beat grid: one time per beat (seconds, increasing) covering the whole song, the beat
  * that starts a bar, and whether the song keeps one tempo (then the grid is perfectly even).
+ * [tracked] is what the beat model heard, where the grid came from it; null otherwise.
  */
 class BeatGrid(
     val beats: DoubleArray,
     val downbeat: Int,
     val beatsPerBar: Int,
     val steady: Boolean,
+    val tracked: TrackedBeats? = null,
 ) {
     init {
         require(beats.size >= 2)
@@ -63,6 +65,17 @@ class BeatGrid(
 }
 
 /**
+ * The beat model's own beats ([times], seconds, increasing) and how sure it was of each ([logits],
+ * the model's logit at the beat, above 0): where in the song it hears a beat, and how clearly
+ * (chart version 11 tells music from talk and noise at a song's edges with them).
+ */
+class TrackedBeats(val times: DoubleArray, val logits: FloatArray) {
+    init {
+        require(times.size == logits.size)
+    }
+}
+
+/**
  * Turns detected beats into a clean [BeatGrid]: fills beats the tracker skipped and drops doubled
  * ones, and fits straight lines through the beat times. A song that keeps one tempo (most
  * produced music) gets one perfectly even grid, so tiny detection errors average out; a song
@@ -101,7 +114,8 @@ object BeatGridBuilder {
     /**
      * The grid from [rawBeats] and [downbeats] (seconds) of a song [duration] seconds long, moved
      * onto the song's [onsets]; without downbeats, bars start where the bass in [features] hits
-     * hardest.
+     * hardest. [logits], one per raw beat, are the model's certainty of each, kept in the grid as
+     * [BeatGrid.tracked] (when given).
      */
     fun build(
         rawBeats: DoubleArray,
@@ -109,6 +123,7 @@ object BeatGridBuilder {
         duration: Double,
         features: Features?,
         onsets: List<Onset> = emptyList(),
+        logits: FloatArray? = null,
     ): BeatGrid? {
         var beats = clean(rawBeats.sorted().toDoubleArray())
         if (beats.size < MIN_BEATS) return null
@@ -130,7 +145,14 @@ object BeatGridBuilder {
         val first = extended.second
         val grid = extended.first
         val (beatsPerBar, phase) = barPhase(grid, downbeats, features, first)
-        return BeatGrid(grid, phase, beatsPerBar, steady = steadyFit != null)
+        return BeatGrid(grid, phase, beatsPerBar, steady = steadyFit != null, tracked = tracked(rawBeats, logits))
+    }
+
+    /** The raw beats in time order with their [logits], when there is one for each. */
+    private fun tracked(rawBeats: DoubleArray, logits: FloatArray?): TrackedBeats? {
+        if (logits == null || logits.size != rawBeats.size) return null
+        val order = rawBeats.indices.sortedBy { rawBeats[it] }
+        return TrackedBeats(DoubleArray(order.size) { rawBeats[order[it]] }, FloatArray(order.size) { logits[order[it]] })
     }
 
     /** Drops a beat closer than 40% of the typical beat length to the one before it. */

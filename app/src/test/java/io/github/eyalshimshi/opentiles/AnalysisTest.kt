@@ -537,11 +537,17 @@ class AnalysisTest {
         /** Checks the rules every chart must keep, whatever the song. */
         fun checkPlayable(chart: Chart) {
             assertTrue("beats increase", chart.beats.zipWithNext().all { (a, b) -> b > a })
+            assertTrue("the play span ${chart.playFromMs} to ${chart.playToMs} is within the song", chart.playFromMs in 0 until chart.playToMs && chart.playToMs <= chart.durationMs)
+            val clock = BeatClock(chart.beats)
             for (difficulty in Difficulty.entries) {
                 val level = chart.level(difficulty)
                 val tiles = level.tiles
                 val unit = level.tileBeats
                 assertTrue("$difficulty has tiles", tiles.isNotEmpty())
+                for (tile in tiles) {
+                    assertTrue("$difficulty: the tile at ${clock.timeOf(tile.beat)} ms starts in the play span", clock.timeOf(tile.beat) >= chart.playFromMs)
+                    assertTrue("$difficulty: the tile at ${clock.timeOf(tile.beat)} ms ends in the play span (${chart.playToMs} ms)", clock.timeOf(tile.endBeat) <= chart.playToMs)
+                }
                 assertTrue("$difficulty lanes", tiles.all { it.lane in 0 until LANES })
                 assertTrue("$difficulty is sorted", tiles.zipWithNext().all { (a, b) -> a.beat < b.beat || (a.beat == b.beat && a.lane < b.lane) })
                 val rows = tiles.groupBy { it.beat }.toSortedMap().values.toList()

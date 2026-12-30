@@ -79,7 +79,7 @@ object SongAnalysis {
                 val mel = LogMel.compute(audio.samples, audio.length) { onProgress(FEATURES_DONE + (MEL_DONE - FEATURES_DONE) * it) }
                 val activations = tracker.activations(mel, LogMel.frameCount(audio.length)) { onProgress(MEL_DONE + (MODEL_DONE - MEL_DONE) * it) }
                 val picked = BeatPicker.pick(activations)
-                grid = BeatGridBuilder.build(picked.beats, picked.downbeats, features.durationSeconds, features, onsets)
+                grid = BeatGridBuilder.build(picked.beats, picked.downbeats, features.durationSeconds, features, onsets, picked.beatLogits)
                 if (grid != null) {
                     source = NEURAL
                     raw = picked
@@ -104,6 +104,7 @@ object SongAnalysis {
             beatSource = source,
             rawBeats = raw?.beats ?: DoubleArray(0),
             rawDownbeats = raw?.downbeats ?: DoubleArray(0),
+            rawBeatLogits = raw?.beatLogits ?: FloatArray(0),
         )
         onProgress(1.0)
         return AnalysisResult(chart, source, sounds)

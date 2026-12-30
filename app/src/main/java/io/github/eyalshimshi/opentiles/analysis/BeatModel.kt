@@ -111,8 +111,11 @@ class BeatThisModel(model: ByteArray, threads: Int) : BeatTracking, Closeable {
     }
 }
 
-/** Beats and downbeats picked from [BeatActivations], in seconds. */
-class PickedBeats(val beats: DoubleArray, val downbeats: DoubleArray)
+/**
+ * Beats and downbeats picked from [BeatActivations], in seconds, and how sure the model is of each
+ * beat: [beatLogits] holds the logit at each beat's peak (above 0), one per beat.
+ */
+class PickedBeats(val beats: DoubleArray, val downbeats: DoubleArray, val beatLogits: FloatArray = FloatArray(0))
 
 /**
  * Beat This!'s "minimal" post-processing: a frame is a beat when its logit is positive and the
@@ -125,13 +128,13 @@ object BeatPicker {
     private const val RADIUS = 3
 
     fun pick(activations: BeatActivations): PickedBeats {
-        val beats = peaks(activations.beat)
-        val downbeats = peaks(activations.downbeat).map { time -> beats.minByOrNull { kotlin.math.abs(it - time) } ?: time }.distinct().sorted()
-        return PickedBeats(beats.toDoubleArray(), downbeats.toDoubleArray())
+        val (beats, logits) = peaks(activations.beat)
+        val downbeats = peaks(activations.downbeat).first.map { time -> beats.minByOrNull { kotlin.math.abs(it - time) } ?: time }.distinct().sorted()
+        return PickedBeats(beats.toDoubleArray(), downbeats.toDoubleArray(), logits.toFloatArray())
     }
 
-    /** Peak times in seconds. */
-    internal fun peaks(logits: FloatArray): List<Double> {
+    /** Peak times in seconds, and the logit at each peak. */
+    internal fun peaks(logits: FloatArray): Pair<List<Double>, List<Float>> {
         val frames = ArrayList<Int>()
         for (t in logits.indices) {
             val value = logits[t]
@@ -146,6 +149,7 @@ object BeatPicker {
             if (isMax) frames.add(t)
         }
         val times = ArrayList<Double>()
+        val heights = ArrayList<Float>()
         var index = 0
         while (index < frames.size) {
             var end = index
@@ -156,9 +160,10 @@ object BeatPicker {
                 frames[index] + parabolicOffset(logits, frames[index])
             }
             times.add(position / LogMel.FRAMES_PER_SECOND)
+            heights.add(logits[frames[index]])
             index = end + 1
         }
-        return times
+        return Pair(times, heights)
     }
 
     /** Where the parabola through the peak and its neighbours tops, in frames from the peak (within ±0.5). */

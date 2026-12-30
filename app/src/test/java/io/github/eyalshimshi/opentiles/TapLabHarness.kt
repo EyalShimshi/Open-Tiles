@@ -8,6 +8,7 @@ import io.github.eyalshimshi.opentiles.analysis.LevelTunings
 import io.github.eyalshimshi.opentiles.analysis.FeatureExtractor
 import io.github.eyalshimshi.opentiles.analysis.LogMel
 import io.github.eyalshimshi.opentiles.analysis.OnsetDetector
+import io.github.eyalshimshi.opentiles.game.BeatClock
 import io.github.eyalshimshi.opentiles.game.Chart
 import io.github.eyalshimshi.opentiles.game.Difficulty
 import kotlinx.serialization.json.Json
@@ -21,13 +22,14 @@ import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.roundToInt
 
 /**
  * The tap lab's bridge to the real tile maker (tools/tap-lab/README.md): with TAPLAB_DIR set, every
  * `pcm/<name>.pcm` there (16-bit little-endian mono at 22,050 Hz) is analyzed as the phone does,
  * with Beat This! from TAPLAB_MODEL, and `out/<name>.json` gets the grid, the charts and the
- * insight. The model's beats are kept in `beats/<name>.txt`, so later runs skip the model.
- * Skipped otherwise (CI).
+ * insight. The model's beats are kept in `beats/<name>.txt` (beats, downbeats and each beat's
+ * logit, a line each), so later runs skip the model. Skipped otherwise (CI).
  */
 class TapLabHarness {
 
@@ -60,17 +62,19 @@ class TapLabHarness {
             val features = extractor.finish()
             val onsets = OnsetDetector.detect(features)
             val beatsFile = File(beatsDir, "$name.txt")
-            val (beats, downbeats) = if (beatsFile.exists()) {
-                val lines = beatsFile.readLines()
-                Pair(parse(lines[0]), parse(lines.getOrElse(1) { "" }))
+            // The third line, the model's logit for each beat, came with chart version 11: older
+            // files are made again when the model is at hand.
+            val cached = if (beatsFile.exists()) beatsFile.readLines() else emptyList()
+            val (beats, downbeats, logits) = if (cached.isNotEmpty() && (cached.size >= 3 || System.getenv("TAPLAB_MODEL") == null)) {
+                Triple(parse(cached[0]), parse(cached.getOrElse(1) { "" }), cached.getOrNull(2)?.let { parse(it).map(Double::toFloat).toFloatArray() })
             } else {
                 val loaded = model ?: BeatThisModel(File(System.getenv("TAPLAB_MODEL")!!).readBytes(), threads = 4).also { model = it }
                 val mel = LogMel.compute(samples, samples.size)
                 val picked = BeatPicker.pick(loaded.activations(mel, LogMel.frameCount(samples.size)) {})
-                beatsFile.writeText(picked.beats.joinToString(" ") + "\n" + picked.downbeats.joinToString(" ") + "\n")
-                Pair(picked.beats, picked.downbeats)
+                beatsFile.writeText(picked.beats.joinToString(" ") + "\n" + picked.downbeats.joinToString(" ") + "\n" + picked.beatLogits.joinToString(" ") + "\n")
+                Triple(picked.beats, picked.downbeats, picked.beatLogits)
             }
-            val grid = BeatGridBuilder.build(beats, downbeats, features.durationSeconds, features, onsets)!!
+            val grid = BeatGridBuilder.build(beats, downbeats, features.durationSeconds, features, onsets, logits)!!
             val seed = name.hashCode().toLong()
             val tunings = LevelTunings()
             val chart = ChartGenerator.generate(features, grid, onsets, seed, tunings)
@@ -103,9 +107,15 @@ class TapLabHarness {
                 put("reasons", JsonObject(Difficulty.entries.associate { d -> d.name to JsonArray(insight.reasons(d).map { JsonPrimitive(it.name) }) }))
             }
             File(out, "$name.json").writeText(result.toString())
+            val clock = BeatClock(chart.beats)
             println("$name: ${"%.1f".format(grid.bpm)} BPM, steady ${grid.steady}, ${chart.beats.size} beats; " +
                 Difficulty.entries.joinToString { "$it ${chart.level(it).tiles.size}" } +
                 "; ${(System.nanoTime() - started) / 1_000_000} ms")
+            println("  ${chart.durationMs} ms long, played from ${chart.playFromMs} to ${chart.playToMs} ms; tiles from " +
+                Difficulty.entries.joinToString { d ->
+                    val tiles = chart.level(d).tiles
+                    "$d ${clock.timeOf(tiles.first().beat).roundToInt()}..${clock.timeOf(tiles.maxOf { it.endBeat }).roundToInt()}"
+                })
         }
         model?.close()
     }
