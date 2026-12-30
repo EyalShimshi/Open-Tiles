@@ -139,12 +139,16 @@ tap_scrolling_to() {
 }
 
 # Leaves a game for the songs: from its failure panel if the health bar ran out (the test doesn't
-# tap the tiles; round 11), else from the pause menu; fails the test with $1 if neither shows.
+# tap the tiles; round 11), else from the pause menu. Back on a lost game whose panel hasn't shown
+# yet goes straight to the songs. Fails the test with $1 if none of these happens.
 leave_game() {
   if tap_text "BACK TO SONGS"; then return 0; fi
   adb shell input keyevent KEYCODE_BACK
   sleep 2
-  tap_scrolling_to "BACK TO SONGS" "$1"
+  if tap_text "BACK TO SONGS"; then return 0; fi
+  if dump_screen | grep -q 'text="PLAY"'; then return 0; fi
+  collect_diagnostics
+  fail "$1" decoded.txt
 }
 
 adb install -r "$apk" || fail "The APK didn't install"

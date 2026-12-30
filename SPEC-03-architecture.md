@@ -70,6 +70,7 @@ No DI framework, no annotation processing, no navigation library, no image libra
 | `data/StarterSongs.kt` | The nine songs that come with the app (`app/src/main/assets/songs`): id (`starter-01`…`starter-09`), file, title, artist, exact length, seed color and credit line. Their URI is `asset:///songs/<file>` |
 | `ui/screens/SongPanel.kt` | The song panel: facts per level (`LevelFacts`), best, Modifiers and Play, the tools in Advanced mode, Move to album, Remove |
 | `ui/screens/ModifiersPanel.kt` | The Modifiers screen: total score share and best rank, the last touched card's description, the grid of cards |
+| `ui/components/ModifierIcons.kt` | The modifiers' pictures (D-104): line drawings built as `ImageVector`s once, tinted where shown |
 | `ui/screens/AlbumEditor.kt` | The album dialog: name, 10 colors, 40 emoji, a photo through `PickVisualMedia`, remove with a second tap |
 
 ## 4. Audio and the clock

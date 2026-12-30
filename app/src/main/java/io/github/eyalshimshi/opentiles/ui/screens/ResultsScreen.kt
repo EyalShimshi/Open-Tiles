@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +41,7 @@ import io.github.eyalshimshi.opentiles.game.Rank
 import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.ui.components.AppIcons
 import io.github.eyalshimshi.opentiles.ui.components.GlowText
+import io.github.eyalshimshi.opentiles.ui.components.ModifierIcons
 import io.github.eyalshimshi.opentiles.ui.components.NeonButton
 import io.github.eyalshimshi.opentiles.ui.components.RowDivider
 import io.github.eyalshimshi.opentiles.ui.components.SettingsGroup
@@ -111,13 +115,17 @@ fun ResultsScreen(
         Text(stringResource(R.string.results_score).uppercase(), style = MaterialTheme.typography.labelLarge, color = Neon.TextMuted)
         if (result.modifiers.chosen.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            Text(
-                text = result.modifiers.chosen.sortedBy { it.ordinal }.joinToString("  ") { modifierEmoji(it) } + "   " +
-                    stringResource(R.string.modifiers_total, (result.modifiers.scoreFactor * 100).roundToInt()),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Neon.TextMuted,
-                textAlign = TextAlign.Center,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (modifier in result.modifiers.chosen.sortedBy { it.ordinal }) {
+                    Icon(ModifierIcons.of(modifier), stringResource(modifierName(modifier)), Modifier.size(18.dp), tint = Neon.TextMuted)
+                }
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = stringResource(R.string.modifiers_total, (result.modifiers.scoreFactor * 100).roundToInt()),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Neon.TextMuted,
+                )
+            }
         }
         Column(Modifier.widthIn(max = 480.dp)) {
             SettingsGroup(stringResource(R.string.results_details)) {

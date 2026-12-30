@@ -5,20 +5,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,14 +34,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.game.Modifier as GameModifier
 import io.github.eyalshimshi.opentiles.game.Modifiers
+import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.ui.components.GlowText
+import io.github.eyalshimshi.opentiles.ui.components.ModifierIcons
 import io.github.eyalshimshi.opentiles.ui.components.NeonButton
-import io.github.eyalshimshi.opentiles.ui.components.NeonTopBar
 import io.github.eyalshimshi.opentiles.ui.components.neonGlow
+import io.github.eyalshimshi.opentiles.ui.components.NeonTopBar
 import io.github.eyalshimshi.opentiles.ui.theme.DisplayFont
 import io.github.eyalshimshi.opentiles.ui.theme.LocalNeon
 import io.github.eyalshimshi.opentiles.ui.theme.Neon
@@ -115,7 +117,7 @@ private fun Headline(label: String, value: String) {
     }
 }
 
-/** A modifier's card: its emoji, name and what it does to the score, lit when on. */
+/** A modifier's card: its picture, name and what it does to the score, lit when on. */
 @Composable
 private fun ModifierCard(modifier: GameModifier, on: Boolean, onToggle: () -> Unit) {
     val accent = LocalNeon.current.accent
@@ -131,7 +133,14 @@ private fun ModifierCard(modifier: GameModifier, on: Boolean, onToggle: () -> Un
             .toggleable(value = on, role = Role.Switch, onValueChange = { onToggle() })
             .padding(vertical = 10.dp, horizontal = 4.dp),
     ) {
-        Text(modifierEmoji(modifier), fontSize = 26.sp, maxLines = 1)
+        Icon(
+            imageVector = ModifierIcons.of(modifier),
+            contentDescription = null,
+            tint = if (on) accent else Neon.Text.copy(alpha = 0.8f),
+            modifier = Modifier
+                .size(30.dp)
+                .then(if (on) Modifier.neonGlow(accent, NeonShapes.Small, 0.5f) else Modifier),
+        )
         Spacer(Modifier.height(4.dp))
         Text(
             text = stringResource(modifierName(modifier)),
@@ -151,28 +160,6 @@ private fun ModifierCard(modifier: GameModifier, on: Boolean, onToggle: () -> Un
             color = if (percent > 0) partner else Neon.TextMuted,
         )
     }
-}
-
-/** A modifier's picture. */
-fun modifierEmoji(modifier: GameModifier): String = when (modifier) {
-    GameModifier.NO_FAIL -> "\uD83D\uDEE1\uFE0F"
-    GameModifier.ONE_LIFE -> "❤️"
-    GameModifier.FOUR_LIVES -> "\uD83D\uDC9E"
-    GameModifier.ZEN -> "\uD83E\uDDD8"
-    GameModifier.SLOWER -> "\uD83D\uDC22"
-    GameModifier.FASTER -> "⏩"
-    GameModifier.SUPER_FAST -> "⚡"
-    GameModifier.NO_LONG -> "✂️"
-    GameModifier.NO_SLIDES -> "\uD83D\uDEAB"
-    GameModifier.NO_DOUBLES -> "☝️"
-    GameModifier.GHOST -> "\uD83D\uDC7B"
-    GameModifier.SUDDEN -> "\uD83D\uDCA5"
-    GameModifier.STRICT -> "\uD83C\uDFAF"
-    GameModifier.RELAXED -> "\uD83C\uDF34"
-    GameModifier.RANDOM -> "\uD83C\uDFB2"
-    GameModifier.ONE_HAND -> "✋"
-    GameModifier.FIVE_LANES -> "5️⃣"
-    GameModifier.SIX_LANES -> "6️⃣"
 }
 
 fun modifierName(modifier: GameModifier): Int = when (modifier) {

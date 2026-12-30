@@ -257,13 +257,13 @@ Scored as in Beat Saber (D-93); replaces F-05's points and F-08's stars.
 - **Rank letters:** SSS from 99.9%, SS 98%, S 95%, A 85%, B 75%, C 60%, D 40%, else E; live next to the multiplier while playing, and big on the results. No stars anywhere.
 - The modifiers multiply the score; easier ones also cap the rank (F-49).
 - Only the letter and the best score per level are kept. Bests from before round 11 count on the old scale: the next game on that level replaces them.
-- Results: the rank letter (or "Zen"), New best, the score, the modifiers' emoji and share, accuracy with one decimal, Perfect / Great / Good / Missed, longest streak; Play again or choose another song (back to its panel).
+- Results: the rank letter (or "Zen"), New best, the score, the modifiers' pictures and share, accuracy with one decimal, Perfect / Great / Good / Missed, longest streak; Play again or choose another song (back to its panel).
 
 ### F-48 The health bar (P0, round 11)
 Every game has a **health bar**, as Beat Saber's energy (D-94); it replaces forgiving mode (F-06). It starts half full; a hit fills 1%, a tile that gets away takes 15%, a mistake 10%; empty, the game is lost. With **No fail** the song plays on and the score is halved. One life and Four lives play by Piano Tiles' rules instead of the bar; Zen and Watch demo have no bar.
 
 ### F-49 Modifiers (P0, round 11)
-**Eighteen modifiers**, as cards with an emoji on the Modifiers screen (from the song panel), each changing the score by a share; the shares add up, as in Beat Saber (D-95).
+**Eighteen modifiers**, as cards with a line picture (after Beat Saber's, D-104) on the Modifiers screen (from the song panel), each changing the score by a share; the shares add up, as in Beat Saber (D-95).
 - Failing: **No fail** (±0; the score halved if the bar runs out), **One life** and **Four lives** (±0; Piano Tiles' rules, the lowest row first, F-06, F-28), **Zen** (no failing, no red, no buzz, no score; not recorded).
 - Speed: **Slower** 0.85× (−30%), **Faster** 1.2× (+8%), **Super fast** 1.4× (+10%); the song's pitch moves with its speed.
 - Tiles: **No long tiles** (−10%), **No slides** (−5%), **No doubles** (−10%), **Random** (the lanes mixed differently in every game, pairs kept so slides stay slides; ±0).

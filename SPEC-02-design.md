@@ -346,11 +346,19 @@ Round 11 (D-95): a full screen, from the panel's Modifiers button.
   letter the modifiers allow ("–" in Zen).
 - **The line under them:** what the card touched last does; before any, "Tap a modifier to turn
   it on. Harder ones raise the score; easier ones lower it, and cap the rank."
-- **Cards**, in three columns: an emoji, the name and the share (+ in the partner color, − and ±0%
-  muted; Zen says "No score"). On: filled with the accent at 22%, a 2 dp accent frame, glowing.
-  Order and emoji: No fail 🛡️, One life ❤️, Four lives 💞, Zen 🧘, Slower 🐢, Faster ⏩, Super fast ⚡,
-  No long tiles ✂️, No slides 🚫, No doubles ☝️, Ghost 👻, Sudden 💥, Strict 🎯, Relaxed 🌴, Random 🎲,
-  One hand ✋, Five lanes 5️⃣, Six lanes 6️⃣. Turning one on turns off the others of its kind.
+- **Cards**, in three columns: a picture (30 dp), the name and the share (+ in the partner color,
+  − and ±0% muted; Zen says "No score"). On: filled with the accent at 22%, a 2 dp accent frame,
+  glowing, the picture in the accent and glowing too; off, the picture in white at 80%. Turning
+  one on turns off the others of its kind.
+- **Pictures** (`ui/components/ModifierIcons.kt`, D-104), line drawings as Beat Saber's, with
+  sharp corners on a 24-unit grid, in this order: No fail (a shield with a tick), One life (an
+  angular heart), Four lives (four small ones), Zen (a lotus of three petals over a line), Slower,
+  Faster and Super fast (one, two and three chevrons), No long tiles (a long tile struck through),
+  No slides (an elbow arrow, struck through), No doubles (two tiles side by side, struck
+  through), Ghost (a tile of corners and dashes), Sudden (a line, nothing above it but dashes, a
+  tile below), Strict (a square crosshair), Relaxed (a wide two-headed arrow through a tile),
+  Random (shuffle arrows), One hand, Five lanes and Six lanes (a board of that many lanes with a
+  few tiles).
 - **CLEAR** (outline; enabled when any is on) and **DONE** (filled). The choice is kept.
 - Hebrew title: "שינויי משחק".
 
@@ -468,8 +476,8 @@ Artwork, title (glow), level; **the rank letter** (round 11, D-93: 96 sp, glowin
 from a fifth of its size with a bounce; gold for SSS and SS, the song's accent for S and A, white
 for B and C, red for D and E), or **Zen** (48 sp, muted) in Zen; when the health bar ran out
 under No fail, a red line under it: "The health bar ran out: with No fail, the score is halved.";
-NEW BEST in a gold frame; the score in large glowing digits; when modifiers were on, their emoji
-and "Score 118%" (muted); Details (accuracy with one decimal, Perfect, Great, Good, Missed,
+NEW BEST in a gold frame; the score in large glowing digits; when modifiers were on, their
+pictures (18 dp, muted, each read out by its name) and "Score 118%" (muted); Details (accuracy with one decimal, Perfect, Great, Good, Missed,
 Longest streak); when taps were 30 ms+ off on average (20+ hits), a line saying so and
 **CALIBRATE TIMING**; **PLAY AGAIN**, **CHOOSE ANOTHER SONG** (back to the song's panel).
 *Until round 11:* three gold stars popped in where the letter is.
