@@ -12,7 +12,7 @@ Notes for the owner and future maintainers: how builds are made and released, th
   5. a **pre-release** named `build-<run number>` with `open-tiles-<run number>.apk` and `mapping-<run number>.zip`; its notes start "Development build N (version 0.x.N)", which the app's update check reads;
   6. the unit tests, with any failures, and **what the analysis tests measured** (tempo, beat errors, timings), on the Summary page.
 - **Documentation-only pushes** (`*.md`, `LICENSE`) don't build, nor do web-only ones (`web/`: the **Web app** workflow builds those).
-- **A commit that changes a workflow file** (`.github/workflows/`) builds and is tested, but gets no pre-release: GitHub doesn't let the Actions token create a tag on such a commit ("Resource not accessible by integration"). The next commit that changes the app publishes as usual.
+- **"Resource not accessible by integration" when publishing:** a push that changed a workflow file (`.github/workflows/`) while a build was running leaves that build without a pre-release: GitHub doesn't let the Actions token tag a commit whose workflows are no longer the ones on `main`. Everything else in the run still counts; to publish, run **Build APK** again from the Actions tab (*Run workflow* on `main`).
 - **Official releases:** push a tag such as `v0.2.0`. The release is named after the tag and needs the signing key.
 - **Versions:** `versionCode` is the CI run number, so each build installs over the previous one. Development builds are named `0.<minor>.<run number>`; raise `minorVersion` in `app/build.gradle.kts` every round.
 
