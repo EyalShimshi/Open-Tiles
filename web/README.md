@@ -39,7 +39,7 @@ Node 22 or newer, and for the engine JDK 21 with Gradle 9.5 (the app's).
 ```sh
 gradle -p web/engine jsBrowserProductionLibraryDistribution jsNodeTest   # the engine, and its tests
 cd web && npm ci                                                         # ONNX Runtime for the tools
-node --test test/                                                        # the site's unit tests
+node --test "test/*.test.js"                                             # the site's unit tests
 node scripts/strings.mjs                                                 # after the app's strings change
 node scripts/precompute.mjs ../precomputed                               # starter charts (needs ffmpeg and the model)
 node scripts/assemble.mjs ../site --charts ../precomputed                # the whole site, as CI makes it

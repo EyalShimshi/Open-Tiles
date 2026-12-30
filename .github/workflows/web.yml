@@ -89,7 +89,7 @@ jobs:
         run: npm ci
 
       - name: Run the unit tests
-        run: node --test web/test/
+        run: node --test "web/test/*.test.js"
 
       # The starter MP3s are decoded with ffmpeg, which GitHub's Ubuntu machines don't have.
       - name: Install ffmpeg

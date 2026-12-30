@@ -8,7 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.js\"",
     "precompute": "node scripts/precompute.mjs",
     "assemble": "node scripts/assemble.mjs",
     "serve": "node scripts/serve.mjs",
