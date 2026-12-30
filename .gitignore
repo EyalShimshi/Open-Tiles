@@ -33,3 +33,6 @@ tuning/songs/
 tuning/taps/
 tuning/cache/
 tuning/videos/
+
+# The web version's tools
+node_modules/

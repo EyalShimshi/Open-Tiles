@@ -53,7 +53,7 @@ class Resampler(private val inputRate: Int, private val outputRate: Int) {
             return
         }
         ensureBuffer(bufferSize + count)
-        System.arraycopy(input, 0, buffer, bufferSize, count)
+        input.copyInto(buffer, bufferSize, 0, count)
         bufferSize += count
         produce(final = false, sink)
     }
@@ -81,7 +81,7 @@ class Resampler(private val inputRate: Int, private val outputRate: Int) {
         val keepFrom = floor(nextOutput * step).toLong() - reach - 1
         val drop = (keepFrom - bufferStart).coerceIn(0L, bufferSize.toLong()).toInt()
         if (drop > 0) {
-            System.arraycopy(buffer, drop, buffer, 0, bufferSize - drop)
+            buffer.copyInto(buffer, 0, drop, bufferSize)
             bufferSize -= drop
             bufferStart += drop
         }

@@ -9,7 +9,7 @@ import io.github.eyalshimshi.opentiles.game.PEAK_SECONDS
 import io.github.eyalshimshi.opentiles.game.SpeedPoint
 import io.github.eyalshimshi.opentiles.game.Tile
 import io.github.eyalshimshi.opentiles.game.rate
-import java.util.TreeMap
+import io.github.eyalshimshi.opentiles.game.roundHalfUp
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.floor
@@ -260,7 +260,7 @@ private class SongMap(
     private val tilesTo = min(duration - END_MARGIN, span.lastNote + NOTE_REACH_SECONDS)
 
     /** Bars are counted from the one the music starts in. */
-    private val firstBar = Math.floorDiv(max(0, floor(grid.positionAt(tilesFrom)).toInt()) - grid.downbeat, beatsPerBar)
+    private val firstBar = (max(0, floor(grid.positionAt(tilesFrom)).toInt()) - grid.downbeat).floorDiv(beatsPerBar)
     private val points: List<Point> = buildPoints()
     private val barCount = (points.maxOfOrNull { it.bar } ?: 0) + 1
     private val byBar: List<List<Point>> = run {
@@ -393,7 +393,7 @@ private class SongMap(
         return rate(Level(unit, tiles), beatsMs).notesPerSecond
     }
 
-    private fun barOf(beat: Int): Int = Math.floorDiv(beat - grid.downbeat, beatsPerBar) - firstBar
+    private fun barOf(beat: Int): Int = (beat - grid.downbeat).floorDiv(beatsPerBar) - firstBar
 
     /** Swung songs put their off-beat notes on the triplet thirds rather than the halves. */
     private fun detectSwing(): Int {
@@ -416,7 +416,7 @@ private class SongMap(
     private fun buildPoints(): List<Point> {
         val out = ArrayList<Point>(grid.beats.size * steps)
         for (beat in 0 until grid.beats.size - 1) {
-            val inBar = Math.floorMod(beat - grid.downbeat, beatsPerBar)
+            val inBar = (beat - grid.downbeat).mod(beatsPerBar)
             for (step in 0 until steps) {
                 val position = beat + step.toDouble() / steps
                 val time = grid.timeOf(position)
@@ -452,7 +452,7 @@ private class SongMap(
         // Each attack counts for the grid position nearest to it, if it is close enough.
         for (onset in onsets) {
             val position = grid.positionAt(onset.time)
-            val point = index[key(Math.round(position * steps).toDouble() / steps)] ?: continue
+            val point = index[key(roundHalfUp(position * steps).toDouble() / steps)] ?: continue
             val tolerance = min(MAX_SNAP_SECONDS, SNAP_SHARE * grid.beatLength(point.beat) / steps)
             if (abs(onset.time - point.time) > tolerance) continue
             if (onset.strength > point.onset) point.persistence = onset.persistence.toDouble()
@@ -470,11 +470,11 @@ private class SongMap(
         // Strength is judged mostly against the typical beat of the whole song (quiet passages stay
         // sparse, as a player taps them), a little against the seconds around it.
         val dynamics = (DYNAMICS * tuning.contrast).coerceIn(0.0, 1.0)
-        val beatScores = TreeMap<Double, Double>()
+        val beatScores = SortedDoubleMap<Double>()
         for (point in points) if (point.level <= 1) beatScores[point.time] = point.score
         val whole = if (beatScores.isEmpty()) FLOOR else max(FLOOR, percentile(beatScores.values.toDoubleArray(), 0.8))
         for (point in points) {
-            val around = beatScores.subMap(point.time - REFERENCE_SECONDS, true, point.time + REFERENCE_SECONDS, true).values
+            val around = beatScores.valuesBetween(point.time - REFERENCE_SECONDS, point.time + REFERENCE_SECONDS)
             val local = if (around.isEmpty()) FLOOR else max(FLOOR, percentile(around.toDoubleArray(), 0.8))
             point.strength = point.score / max(FLOOR, local.pow(1 - dynamics) * whole.pow(dynamics))
         }
@@ -609,7 +609,7 @@ private class SongMap(
 
     /** Whether a tile may sit on [point] with rows of [unit] beats. */
     private fun allowed(point: Point, unit: Double): Boolean = when {
-        unit >= 2 - EPSILON -> point.step == 0 && Math.floorMod(point.beat - grid.downbeat, 2) == 0
+        unit >= 2 - EPSILON -> point.step == 0 && (point.beat - grid.downbeat).mod(2) == 0
         unit >= 1 - EPSILON -> point.step == 0
         unit >= 0.5 - EPSILON -> point.step == 0 || point.step == 2
         else -> true
@@ -618,8 +618,8 @@ private class SongMap(
     /** Why a tile chosen for its sound is there. */
     private fun soundReason(point: Point): TileReason = if (tuning.melody * point.melody > point.onset) TileReason.MELODY else TileReason.ATTACK
 
-    private fun select(rules: Rules, unit: Double, scale: Double, reasons: HashMap<Double, TileReason>): TreeMap<Double, Point> {
-        val chosen = TreeMap<Double, Point>()
+    private fun select(rules: Rules, unit: Double, scale: Double, reasons: HashMap<Double, TileReason>): SortedDoubleMap<Point> {
+        val chosen = SortedDoubleMap<Point>()
         val rows = beatsPerBar / unit
         // Hardest stays busy however sparse the song: at least this many tiles in a bar.
         val least = min(rows, rules.minPerSecond * beatsPerBar * grid.beatSeconds).roundToInt()
@@ -742,9 +742,9 @@ private class SongMap(
     }
 
     /** Whether [point] is at least a row away from every tile in [chosen]. */
-    private fun fits(chosen: TreeMap<Double, Point>, point: Point, unit: Double): Boolean {
-        val before = chosen.floorEntry(point.position)?.value
-        val after = chosen.ceilingEntry(point.position)?.value
+    private fun fits(chosen: SortedDoubleMap<Point>, point: Point, unit: Double): Boolean {
+        val before = chosen.floorValue(point.position)
+        val after = chosen.ceilingValue(point.position)
         if (before != null && point.position - before.position < unit - EPSILON) return false
         if (after != null && after.position - point.position < unit - EPSILON) return false
         return true
@@ -759,7 +759,7 @@ private class SongMap(
      * any [PEAK_SECONDS] seconds, and, with Tile Lab's max speed, at most that many tiles a second in
      * any [SPEED_WINDOW_SECONDS] seconds too. The weakest tiles go first.
      */
-    private fun limit(chosen: TreeMap<Double, Point>, rules: Rules, unit: Double) {
+    private fun limit(chosen: SortedDoubleMap<Point>, rules: Rules, unit: Double) {
         val rowMs = unit * grid.beatSeconds * 1000
         val longest = (rules.runRows * (rowMs / REFERENCE_ROW_MS).pow(2)).roundToInt().coerceIn(MIN_RUN, MAX_RUN)
         while (true) {
@@ -982,7 +982,7 @@ private class SongMap(
             if (roleOfBar[bar] == Section.Role.CLIMAX) accent *= 1.3
             Pair(i, accent)
         }.sortedByDescending { it.second }
-        val taken = java.util.TreeSet<Double>()
+        val taken = SortedDoubleSet()
         var made = 0
         for ((i, _) in accents) {
             if (made >= target) break
@@ -1153,7 +1153,10 @@ private class SongMap(
                     previousPitchTime = point.time
                 }
             }
-            if (end - start >= 2) patterns.putIfAbsent(signature, (start until end).map { lanes[it]!! })
+            if (end - start >= 2) {
+                val route = (start until end).map { lanes[it]!! }
+                if (signature !in patterns) patterns[signature] = route
+            }
             seenAt[signature] = chosen[start].bar
             start = end
         }
@@ -1276,7 +1279,7 @@ private class SongMap(
         }
         val points = ArrayList<SpeedPoint>()
         fun add(beat: Double, value: Double) {
-            val factor = Math.round((1 + range * (2 * value - 1)) * 1000.0) / 1000.0
+            val factor = roundHalfUp((1 + range * (2 * value - 1)) * 1000.0) / 1000.0
             // A point between two of the same factor says nothing.
             if (points.size >= 2 && points[points.size - 1].factor == factor && points[points.size - 2].factor == factor) points.removeAt(points.size - 1)
             points.add(SpeedPoint(round6(beat), factor))
@@ -1441,7 +1444,7 @@ private class SongMap(
     }
 }
 
-private fun round6(value: Double): Double = Math.round(value * 1_000_000.0) / 1_000_000.0
+private fun round6(value: Double): Double = roundHalfUp(value * 1_000_000.0) / 1_000_000.0
 
 /** Index of the first value in the sorted [values] that is at least [key]. */
 private fun lowerBound(values: DoubleArray, key: Double): Int {

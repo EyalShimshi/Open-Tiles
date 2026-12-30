@@ -70,7 +70,7 @@ internal fun stars(mean: Double, peak: Double): Double {
         }
     }
     val burst = ((peak / max(mean, 0.1)) - 1.6).coerceIn(0.0, 1.0) * 0.5
-    return (Math.round((value + burst).coerceIn(0.0, 5.0) * 2) / 2.0)
+    return (roundHalfUp((value + burst).coerceIn(0.0, 5.0) * 2) / 2.0)
 }
 
 /** A double takes two fingers: it counts as this many rows. */

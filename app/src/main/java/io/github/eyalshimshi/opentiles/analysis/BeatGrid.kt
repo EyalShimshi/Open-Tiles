@@ -1,5 +1,6 @@
 package io.github.eyalshimshi.opentiles.analysis
 
+import io.github.eyalshimshi.opentiles.game.roundHalfUp
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -32,7 +33,7 @@ class BeatGrid(
 
     val bpm: Double get() = 60.0 / beatSeconds
 
-    fun isDownbeat(index: Int): Boolean = Math.floorMod(index - downbeat, beatsPerBar) == 0
+    fun isDownbeat(index: Int): Boolean = (index - downbeat).mod(beatsPerBar) == 0
 
     /** Time of beat position [position] (fractional beats), continuing the edge beats' length outside the grid. */
     fun timeOf(position: Double): Double {
@@ -231,7 +232,7 @@ object BeatGridBuilder {
         var anchor = bestStart
         for (i in bestStart + 1 until n) {
             val steps = (beats[i] - beats[anchor]) / period
-            val whole = Math.round(steps).toInt()
+            val whole = roundHalfUp(steps).toInt()
             if (whole >= 1 && abs(steps - whole) < INDEX_TOLERANCE) {
                 numbers[i] = numbers[anchor]!! + whole
                 anchor = i
@@ -240,7 +241,7 @@ object BeatGridBuilder {
         anchor = bestStart
         for (i in bestStart - 1 downTo 0) {
             val steps = (beats[anchor] - beats[i]) / period
-            val whole = Math.round(steps).toInt()
+            val whole = roundHalfUp(steps).toInt()
             if (whole >= 1 && abs(steps - whole) < INDEX_TOLERANCE) {
                 numbers[i] = numbers[anchor]!! - whole
                 anchor = i
@@ -373,11 +374,11 @@ object BeatGridBuilder {
             val spacings = indices.zipWithNext { a, b -> b - a }.filter { it in 2..8 }
             val perBar = if (spacings.isNotEmpty() && median(spacings.map { it.toDouble() }.toDoubleArray()) <= 3.0) 3 else 4
             val counts = IntArray(perBar)
-            for (index in indices) counts[Math.floorMod(index, perBar)]++
+            for (index in indices) counts[index.mod(perBar)]++
             val phase = counts.indices.maxByOrNull { counts[it] } ?: 0
             return Pair(perBar, phase)
         }
-        if (features == null) return Pair(4, Math.floorMod(first, 4))
+        if (features == null) return Pair(4, first.mod(4))
         val low = onsetStrength(features.lowFlux, features.frameRate)
         val radius = max(1, (0.03 * features.frameRate).roundToInt())
         val scores = DoubleArray(4)

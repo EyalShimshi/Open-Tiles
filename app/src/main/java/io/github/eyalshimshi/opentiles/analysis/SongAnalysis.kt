@@ -1,7 +1,7 @@
 package io.github.eyalshimshi.opentiles.analysis
 
 import io.github.eyalshimshi.opentiles.game.Chart
-import java.util.concurrent.CancellationException
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -88,7 +88,9 @@ object SongAnalysis {
                 throw e
             } catch (e: Exception) {
                 grid = null
-            } catch (e: OutOfMemoryError) {
+            } catch (e: Error) {
+                // Out of memory on a phone: the built-in tracker instead. Other errors go on.
+                if (e::class.simpleName != "OutOfMemoryError") throw e
                 grid = null
             }
         }

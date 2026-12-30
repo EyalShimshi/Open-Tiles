@@ -21,8 +21,16 @@ class Fft(val size: Int) {
     private val sinTable = DoubleArray(size / 2) { sin(2.0 * PI * it / size) }
     private val window = DoubleArray(size) { 0.5 - 0.5 * cos(2.0 * PI * it / size) }
     private val bitReversed = IntArray(size).also { table ->
-        val bits = Integer.numberOfTrailingZeros(size)
-        for (i in 0 until size) table[i] = Integer.reverse(i) ushr (Int.SIZE_BITS - bits)
+        val bits = size.countTrailingZeroBits()
+        for (i in 0 until size) {
+            var reversed = 0
+            var rest = i
+            repeat(bits) {
+                reversed = (reversed shl 1) or (rest and 1)
+                rest = rest ushr 1
+            }
+            table[i] = reversed
+        }
     }
 
     /** Number of magnitudes [magnitudes] writes: bins 0 to size / 2. */

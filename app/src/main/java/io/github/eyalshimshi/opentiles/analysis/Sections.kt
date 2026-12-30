@@ -41,14 +41,14 @@ internal object SectionFinder {
             val score = novelty[b]
             score >= threshold && (max(1, b - PEAK_REACH)..min(n - 1, b + PEAK_REACH)).all { novelty[it] <= score }
         }.sortedByDescending { b -> novelty[b] * (if ((b - first) % PHRASE == 0) PHRASE_BONUS else 1.0) }
-        val bounds = sortedSetOf(0, n)
+        val bounds = mutableListOf(0, n)
         for (b in candidates) {
             if (bounds.any { abs(it - b) < MIN_SECTION_BARS }) continue
-            bounds.add(b)
+            bounds.addSorted(b)
         }
         // Silence starting or ending is always a boundary.
         for (b in 1 until n) {
-            if (sounding[b] != sounding[b - 1] && bounds.none { abs(it - b) <= 1 }) bounds.add(b)
+            if (sounding[b] != sounding[b - 1] && bounds.none { abs(it - b) <= 1 }) bounds.addSorted(b)
         }
         val edges = bounds.toList()
         val spans = edges.zipWithNext { from, to ->
@@ -186,4 +186,10 @@ internal object SectionFinder {
     private const val BUILD_JUMP = 0.1
     private const val BUILD_RISE = 0.05
     private const val BIG_JUMP = 0.25
+}
+
+/** Adds [value] where it keeps this sorted list in order, once (as a sorted set would). */
+private fun MutableList<Int>.addSorted(value: Int) {
+    val at = binarySearch(value)
+    if (at < 0) add(-at - 1, value)
 }

@@ -1,10 +1,5 @@
 package io.github.eyalshimshi.opentiles.analysis
 
-import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
-import java.io.Closeable
-import java.nio.FloatBuffer
 import kotlin.math.max
 import kotlin.math.min
 
@@ -19,98 +14,55 @@ fun interface BeatTracking {
 }
 
 /**
- * Beat This! (Foscarin, Schlüter and Widmer, ISMIR 2024; github.com/CPJKU/beat_this, MIT
- * license), the "small0" model exported to ONNX by CI, run with ONNX Runtime on the phone's CPU.
- * Long songs are cut into 30-second windows exactly as the reference code does: windows overlap
- * by 12 frames, 6 frames are dropped at each window's edges, and where windows overlap the
- * earlier one wins.
+ * How Beat This! sees a long song: in 30-second windows, exactly as the reference code cuts them.
+ * Windows overlap by 12 frames, 6 frames are dropped at each window's edges, and where windows
+ * overlap the earlier one wins. Shared by the phone's model runner ([BeatThisModel]) and the web
+ * version's (web/engine), which runs the model in the browser.
  */
-class BeatThisModel(model: ByteArray, threads: Int) : BeatTracking, Closeable {
+object BeatWindows {
+    /** Frames per window (30 s), as in training. */
+    const val WINDOW = 1500
+    /** Frames dropped at each side of a window. */
+    const val BORDER = 6
+    /** The logit of frames no window covered. */
+    const val NO_BEAT = -1000f
 
-    private val environment = OrtEnvironment.getEnvironment()
-    private val session: OrtSession = environment.createSession(
-        model,
-        OrtSession.SessionOptions().apply {
-            setIntraOpNumThreads(threads.coerceIn(1, MAX_THREADS))
-            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-            // The attention matrices are large; don't keep their memory once a window is done.
-            setCPUArenaAllocator(false)
-            setMemoryPatternOptimization(false)
-        },
-    )
-    private val inputName = session.inputNames.first()
-    private val beatOutput: String
-    private val downbeatOutput: String
-
-    init {
-        val outputs = session.outputNames.toList()
-        beatOutput = outputs.firstOrNull { it == "beat" } ?: outputs[0]
-        downbeatOutput = outputs.firstOrNull { it == "downbeat" } ?: outputs[1]
-    }
-
-    override fun activations(mel: FloatArray, frames: Int, onProgress: (Double) -> Unit): BeatActivations {
-        val beat = FloatArray(frames) { NO_BEAT }
-        val downbeat = FloatArray(frames) { NO_BEAT }
-        val starts = windowStarts(frames)
-        // Later windows first, so that where they overlap the earlier window's frames are kept.
-        for ((done, start) in starts.reversed().withIndex()) {
-            val from = max(start, 0)
-            val to = min(start + WINDOW, frames)
-            val padLeft = max(0, -start)
-            val padRight = max(0, min(BORDER, start + WINDOW - frames))
-            val length = padLeft + (to - from) + padRight
-            val input = FloatArray(length * LogMel.BANDS)
-            System.arraycopy(mel, from * LogMel.BANDS, input, padLeft * LogMel.BANDS, (to - from) * LogMel.BANDS)
-            val (beatWindow, downbeatWindow) = run(input, length)
-            for (i in BORDER until length - BORDER) {
-                val frame = start + i
-                if (frame in 0 until frames) {
-                    beat[frame] = beatWindow[i]
-                    downbeat[frame] = downbeatWindow[i]
-                }
-            }
-            onProgress((done + 1).toDouble() / starts.size)
+    /** Where each window starts (the first one before the song, padded with silence). */
+    fun starts(frames: Int): List<Int> {
+        val starts = ArrayList<Int>()
+        var start = -BORDER
+        while (start < frames - BORDER) {
+            starts.add(start)
+            start += WINDOW - 2 * BORDER
         }
-        return BeatActivations(beat, downbeat)
+        // The last window ends at the end of the song rather than running past it.
+        if (frames > WINDOW - 2 * BORDER && starts.isNotEmpty()) starts[starts.size - 1] = frames - (WINDOW - BORDER)
+        return starts
     }
 
-    private fun run(input: FloatArray, frames: Int): Pair<FloatArray, FloatArray> {
-        OnnxTensor.createTensor(environment, FloatBuffer.wrap(input), longArrayOf(1, frames.toLong(), LogMel.BANDS.toLong())).use { tensor ->
-            session.run(mapOf(inputName to tensor)).use { result ->
-                val beat = (result.get(beatOutput).get() as OnnxTensor).floatBuffer
-                val downbeat = (result.get(downbeatOutput).get() as OnnxTensor).floatBuffer
-                return Pair(FloatArray(beat.remaining()).also { beat.get(it) }, FloatArray(downbeat.remaining()).also { downbeat.get(it) })
+    /** The model's input for the window at [start] of a [frames]-frame [mel]: its frames, padded with silence where it runs past the song. */
+    fun input(mel: FloatArray, frames: Int, start: Int): FloatArray {
+        val from = max(start, 0)
+        val to = min(start + WINDOW, frames)
+        val padLeft = max(0, -start)
+        val padRight = max(0, min(BORDER, start + WINDOW - frames))
+        val length = padLeft + (to - from) + padRight
+        val input = FloatArray(length * LogMel.BANDS)
+        mel.copyInto(input, padLeft * LogMel.BANDS, from * LogMel.BANDS, to * LogMel.BANDS)
+        return input
+    }
+
+    /** Puts a window's output ([length] frames) into the song's [beat] and [downbeat] logits, its edges dropped. */
+    fun place(start: Int, length: Int, beatWindow: FloatArray, downbeatWindow: FloatArray, beat: FloatArray, downbeat: FloatArray) {
+        for (i in BORDER until length - BORDER) {
+            val frame = start + i
+            if (frame in beat.indices) {
+                beat[frame] = beatWindow[i]
+                downbeat[frame] = downbeatWindow[i]
             }
-        }
-    }
-
-    override fun close() {
-        session.close()
-    }
-
-    companion object {
-        /** Frames per window (30 s), as in training. */
-        const val WINDOW = 1500
-        /** Frames dropped at each side of a window. */
-        const val BORDER = 6
-        private const val MAX_THREADS = 4
-        private const val NO_BEAT = -1000f
-
-        /** Where each window starts (the first one before the song, padded with silence). */
-        fun windowStarts(frames: Int): List<Int> {
-            val starts = ArrayList<Int>()
-            var start = -BORDER
-            while (start < frames - BORDER) {
-                starts.add(start)
-                start += WINDOW - 2 * BORDER
-            }
-            // The last window ends at the end of the song rather than running past it.
-            if (frames > WINDOW - 2 * BORDER && starts.isNotEmpty()) starts[starts.size - 1] = frames - (WINDOW - BORDER)
-            return starts
         }
     }
 }
-
 /**
  * Beats and downbeats picked from [BeatActivations], in seconds, and how sure the model is of each
  * beat: [beatLogits] holds the logit at each beat's peak (above 0), one per beat.

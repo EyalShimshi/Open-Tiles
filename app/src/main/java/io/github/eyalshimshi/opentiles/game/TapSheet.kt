@@ -63,7 +63,7 @@ object SheetMaker {
         // Onsets that snap to the same place share a row.
         val rows = ArrayList<Row>()
         for (onset in onsets) {
-            val snapped = round6(Math.round((onset.position - grid.shift) / grid.step) * grid.step)
+            val snapped = round6(roundHalfUp((onset.position - grid.shift) / grid.step) * grid.step)
             val last = rows.lastOrNull()
             val target = if (last != null && abs(last.position - snapped) < EPSILON) last else Row(snapped).also { rows.add(it) }
             for (tap in onset.taps) {
@@ -132,13 +132,13 @@ object SheetMaker {
     }
 
     private fun fit(positions: DoubleArray, step: Double): Grid {
-        val residuals = DoubleArray(positions.size) { positions[it] - Math.round(positions[it] / step) * step }
+        val residuals = DoubleArray(positions.size) { positions[it] - roundHalfUp(positions[it] / step) * step }
         residuals.sort()
         val shift = residuals[residuals.size / 2]
         var error = 0.0
         for (position in positions) {
             val shifted = position - shift
-            val off = shifted - Math.round(shifted / step) * step
+            val off = shifted - roundHalfUp(shifted / step) * step
             error += off * off
         }
         return Grid(step, shift, error)
@@ -152,7 +152,7 @@ object SheetMaker {
 
     private class Grid(val step: Double, val shift: Double, val error: Double)
 
-    private fun round6(value: Double): Double = Math.round(value * 1_000_000.0) / 1_000_000.0
+    private fun round6(value: Double): Double = roundHalfUp(value * 1_000_000.0) / 1_000_000.0
 
     /** Row lengths to choose from, in beats, longest first. */
     private val ROWS = doubleArrayOf(1.0, 0.5, 0.25)
