@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import io.github.eyalshimshi.opentiles.analysis.BeatThisModel
 import io.github.eyalshimshi.opentiles.analysis.BeatTracking
+import io.github.eyalshimshi.opentiles.audio.AudioOutputs
 import io.github.eyalshimshi.opentiles.data.AppUpdates
 import io.github.eyalshimshi.opentiles.data.LibraryRepository
 import io.github.eyalshimshi.opentiles.data.SettingsRepository
@@ -20,7 +21,9 @@ import kotlinx.coroutines.SupervisorJob
 class AppContainer(private val application: Application) {
     /** Work that outlives screens: making tiles, saving the library. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    val settings = SettingsRepository(application.openTilesPreferences())
+    /** The sound output in use, for its own timing offset (GitHub #11). */
+    val audioOutputs = AudioOutputs(application)
+    val settings = SettingsRepository(application.openTilesPreferences(), audioOutputs.output)
     private val repository = LibraryRepository(application.filesDir, scope)
     private val takes = TakesRepository(application.filesDir)
 

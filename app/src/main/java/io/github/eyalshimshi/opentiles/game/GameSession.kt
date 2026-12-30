@@ -6,8 +6,8 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/** How well a tile was hit, and the points it gives (as in Magic Tiles 3: 3, 2 or 1). */
-enum class Judgement(val points: Int) { PERFECT(3), GREAT(2), GOOD(1), MISS(0) }
+/** How well a tile was hit, by its timing (the points come from [ScoreKeeper]). */
+enum class Judgement { PERFECT, GREAT, GOOD, MISS }
 
 /** Timing, in ms between a tap and the moment its tile reaches the line. */
 object Timing {
@@ -40,7 +40,7 @@ object Timing {
 /** A tile was hit or missed: what the board shows as feedback. */
 data class TileEvent(val index: Int, val judgement: Judgement, val timeMs: Double)
 
-/** Why a Classic game ended. */
+/** Why a game was lost: a tile got away, or a tap on the empty board, with the last life or the health bar empty. */
 sealed interface Failure {
     data class Missed(val index: Int) : Failure
     data class WrongTap(val lane: Int, val beat: Double) : Failure
@@ -50,9 +50,15 @@ sealed interface Failure {
 data class Mistake(val timeMs: Double, val lane: Int, val beat: Double)
 
 data class GameResult(
+    /** The score with the modifiers counted ([Modifiers.scoreFactor], halved after a No Fail failure); 0 in Zen. */
     val score: Int,
+    /** The score as played, and a perfect game's. */
+    val rawScore: Int,
+    val maxScore: Int,
+    /** The raw score against a perfect game's, 0 to 1. */
     val accuracy: Double,
-    val stars: Int,
+    /** From [accuracy], capped by easier modifiers; null in Zen. */
+    val rank: Rank?,
     val perfect: Int,
     val great: Int,
     val good: Int,
@@ -61,6 +67,9 @@ data class GameResult(
     val completed: Boolean,
     /** How late taps were on average, in ms (negative: early); 0 without hits. */
     val meanOffsetMs: Int = 0,
+    val modifiers: Modifiers = Modifiers.NONE,
+    /** No Fail: the health bar ran out, and the score was halved. */
+    val failedNoFail: Boolean = false,
 )
 
 /**
@@ -71,10 +80,14 @@ data class GameResult(
  * (within about a row's time). How close to the line it was decides the judgement. A tile that
  * gets away, or a tap on the empty board at or above the lowest row still to play, is a mistake:
  * it breaks the combo and counts as a miss (see [isWrongTap] for the taps that don't count).
- * - Forgiving (the default): any tile can be hit, and the song plays on after mistakes.
- * - [classic]: plays like Piano Tiles. Only the lowest row can be hit and touching a later tile
- *   does nothing. With one life (as in Piano Tiles) the first mistake ends the game; with more,
- *   each takes a life and the song plays on.
+ * - Any tile can be hit, and mistakes empty the [health] bar (round 11, as in Beat Saber): empty,
+ *   the game is lost ([noFail]: it plays on, at half the score). Without [health], never lost.
+ * - [classic] (1 Life, 4 Lives): plays like Piano Tiles. Only the lowest row can be hit and
+ *   touching a later tile does nothing. With one life the first mistake ends the game; with
+ *   more, each takes a life and the song plays on.
+ *
+ * Points are kept by [scoring] (round 11): up to 115 a tile by its timing, times a combo
+ * multiplier, and points for each row a long tile is held through.
  *
  * [accuracy] (0 to 100, Settings; GitHub #7) is mostly about timing: higher, the window in time
  * gets shorter, and the room around a tile's edges and a lane's smaller. Below
@@ -97,6 +110,10 @@ class GameSession(
     private val classic: Boolean,
     /** Mistakes a Classic game survives, plus one. */
     lives: Int = 1,
+    /** Mistakes empty a health bar, and an empty one loses the game (round 11). */
+    private val health: Boolean = false,
+    /** With [health]: an empty bar doesn't lose the game; the score is halved instead. */
+    private val noFail: Boolean = false,
     /** How exactly taps must land, 0 (the most forgiving) to [Timing.MAX_ACCURACY]. */
     accuracy: Int = 0,
     /** How much longer (beats) the board draws long tiles than they last: a tap there is on the tile's picture, never a mistake. */
@@ -166,6 +183,9 @@ class GameSession(
     /** Fingers still down after their long tile ended, which may slide into its slide tile. */
     private val sliding = HashMap<Long, Int>()
     private val counts = IntArray(Judgement.entries.size)
+
+    /** The score, the combo multiplier and the health bar (round 11). */
+    val scoring = ScoreKeeper(tiles) { holdBonus(it) }
     private var offsetSum = 0.0
     private var offsetCount = 0
     private var lastHitMs = Double.NEGATIVE_INFINITY
@@ -173,8 +193,13 @@ class GameSession(
     /** Every tile before this one has been judged. */
     private var cursor = 0
 
-    var score = 0
+    /** The score as played (without the modifiers). */
+    val score: Int get() = scoring.score
+
+    /** No Fail: the health bar ran out once. */
+    var failedNoFail = false
         private set
+
     var combo = 0
         private set
     var maxCombo = 0
@@ -263,6 +288,23 @@ class GameSession(
         return hit(slide, pointer, timeMs, touchBeat)
     }
 
+    /**
+     * The game was paused at [timeMs] (round 11): every long tile being held is let go, held to its
+     * end if nearly there, else without its bonus but never as a mistake (pausing isn't one).
+     */
+    fun releaseAll(timeMs: Double) {
+        for (index in holding.values) {
+            if (timeMs >= holdEnds[index] - Timing.HOLD_GRACE) {
+                completeHold(index)
+            } else {
+                holds[index] = BROKEN
+                scoring.holdBroken(holdBonus(index))
+            }
+        }
+        holding.clear()
+        sliding.clear()
+    }
+
     /** A finger went up: ends the hold it was keeping, with a bonus if held (nearly) to the end. */
     fun release(pointer: Long, timeMs: Double) {
         sliding.remove(pointer)
@@ -273,9 +315,10 @@ class GameSession(
     /** Long tile [index] let go of before its end at [timeMs]: no bonus, and from [Timing.LET_GO_ACCURACY], a mistake. */
     private fun letGo(index: Int, timeMs: Double) {
         holds[index] = BROKEN
+        scoring.holdBroken(holdBonus(index))
         if (!strictHolds || failure != null) return
         heldShort++
-        if (mistake(timeMs, tiles[index].lane, beats[index])) failure = Failure.Missed(index)
+        if (mistake(timeMs, tiles[index].lane, beats[index], missedTile = false)) failure = Failure.Missed(index)
     }
 
     /**
@@ -336,18 +379,23 @@ class GameSession(
         return events ?: emptyList()
     }
 
-    fun result(): GameResult {
+    /** The game's result, with [modifiers] counted in the score and the rank. */
+    fun result(modifiers: Modifiers = Modifiers.NONE): GameResult {
         val total = tiles.size
         val perfect = counts[Judgement.PERFECT.ordinal]
         val great = counts[Judgement.GREAT.ordinal]
         val good = counts[Judgement.GOOD.ordinal]
         // A tap on the empty board, and a long tile let go of too early, count as misses.
         val chances = total + wrongTaps + heldShort
-        val accuracy = if (chances == 0) 1.0 else (perfect + great * 0.75 + good * 0.5) / chances
+        val accuracy = scoring.accuracy
+        val halved = if (failedNoFail) NO_FAIL_FACTOR else 1.0
+        val factor = modifiers.scoreFactor * halved
         return GameResult(
-            score = score,
+            score = (scoring.score * factor).roundToInt(),
+            rawScore = scoring.score,
+            maxScore = scoring.maxScore,
             accuracy = accuracy,
-            stars = starsFor(accuracy),
+            rank = if (modifiers.zen) null else Rank.of(accuracy * modifiers.scoreFactor.coerceAtMost(1.0) * halved),
             perfect = perfect,
             great = great,
             good = good,
@@ -355,6 +403,8 @@ class GameSession(
             maxCombo = maxCombo,
             completed = failure == null && cursor >= total,
             meanOffsetMs = if (offsetCount == 0) 0 else (offsetSum / offsetCount).roundToInt(),
+            modifiers = modifiers,
+            failedNoFail = failedNoFail,
         )
     }
 
@@ -471,21 +521,27 @@ class GameSession(
         val previous = lastMistake
         if (previous != null && timeMs - previous.timeMs < MISTAKE_GRACE_MS) return
         wrongTaps++
-        if (mistake(timeMs, lane, touchBeat)) failure = Failure.WrongTap(lane, touchBeat)
+        if (mistake(timeMs, lane, touchBeat, missedTile = false)) failure = Failure.WrongTap(lane, touchBeat)
     }
 
     /**
-     * A mistake at beat position [beat]: it breaks the combo and, in Classic, takes a life. True
-     * when that was the last life (the game is lost).
+     * A mistake at beat position [beat] (a tile that got away, already judged a miss, or else a
+     * tap on the empty board or a long tile let go of too early): it breaks the combo, halves the
+     * multiplier and takes health or, in Classic, a life. True when that lost the game.
      */
-    private fun mistake(timeMs: Double, lane: Int, beat: Double): Boolean {
+    private fun mistake(timeMs: Double, lane: Int, beat: Double, missedTile: Boolean = true): Boolean {
         combo = 0
+        if (!missedTile) scoring.mistake()
         if (classic) {
             livesLeft--
             if (livesLeft <= 0) {
                 livesLeft = 0
                 return true
             }
+        } else if (health && scoring.health <= 0.0) {
+            if (!noFail) return true
+            failedNoFail = true
+            scoring.keepHealthAboveEmpty()
         }
         lastMistake = Mistake(timeMs, lane, beat)
         return false
@@ -551,17 +607,25 @@ class GameSession(
 
     private fun completeHold(index: Int) {
         holds[index] = DONE
-        score += holdBonus(index)
+        holdPoints[index] = scoring.holdDone(holdBonus(index))
     }
+
+    private val holdPoints = IntArray(tiles.size)
+
+    /** The points a long tile held to its end gave: its rows, times the multiplier then. */
+    fun holdPointsOf(index: Int): Int = holdPoints[index]
 
     private fun judge(index: Int, judgement: Judgement, timeMs: Double) {
         judgements[index] = judgement
         judgedTimes[index] = timeMs
         counts[judgement.ordinal]++
         if (judgement == Judgement.MISS) {
+            scoring.miss()
+            // A long tile that got away loses its rows too, in the accuracy so far as in the end.
+            if (tiles[index].isHold) scoring.holdBroken(holdBonus(index))
             combo = 0
         } else {
-            score += judgement.points
+            scoring.hit(timeMs - times[index], windowMs)
             combo++
             maxCombo = max(maxCombo, combo)
         }
@@ -586,12 +650,8 @@ class GameSession(
         /** A tap on the empty board this soon after another finger's hit landed with it, as on a double. */
         private const val SAME_ROW_MS = 100.0
 
-        fun starsFor(accuracy: Double): Int = when {
-            accuracy >= 0.9 -> 3
-            accuracy >= 0.75 -> 2
-            accuracy >= 0.5 -> 1
-            else -> 0
-        }
+        /** No Fail halves the score of a game that would have been lost. */
+        const val NO_FAIL_FACTOR = 0.5
     }
 }
 
@@ -610,7 +670,10 @@ fun lowerBound(values: DoubleArray, key: Double): Int {
  * Turns the audio position, which arrives in uneven steps, into a steady clock for drawing: it
  * advances with the frame time and is nudged toward the audio, so tiles glide instead of jumping.
  */
-class SmoothClock {
+class SmoothClock(
+    /** How many ms of the song go by in a ms (the song's speed, round 11). */
+    private val rate: Double = 1.0,
+) {
 
     private var lastFrameNanos = Long.MIN_VALUE
     private var value = 0.0
@@ -619,7 +682,7 @@ class SmoothClock {
         value = if (!running || lastFrameNanos == Long.MIN_VALUE) {
             targetMs
         } else {
-            val predicted = value + (frameNanos - lastFrameNanos) / 1_000_000.0
+            val predicted = value + (frameNanos - lastFrameNanos) / 1_000_000.0 * rate
             val error = targetMs - predicted
             if (abs(error) > SNAP_MS) targetMs else predicted + error * CORRECTION
         }

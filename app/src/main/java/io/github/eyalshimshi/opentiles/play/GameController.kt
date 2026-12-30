@@ -17,13 +17,19 @@ import io.github.eyalshimshi.opentiles.game.Failure
 import io.github.eyalshimshi.opentiles.game.GameResult
 import io.github.eyalshimshi.opentiles.game.GameSession
 import io.github.eyalshimshi.opentiles.game.Judgement
-import io.github.eyalshimshi.opentiles.game.LANES
+import io.github.eyalshimshi.opentiles.game.LaneLayout
+import io.github.eyalshimshi.opentiles.game.MAX_LANES
+import io.github.eyalshimshi.opentiles.game.Modifier
+import io.github.eyalshimshi.opentiles.game.Modifiers
+import io.github.eyalshimshi.opentiles.game.Rank
+import io.github.eyalshimshi.opentiles.game.ScoreKeeper
 import io.github.eyalshimshi.opentiles.game.Level
 import io.github.eyalshimshi.opentiles.game.ScrollMap
 import io.github.eyalshimshi.opentiles.game.Sheet
 import io.github.eyalshimshi.opentiles.game.SmoothClock
 import io.github.eyalshimshi.opentiles.game.Tile
 import io.github.eyalshimshi.opentiles.game.TileEvent
+import io.github.eyalshimshi.opentiles.game.Timing
 import io.github.eyalshimshi.opentiles.game.lowerBound
 import io.github.eyalshimshi.opentiles.game.rate
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * One game: the song's player, the rules and the clock the board is drawn with. Lives in the
@@ -55,12 +62,15 @@ class GameController(
     private val settings: AppSettings,
     /** The game plays itself, with a tick on every tile: to see and hear that tiles sit on the music. */
     val demo: Boolean,
+    /** The modifiers chosen (round 11); a Watch demo plays without them. */
+    chosen: Modifiers = Modifiers.NONE,
     /** The phone's vibrator: used when the player wants it, never in Watch demo. */
     haptics: Haptics?,
     private val scope: CoroutineScope,
     private val onFinish: (GameResult) -> Unit,
 ) {
-    enum class Phase { LOADING, READY, PLAYING, PAUSED, FAILED, FINISHED, ERROR }
+    /** [COUNTDOWN]: resuming (GitHub #13), "3, 2, 1" while the song comes back from a little before the pause. */
+    enum class Phase { LOADING, READY, PLAYING, PAUSED, COUNTDOWN, FAILED, FINISHED, ERROR }
 
     /** A hit, or a long tile held to its end, as the board's touch effects need it. */
     class Strike {
@@ -89,7 +99,7 @@ class GameController(
         var top = 0f
         var bottom = 0f
 
-        /** The bonus points of a long tile held to its end. */
+        /** The points a long tile held to its end gave (0 in Zen: nothing is scored). */
         var bonus = 0
 
         /** When, on the frame clock ([System.nanoTime]). */
@@ -100,6 +110,15 @@ class GameController(
     data class Hud(
         val score: Int = 0,
         val combo: Int = 0,
+        /** The combo multiplier (1, 2, 4 or 8) and how far toward the next one (0 to 1). */
+        val multiplier: Int = 1,
+        val multiplierProgress: Float = 0f,
+        /** The rank the game is on its way to: from the accuracy so far, capped by easier modifiers; null in Zen. */
+        val rank: Rank? = null,
+        /** The accuracy so far, 0 to 1. */
+        val accuracy: Double = 1.0,
+        /** The health bar, 0 to 1 (shown only when mistakes can lose the game that way). */
+        val health: Float = ScoreKeeper.START_HEALTH.toFloat(),
         val judgement: Judgement? = null,
         /** Song time of the latest judgement. */
         val judgedAt: Double = Double.NEGATIVE_INFINITY,
@@ -110,9 +129,31 @@ class GameController(
         val lives: Int = 1,
     )
 
+    /** The modifiers in play. */
+    val modifiers: Modifiers = if (demo) Modifiers.NONE else chosen
+
+    /** The level as the modifiers want it: lanes laid out again, long tiles, slides or doubles made plain (round 11). */
+    private val played: Level = LaneLayout.arrange(level, modifiers, chart.beatsPerBar, chart.downbeat, song.id.hashCode().toLong(), System.nanoTime())
+
+    /** How many lanes the board has (four, or two, five or six with a modifier). */
+    val lanes: Int = modifiers.lanes
+
+    /** Zen: no failing, no score, no red and no buzz on mistakes. */
+    val zen: Boolean = modifiers.zen
+
+    /** How fast the song plays (Slower, Faster, Super fast). */
+    val speed: Double = modifiers.speed
+
+    /** Ghost tiles fade before the line; Sudden tiles show up halfway down. */
+    val ghost: Boolean = Modifier.GHOST in modifiers
+    val sudden: Boolean = Modifier.SUDDEN in modifiers
+
+    /** The health bar can lose the game (no lives, not Zen, not a demo). */
+    val usesHealth: Boolean = !demo && !zen && modifiers.lives == 0
+
     val clock = BeatClock(chart.beats)
-    val tiles: List<Tile> = level.tiles
-    val tileBeats: Double = level.tileBeats
+    val tiles: List<Tile> = played.tiles
+    val tileBeats: Double = played.tileBeats
     /** Index of a beat that starts a bar. */
     val downbeat: Int = chart.downbeat
     val beatsPerBar: Int = chart.beatsPerBar.coerceAtLeast(1)
@@ -141,7 +182,7 @@ class GameController(
      * parts, never so fast that less than [MIN_LOOKAHEAD_MS] of the song shows above the line
      * (unless the level is that fast anyway).
      */
-    val scroll = ScrollMap(level.speeds, clock, max(1.0, LINE_POSITION * msOnBoard / MIN_LOOKAHEAD_MS))
+    val scroll = ScrollMap(played.speeds, clock, max(1.0, LINE_POSITION * msOnBoard / MIN_LOOKAHEAD_MS))
 
     // Long tiles are drawn a little longer than they last (D-68): a tap on that part is no mistake.
     // The speed profile can stretch it a little, so it is counted a bit generously.
@@ -149,9 +190,11 @@ class GameController(
         tiles,
         clock,
         tileBeats,
-        classic = settings.classic && !demo,
-        lives = settings.lives,
-        accuracy = settings.accuracy,
+        classic = modifiers.lives > 0,
+        lives = modifiers.lives.coerceAtLeast(1),
+        health = usesHealth,
+        noFail = modifiers.noFail,
+        accuracy = if (demo) Timing.LAVA_ACCURACY else modifiers.accuracy,
         drawnLeadBeats = HOLD_LEAD_ROWS * tileBeats * DRAWN_LEAD_MARGIN,
         scroll = scroll,
     )
@@ -159,8 +202,8 @@ class GameController(
     /** The level has slides: the slide tutorial is shown before the first such game. */
     val hasSlides: Boolean = tiles.any { it.slide }
 
-    /** Classic lives at the start; the heads-up display shows them when there is more than one. */
-    val lives: Int = if (settings.classic && !demo) session.livesLeft else 0
+    /** Lives at the start (1 Life, 4 Lives); the heads-up display shows them when there is more than one. */
+    val lives: Int = if (modifiers.lives > 0) session.livesLeft else 0
 
     /**
      * Where the line is, as a share of the board's height from the top (round 7): it starts where it
@@ -187,14 +230,18 @@ class GameController(
     private val lastEndMs = session.ends.maxOrNull() ?: 0.0
     private val endMs = lastEndMs + END_MARGIN_MS
 
-    val songLengthMs: Double = max(chart.durationMs.toDouble(), lastEndMs)
+    /** Where the song stops being worth playing (chart version 11: before trailing silence, applause or talk), or its end. */
+    private val songEndMs: Double = max(if (chart.playToMs > 0) chart.playToMs.toDouble() else chart.durationMs.toDouble(), lastEndMs)
+
+    /** How far through the part of the song that is played song time [timeMs] is, 0 to 1. */
+    fun progressAt(timeMs: Double): Float = ((timeMs - songStartMs) / (songEndMs - songStartMs).coerceAtLeast(1.0)).coerceIn(0.0, 1.0).toFloat()
 
     /** The lane of the first tile, where the Start tile sits, and how long (in ms) that tile is. */
     val startLane: Int = tiles.firstOrNull()?.lane ?: 1
     val startTileMs: Double = if (tiles.isEmpty()) msPerRow else clock.timeOf(tiles[0].beat + tileBeats) - session.times[0]
 
     /** Lanes with a finger on them, for the board's press highlight. */
-    val lanePressed = BooleanArray(LANES)
+    val lanePressed = BooleanArray(MAX_LANES)
     private val pointerLanes = HashMap<Long, Int>()
 
     /** The latest hits, newest at [newestStrike]: a ring that is reused, for the board's touch effects. */
@@ -223,14 +270,32 @@ class GameController(
 
     private val haptics: Haptics? = haptics?.takeIf { settings.vibration && !demo }
 
+    /** Mistakes buzz, but not in Zen. */
+    private val mistakeHaptics: Haptics? = this.haptics?.takeIf { !zen }
+
     private val phaseState = MutableStateFlow(Phase.LOADING)
     val phase: StateFlow<Phase> = phaseState.asStateFlow()
-    private val hudState = MutableStateFlow(Hud(lives = session.livesLeft))
+    private val hudState = MutableStateFlow(withScore(Hud(lives = session.livesLeft)))
     val hud: StateFlow<Hud> = hudState.asStateFlow()
 
     val failure: Failure? get() = session.failure
 
-    private val smoother = SmoothClock()
+    private val smoother = SmoothClock(speed)
+
+    /** The sound's delay (calibrated in real time) in song time: at another speed, that many more or fewer ms of the song. */
+    private val offsetMs = settings.offsetMs * speed
+
+    /** Resuming: the new player is playing its countdown (it can take a moment to get ready). */
+    private var countdownRunning = false
+
+    /**
+     * Where the song starts playing (chart version 11: after a silent start, talk, noise or a
+     * jingle), or its start. The player's own sheet starts at the start: it was tapped from there.
+     */
+    private val songStartMs = if (sheet is Sheet.Made) chart.playFromMs.toDouble().coerceIn(0.0, session.times.firstOrNull() ?: 0.0) else 0.0
+
+    /** Resuming: the song time when the countdown ends and play goes on. */
+    private var countdownEndMs = Double.NaN
     private var lastFrameNanos = 0L
     private var frameNanos = DEFAULT_FRAME_NANOS
     private var closed = false
@@ -238,7 +303,7 @@ class GameController(
     private var failMs = 0.0
 
     /** The song time the board was last drawn at. */
-    var drawnMs = -LEAD_IN_MS.toDouble()
+    var drawnMs = songStartMs - LEAD_IN_MS
         private set
 
     /** Where the board is scrolled to, as a song time: [drawnMs], except while it slides back after a Classic failure. */
@@ -253,18 +318,34 @@ class GameController(
     var drawnBeat = clock.beatAt(drawnMs)
         private set
 
-    private val player = SongPlayer(
-        context = context,
+    private val appContext = context.applicationContext
+    private val clicksMs = if (demo || settings.clicks) clickTimes() else null
+
+    /** Plays the song from [startMs] after [leadInMs] of silence: at the start, and again on each resume. */
+    private fun newPlayer(startMs: Double, leadInMs: Int) = SongPlayer(
+        context = appContext,
         uri = Uri.parse(song.uri),
-        leadInMs = LEAD_IN_MS,
-        clicksMs = if (demo || settings.clicks) clickTimes() else null,
+        leadInMs = leadInMs,
+        speed = speed,
+        startMs = startMs,
+        clicksMs = clicksMs,
         gain = PlaybackGain.linear(song.loudnessDb, song.peakDb, settings.evenVolume, settings.volume),
+        tickVolume = if (demo) DEMO_TICK_VOLUME else settings.tickVolume / 100f,
         onReady = { onPlayerReady() },
         onProblem = { onPlayerProblem(it) },
     )
 
+    private var player = newPlayer(songStartMs, LEAD_IN_MS)
+
     init {
         player.prepare()
+    }
+
+    /** Resuming: the whole seconds of the countdown left (3, 2, 1), or 0. */
+    fun countdownLeft(): Int {
+        if (phaseState.value != Phase.COUNTDOWN || countdownEndMs.isNaN()) return 0
+        val left = (countdownEndMs - drawnMs) / speed / 1000.0
+        return kotlin.math.ceil(left).toInt().coerceIn(1, COUNTDOWN_MS / 1000)
     }
 
     fun start() {
@@ -274,17 +355,43 @@ class GameController(
     }
 
     fun pause() {
-        if (phaseState.value != Phase.PLAYING) return
+        val phase = phaseState.value
+        if (phase != Phase.PLAYING && phase != Phase.COUNTDOWN) return
         player.pause()
         phaseState.value = Phase.PAUSED
         releaseFingers()
+        if (phase == Phase.PLAYING) {
+            session.releaseAll(player.positionMs(System.nanoTime()) - offsetMs)
+            heldTiles.fill(-1)
+            pausedAtMs = drawnMs
+        }
         Log.i(TAG, "Paused at song time ${drawnMs.toInt()} ms")
     }
 
+    /** Where the last pause was, song time. */
+    private var pausedAtMs = Double.NaN
+
+    /**
+     * Goes on after a pause (GitHub #13): "3, 2, 1" while the song comes back from [REWIND_MS] before
+     * the pause, so there is time to get the fingers back on the tiles; a Watch demo goes on at once.
+     */
     fun resume() {
         if (phaseState.value != Phase.PAUSED) return
-        player.play()
-        phaseState.value = Phase.PLAYING
+        if (demo || pausedAtMs.isNaN()) {
+            player.play()
+            phaseState.value = Phase.PLAYING
+            return
+        }
+        val from = max(songStartMs, pausedAtMs - REWIND_MS)
+        // Three seconds of the clock at any speed: the lead-in is in song time.
+        val leadIn = (COUNTDOWN_MS * speed).roundToInt()
+        player.release()
+        player = newPlayer(from, leadIn)
+        countdownEndMs = from
+        countdownRunning = false
+        drawnMs = from - leadIn
+        phaseState.value = Phase.COUNTDOWN
+        player.prepare()
     }
 
     /** Stops the music and frees the player. Safe to call more than once. */
@@ -314,10 +421,13 @@ class GameController(
             drawnBeat = clock.beatAt(boardMs)
             return drawnMs
         }
-        val playing = phase == Phase.PLAYING
+        // Resuming, the clock runs once the new player plays; the game goes on when its countdown ends.
+        val counting = phase == Phase.COUNTDOWN && countdownRunning
         // A frame reaches the screen about two frames after it starts: draw where the song will be then.
         val lead = VISUAL_LEAD_FRAMES * frameNanos / 1_000_000.0
-        val shown = smoother.update(frameTimeNanos, player.positionMs(frameTimeNanos) - settings.offsetMs + lead, playing)
+        val shown = smoother.update(frameTimeNanos, player.positionMs(frameTimeNanos) - offsetMs + lead * speed, phase == Phase.PLAYING || counting)
+        if (counting && shown >= countdownEndMs) phaseState.value = Phase.PLAYING
+        val playing = phaseState.value == Phase.PLAYING
         if (playing && follows) followLine(shown, intervalMs)
         drawnMs = shown
         boardMs = shown
@@ -330,7 +440,7 @@ class GameController(
                 for (hit in hits.indices) struck(hits[hit], -1f, lineShare, frameTimeNanos)
                 hits.lastOrNull()?.let { publish(it) }
             }
-            val heardMs = player.positionMs(System.nanoTime()) - settings.offsetMs
+            val heardMs = player.positionMs(System.nanoTime()) - offsetMs
             // A tile only gets away once it has left the bottom of the screen (round 8).
             val missed = session.update(heardMs, belowLine = (1 - lineShare) * msOnBoard)
             if (missed.isNotEmpty()) publish(missed.last())
@@ -422,7 +532,7 @@ class GameController(
         if (session.heldShort > short) {
             letGoTooEarly(timeMs, now)
         } else {
-            hudState.value = hudState.value.copy(score = session.score)
+            hudState.value = withScore(hudState.value)
         }
         // Let go right at its end, a long tile counts as held to the end.
         if (endHolds(now)) haptics?.finish()
@@ -453,7 +563,7 @@ class GameController(
             null
         }
         val reasons = if (insight != null && difficulty != null) insight.reasons(difficulty) else emptyList()
-        return Xray(sounds, insight, reasons, tiles, rate(level, chartBeats))
+        return Xray(sounds, insight, reasons, tiles, rate(played, chartBeats))
     }
 
     /** The beat position on the board at [y] (a share of its height from the top). */
@@ -516,7 +626,8 @@ class GameController(
     /** The song time of a touch: the audio position now, minus how long ago the touch happened. */
     private fun eventTime(eventUptimeMs: Long): Double {
         val age = (SystemClock.uptimeMillis() - eventUptimeMs).coerceIn(0L, MAX_TOUCH_AGE_MS)
-        return player.positionMs(System.nanoTime()) - settings.offsetMs - age
+        // The song runs [speed] times as fast as the clock.
+        return player.positionMs(System.nanoTime()) - offsetMs - age * speed
     }
 
     /**
@@ -546,12 +657,12 @@ class GameController(
         strike.lane = tile.lane
         strike.kind = kind
         strike.judgement = judgement
-        strike.x = if (x < 0f) (tile.lane + 0.5f) / LANES else x
+        strike.x = if (x < 0f) (tile.lane + 0.5f) / lanes else x
         strike.y = y
         // Where the board showed the tile when it was hit.
         strike.top = shareOfHeight(clock.timeOf(tile.beat + tileBeats))
         strike.bottom = shareOfHeight(session.times[index])
-        strike.bonus = if (kind == Strike.Kind.END) session.holdBonus(index) else 0
+        strike.bonus = if (kind == Strike.Kind.END && !zen) session.holdPointsOf(index) else 0
         strike.nanos = nanos
     }
 
@@ -576,7 +687,7 @@ class GameController(
         }
         if (finished) {
             scoredNanos = nanos
-            hudState.value = hudState.value.copy(score = session.score)
+            hudState.value = withScore(hudState.value)
         }
         return finished
     }
@@ -599,14 +710,14 @@ class GameController(
 
     /** A tile got away, or a tap on the empty board was a mistake: the board shakes, and the phone buzzes. */
     private fun mistake(nanos: Long) {
+        if (zen) return
         mistakeNanos = nanos
-        haptics?.mistake()
+        mistakeHaptics?.mistake()
     }
 
     /** A tap on the empty board at [timeMs] in [lane]: shown as a miss. */
     private fun publishMiss(timeMs: Double, lane: Int) {
-        hudState.value = hudState.value.copy(
-            score = session.score,
+        hudState.value = withScore(hudState.value).copy(
             combo = session.combo,
             judgement = Judgement.MISS,
             judgedAt = timeMs,
@@ -615,18 +726,33 @@ class GameController(
         )
     }
 
+    /** [hud] with the score, multiplier, rank and health as they are now. */
+    private fun withScore(hud: Hud): Hud {
+        val scoring = session.scoring
+        val accuracy = scoring.accuracySoFar
+        return hud.copy(
+            score = session.score,
+            multiplier = scoring.multiplier,
+            multiplierProgress = scoring.multiplierProgress,
+            rank = if (zen) null else Rank.of(accuracy * modifiers.scoreFactor.coerceAtMost(1.0) * (if (session.failedNoFail) GameSession.NO_FAIL_FACTOR else 1.0)),
+            accuracy = accuracy,
+            health = scoring.health.toFloat().coerceIn(0f, 1f),
+        )
+    }
+
     private fun publish(event: TileEvent) {
         val previous = hudState.value
         val combo = session.combo
         val milestone = combo > previous.combo && combo >= FIRST_MILESTONE && (combo == FIRST_MILESTONE || combo % MILESTONE_EVERY == 0)
-        hudState.value = Hud(
-            score = session.score,
-            combo = combo,
-            judgement = event.judgement,
-            judgedAt = event.timeMs,
-            lane = tiles[event.index].lane,
-            milestoneAt = if (milestone) event.timeMs else previous.milestoneAt,
-            lives = session.livesLeft,
+        hudState.value = withScore(
+            Hud(
+                combo = combo,
+                judgement = event.judgement,
+                judgedAt = event.timeMs,
+                lane = tiles[event.index].lane,
+                milestoneAt = if (milestone) event.timeMs else previous.milestoneAt,
+                lives = session.livesLeft,
+            ),
         )
     }
 
@@ -645,9 +771,17 @@ class GameController(
     }
 
     private fun onPlayerReady() {
-        if (phaseState.value != Phase.LOADING) return
-        phaseState.value = Phase.READY
-        if (demo) start()
+        when (phaseState.value) {
+            Phase.LOADING -> {
+                phaseState.value = Phase.READY
+                if (demo) start()
+            }
+            Phase.COUNTDOWN -> {
+                player.play()
+                countdownRunning = true
+            }
+            else -> Unit
+        }
     }
 
     private fun fail() {
@@ -663,7 +797,7 @@ class GameController(
         if (phaseState.value != Phase.PLAYING) return
         phaseState.value = Phase.FINISHED
         releaseFingers()
-        val result = session.result()
+        val result = session.result(modifiers)
         scope.launch {
             for (step in FADE_STEPS downTo 0) {
                 player.setVolume(step.toFloat() / FADE_STEPS)
@@ -689,6 +823,11 @@ class GameController(
     companion object {
         /** Silence before the song, so the first tiles can fall into place. */
         const val LEAD_IN_MS = 2000
+        /** Resuming goes back this far before the pause, and counts down this long (GitHub #13). */
+        private const val REWIND_MS = 2000.0
+        const val COUNTDOWN_MS = 3000
+        /** Watch demo's ticks are as loud as they always were. */
+        private const val DEMO_TICK_VOLUME = 0.6f
         /** Where the line is, as a share of the board's height from the top (Magic Tiles 3: about 72%). */
         const val LINE_POSITION = 0.75f
         /** Rows of tiles on the board at the normal speed. */

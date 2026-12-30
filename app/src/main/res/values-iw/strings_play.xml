@@ -4,7 +4,7 @@
     <string name="xray_bpm">\u2068%1$d BPM\u2069</string>
     <string name="xray_drives">סוחף</string>
     <string name="xray_rings">מהדהד</string>
-    <string name="xray_rating">\u2068%1$s★\u2069 · %2$s אריחים בשנייה · שיא %3$s</string>
+    <string name="xray_rating">%1$s אריחים בשנייה · שיא %2$s</string>
     <string name="xray_section_intro">פתיחה</string>
     <string name="xray_section_calm">רגוע</string>
     <string name="xray_section_groove">גרוב</string>

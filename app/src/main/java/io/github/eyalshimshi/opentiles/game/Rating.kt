@@ -82,3 +82,29 @@ const val PEAK_SECONDS = 4.0
 /** A wait longer than this between tiles counts as a pause, of which [PAUSE_COUNTED] seconds count as playing. */
 private const val PAUSE_SECONDS = 4.0
 private const val PAUSE_COUNTED = 1.0
+
+/** What a level holds, for the song panel's difficulty tabs (round 11, as in Beat Saber). */
+class LevelFacts(
+    /** Tiles (a double counts two). */
+    val tiles: Int,
+    /** Tiles a second while playing ([LevelRating.notesPerSecond]). */
+    val perSecond: Double,
+    val holds: Int,
+    val slides: Int,
+    /** Rows of two tiles. */
+    val doubles: Int,
+)
+
+/** The facts of [level], on the song's [beats] (ms). */
+fun factsOf(level: Level, beats: List<Int>): LevelFacts {
+    val tiles = level.tiles
+    var doubles = 0
+    var i = 0
+    while (i < tiles.size) {
+        var j = i
+        while (j + 1 < tiles.size && tiles[j + 1].beat - tiles[i].beat < 1e-6) j++
+        if (j > i) doubles++
+        i = j + 1
+    }
+    return LevelFacts(tiles.size, rate(level, beats).notesPerSecond, tiles.count { it.isHold }, tiles.count { it.slide }, doubles)
+}

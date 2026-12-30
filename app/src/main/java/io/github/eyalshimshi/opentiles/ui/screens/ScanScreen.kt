@@ -68,7 +68,8 @@ import kotlinx.coroutines.withContext
 /**
  * The music scanner: the songs on the phone, to tick and add several at once. Songs that just came
  * onto the phone are offered on top, one by one ([MusicFolders.justDownloaded]); "Not now" puts one
- * off for good ([onDismiss], kept in [dismissed]).
+ * off for good ([onDismiss], kept in [dismissed]). A song that isn't listed can be picked from the
+ * files ([onPick], in the top corner, round 11); that needs no permission.
  */
 @Composable
 fun ScanScreen(
@@ -76,6 +77,7 @@ fun ScanScreen(
     songs: List<Song>,
     onBack: () -> Unit,
     onAllow: () -> Unit,
+    onPick: () -> Unit,
     onAdd: (List<FoundSong>) -> Unit,
     dismissed: Set<String> = emptySet(),
     onDismiss: (FoundSong) -> Unit = {},
@@ -84,16 +86,21 @@ fun ScanScreen(
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf(emptySet<String>()) }
     Column(Modifier.fillMaxSize()) {
-        NeonTopBar(stringResource(R.string.scan_title), onBack)
+        NeonTopBar(stringResource(R.string.scan_title), onBack) {
+            NeonButton(stringResource(R.string.scan_from_files), onPick, icon = AppIcons.Folder, filled = false, compact = true)
+        }
         when (state) {
             ScanState.Looking -> Note(stringResource(R.string.scan_looking))
             ScanState.Denied -> Column(Modifier.padding(16.dp)) {
                 Text(stringResource(R.string.scan_denied), style = MaterialTheme.typography.bodyLarge, color = Neon.Text)
                 Spacer(Modifier.height(16.dp))
                 NeonButton(stringResource(R.string.action_allow), onAllow, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
+                NeonButton(stringResource(R.string.scan_from_files), onPick, Modifier.fillMaxWidth(), icon = AppIcons.Folder, filled = false)
             }
             is ScanState.Found -> if (state.songs.isEmpty()) {
                 Note(stringResource(R.string.scan_none))
+                NeonButton(stringResource(R.string.scan_from_files), onPick, Modifier.fillMaxWidth().padding(horizontal = 16.dp), icon = AppIcons.Folder)
             } else {
                 SearchField(query) { query = it }
                 FoundList(

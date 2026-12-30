@@ -4,43 +4,35 @@
     <string name="share_label">נגינה ב-Open Tiles</string>
 
     <!-- Home -->
-    <string name="home_songs">שירים</string>
-    <string name="action_add_song">הוספת שיר</string>
     <string name="action_find_songs">חיפוש שירים בטלפון</string>
     <string name="scan_title">שירים בטלפון</string>
     <string name="scan_looking">מחפשים שירים…</string>
-    <string name="scan_none">לא נמצאו שירים. קובצי מוזיקה שנמצאים בטלפון מופיעים כאן; שירים ממקומות אחרים אפשר להוסיף דרך הוספת שיר.</string>
+    <string name="scan_none">לא נמצאו שירים. קובצי מוזיקה שנמצאים בטלפון מופיעים כאן; שיר ממקום אחר אפשר לבחור מהקבצים.</string>
     <string name="scan_denied">כדי להציג את השירים בטלפון, Open Tiles צריכה הרשאה לקרוא את המוזיקה שבו. היא קוראת רק שירים שמוסיפים, ושום דבר לא יוצא מהטלפון.</string>
     <string name="action_allow">מתן גישה</string>
     <string name="scan_search">חיפוש</string>
     <string name="scan_select_all">בחירת הכול</string>
     <string name="scan_added">כבר ברשימה</string>
     <string name="action_add_selected">הוספת הנבחרים (%1$d)</string>
-    <string name="invite_title">לנגן את המוזיקה שלכם</string>
-    <string name="invite_body">אפשר לבחור קובץ שיר בטלפון, למשל MP3, או לשתף שיר ל-Open Tiles מאפליקציה אחרת. Open Tiles מאזינה לשיר כולו כדי למצוא את הקצב והמנגינה, וזה לוקח עד כמה דקות. שום דבר לא יוצא מהטלפון.</string>
     <string name="song_making_tiles">מכינים אריחים… %1$d%%</string>
     <string name="song_problem_missing">הקובץ לא נמצא. ייתכן שהוא הועבר או נמחק.</string>
     <string name="song_problem_unsupported">אי אפשר לקרוא את הקובץ הזה. כדאי לנסות שיר אחר.</string>
     <string name="song_problem_too_short">קצר מדי לאריחים: צריך שיר של 10 שניות לפחות.</string>
     <string name="message_still_making">האריחים לשיר הזה עדיין בהכנה</string>
     <string name="message_adding_shared">מוסיפים את השיר ומכינים לו אריחים</string>
-    <string name="stars_description">%1$d מתוך 3 כוכבים</string>
     <string name="action_play">נגינה</string>
     <string name="action_demo">צפייה בהדגמה</string>
     <string name="action_song_details">פרטי השיר</string>
-    <string name="song_facts">\u2068%1$d BPM\u2069 · האריחים הוכנו ב-%2$s שניות</string>
-    <string name="best_score">שיא: %1$d</string>
     <string name="action_remake_tiles">הכנת אריחים מחדש</string>
     <string name="action_remove_song">הסרה מ-Open Tiles</string>
     <string name="difficulty_easy">קל</string>
     <string name="difficulty_normal">רגיל</string>
     <string name="difficulty_hard">קשה</string>
-    <string name="difficulty_hardest">הכי קשה</string>
+    <string name="difficulty_hardest">מומחה</string>
     <string name="message_adding_songs">מוסיפים את השירים ומכינים להם אריחים, אחד אחרי השני</string>
     <string name="message_no_sheet">עוד אין לשיר הזה תווים משלך: אפשר להקליט אותם בסטודיו ההקשות</string>
     <string name="message_no_sheets">עוד אין הקלטות בסטודיו ההקשות</string>
     <string name="message_export_failed">לא הצלחנו ליצור את הקובץ</string>
-    <string name="song_takes">הקלטות בסטודיו ההקשות: %1$d</string>
     <string name="action_studio">סטודיו ההקשות</string>
     <string name="action_play_mine">נגינת התווים שלי</string>
     <string name="action_share_taps">שיתוף ההקשות שלי</string>
@@ -56,7 +48,7 @@
     <string name="game_paused">מושהה</string>
     <string name="game_failed_missed">אריח אחד חמק</string>
     <string name="game_failed_wrong_tile">אין שם אריח</string>
-    <string name="game_failed_score">ניקוד: %1$d. עם חיים אחד, מצב קלאסי נגמר בטעות הראשונה: אפשר להוסיף חיים, או לכבות אותו, בהגדרות כדי להמשיך לשחק.</string>
+    <string name="game_failed_score">ניקוד: %1$d. עם חיים אחד, הטעות הראשונה מסיימת את המשחק: אפשר לבחור שינוי משחק אחר כדי להמשיך לשחק.</string>
     <string name="game_error_title">אי אפשר לנגן את השיר</string>
     <string name="game_error_body">ייתכן שהקובץ הועבר, או שאנדרואיד לא יכול לנגן את הפורמט שלו.</string>
     <string name="game_failed_lives">ניקוד: %1$d. לא נשארו חיים.</string>
@@ -117,7 +109,6 @@
     <string name="lab_how_many">כמה</string>
     <string name="lab_density">אריחים</string>
     <string name="lab_density_summary">כמה עמוסה כל רמה (כל רמה מגיעה למספר האריחים לשנייה שלה).</string>
-    <string name="level_rating">%1$s  %2$.1f תווים בשנייה</string>
     <string name="lab_song_shape">בנייה ושיא</string>
     <string name="lab_song_shape_summary">כמה חלקי השיר מעצבים את האריחים: פתיחות והפסקות רגועות יותר, בנייה עולה, דרופ ושיא מלאים יותר.</string>
     <string name="lab_even_levels">אותה רמה, אותו מאמץ</string>
@@ -173,14 +164,11 @@
     <string name="action_play_again">לשחק שוב</string>
     <string name="action_choose_song">בחירת שיר אחר</string>
     <string name="action_calibrate">כיול התזמון</string>
-    <string name="action_calibrate_now">כיול התזמון (%1$s)</string>
 
     <!-- Settings -->
     <string name="settings_title">הגדרות</string>
     <string name="action_back">חזרה</string>
     <string name="settings_game">משחק</string>
-    <string name="settings_classic">מצב קלאסי</string>
-    <string name="settings_classic_summary">משחק כמו Piano Tiles: קודם האריח הנמוך ביותר. אריח שחמק, או הקשה על לוח ריק, עולים חיים; עם חיים אחד, כמו במקור, המשחק נגמר.</string>
     <string name="settings_speed">מהירות האריחים</string>
     <string name="settings_speed_summary">איטית מציגה יותר שורות בבת אחת; מהירה מגדילה ומאיצה את האריחים.</string>
     <string name="speed_slower">איטית</string>
@@ -194,14 +182,6 @@
     <string name="settings_volume">עוצמת המשחק</string>
     <string name="settings_vibration">רטט בפגיעה באריח</string>
     <string name="settings_vibration_summary">רטט קל על כל אריח שפוגעים בו, וחזק יותר על טעות.</string>
-    <string name="settings_lives">חיים</string>
-    <string name="settings_lives_summary">כל טעות עולה חיים אחד; המשחק נגמר כשלא נשארו. 1 הוא החוק המקורי.</string>
-    <string name="settings_accuracy">דיוק</string>
-    <string name="settings_accuracy_forgiving">סלחני: הקשה ליד אריח, או מעט לא בזמן, עדיין פוגעת בו, והקשות מוקדמות מעט על לוח ריק נסלחות.</string>
-    <string name="settings_accuracy_summary">גבוה יותר: ההקשות צריכות להיות קרובות יותר לזמן של האריח. מתחת ל־50%, הקשות מוקדמות מעט על לוח ריק נסלחות.</string>
-    <string name="settings_accuracy_lava">הרצפה היא לבה: כל הקשה שלא פוגעת באריח היא טעות. גבוה יותר: ההקשות צריכות להיות קרובות יותר לזמן של האריח. מ־90%, גם עזיבה מוקדמת של אריח ארוך היא טעות.</string>
-    <string name="settings_accuracy_strict">קפדני: כל הקשה שלא פוגעת באריח היא טעות, וכך גם עזיבה מוקדמת של אריח ארוך. ההקשות צריכות להיות קרובות לזמן של האריח.</string>
-    <string name="settings_accuracy_exact">מדויק: רק אצבע על האריח פוגעת בו, התזמון קפדני, וכל הקשה אחרת היא טעות.</string>
     <string name="settings_lab_summary">כל כלל של יוצר האריחים על מחוון, עם ניסיון על שיר.</string>
     <string name="settings_lab_changed">הכוונון שלך פעיל.</string>    <string name="settings_timing">תזמון</string>
     <string name="settings_offset">היסט תזמון</string>
@@ -222,7 +202,7 @@
     <string name="settings_tuning">כוונון</string>
     <string name="settings_share_sheets">שיתוף ההקלטות שלי מסטודיו ההקשות</string>
     <string name="settings_share_sheets_summary">שירים שהוקלטו: %1$d. קובץ אחד עם ההקשות שלך ועם מה ש-Open Tiles יצרה מכל שיר, כדי לעזור לכוונן את יוצר האריחים. הבחירה לאן הוא נשלח בידיים שלך.</string>
-    <string name="settings_share_sheets_none">קודם צריך להקליט שיר בסטודיו ההקשות: לחיצה ארוכה על שיר.</string>    <string name="settings_about">אודות</string>
+    <string name="settings_share_sheets_none">קודם צריך להקליט שיר בסטודיו ההקשות (בחלון של השיר).</string>    <string name="settings_about">אודות</string>
     <string name="about_version">גרסה %1$s</string>
     <string name="about_privacy">בלי אינטרנט, ובלי הרשאות אלא אם משתמשים בחיפוש שירים: השירים לא יוצאים מהטלפון.</string>
     <string name="about_source">קוד המקור</string>

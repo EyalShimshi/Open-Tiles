@@ -10,7 +10,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import io.github.eyalshimshi.opentiles.analysis.Section
 import io.github.eyalshimshi.opentiles.analysis.TileReason
-import io.github.eyalshimshi.opentiles.game.LANES
 import io.github.eyalshimshi.opentiles.game.lowerBound
 import io.github.eyalshimshi.opentiles.play.GameController
 import io.github.eyalshimshi.opentiles.play.Xray
@@ -176,7 +175,7 @@ internal fun DrawScope.drawXray(controller: GameController, xray: Xray, ink: Ink
     // Why each tile still to come is there: a letter in its lower corner.
     val session = controller.session
     val tiles = controller.tiles
-    val laneWidth = width / LANES
+    val laneWidth = width / controller.lanes
     val side = ink.edge * BADGE
     var index = controller.firstVisible(fromMs)
     while (index < tiles.size && session.times[index] <= toMs) {

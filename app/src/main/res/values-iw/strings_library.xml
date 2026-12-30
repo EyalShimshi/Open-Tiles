@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="album_description">%1$s, %2$d שירים</string>
+    <string name="album_new">אלבום חדש</string>
+    <string name="album_edit">עריכת אלבום</string>
+    <string name="album_starter">השירים של Open Tiles</string>
+    <string name="album_custom">השירים שלי</string>
+    <string name="album_untitled">אלבום בלי שם</string>
+    <string name="album_empty">עדיין אין כאן שירים. אפשר להוסיף שירים מהטלפון למטה.</string>
+    <string name="album_empty_custom">שירים שמוסיפים מגיעים לכאן. למטה אפשר למצוא שירים בטלפון, או לבחור שם קובץ.</string>
+    <plurals name="album_songs">
+        <item quantity="one">שיר אחד</item>
+        <item quantity="two">שני שירים</item>
+        <item quantity="other">%1$d שירים</item>
+    </plurals>
+    <string name="album_suggestion_title">מאותו אלבום</string>
+    <plurals name="album_suggestion_move">
+        <item quantity="one">שיר אחד שהוספת הוא מ-\u2068%2$s\u2069, שכבר יש לך כאלבום.</item>
+        <item quantity="two">שני שירים שהוספת הם מ-\u2068%2$s\u2069, שכבר יש לך כאלבום.</item>
+        <item quantity="other">%1$d שירים שהוספת הם מ-\u2068%2$s\u2069, שכבר יש לך כאלבום.</item>
+    </plurals>
+    <plurals name="album_suggestion_new">
+        <item quantity="one">שיר אחד שהוספת הוא מ-\u2068%2$s\u2069.</item>
+        <item quantity="two">שני שירים שהוספת הם מ-\u2068%2$s\u2069. ליצור ממנו אלבום?</item>
+        <item quantity="other">%1$d שירים שהוספת הם מ-\u2068%2$s\u2069. ליצור ממנו אלבום?</item>
+    </plurals>
+    <string name="album_suggestion_move_action">להעביר לשם</string>
+    <string name="album_suggestion_make">ליצור את האלבום</string>
+    <string name="album_name">שם האלבום</string>
+    <string name="album_color">צבע</string>
+    <string name="album_color_choice">צבע %1$d</string>
+    <string name="album_cover">עטיפה</string>
+    <string name="album_photo">תמונה מהגלריה</string>
+    <string name="album_save">שמירה</string>
+    <string name="album_remove">מחיקת האלבום</string>
+    <string name="album_remove_sure">הקשה נוספת מוחקת אותו. השירים שבו חוזרים לשירים שלי.</string>
+
+    <string name="panel_tools">כלים</string>
+    <string name="panel_move">העברה לאלבום</string>
+    <string name="panel_best">השיא שלך</string>
+    <string name="panel_not_played">עוד לא שיחקת ברמה הזו.</string>
+    <string name="fact_tiles">אריחים</string>
+    <string name="fact_per_second">בשנייה</string>
+    <string name="fact_long">ארוכים</string>
+    <string name="fact_slides">החלקות</string>
+
+    <string name="scan_from_files">מהקבצים</string>
+
+    <string name="settings_calibrate_for">הצליל יוצא דרך: %1$s</string>
+    <string name="settings_calibrate_summary">היסט \u2068%1$s\u2069. לכל אוזניות יש היסט משלהן: כדאי לכייל פעם אחת עם כל אחת.</string>
+    <string name="output_speaker">הרמקול של הטלפון</string>
+    <string name="output_wired">אוזניות חוטיות</string>
+    <string name="output_usb">שמע USB</string>
+    <string name="output_bluetooth">בלוטות\'</string>
+    <string name="output_bluetooth_named">בלוטות\' (\u2068%1$s\u2069)</string>
+    <string name="settings_more">עוד</string>
+    <string name="settings_advanced">מצב מתקדם</string>
+    <string name="settings_advanced_summary">כל ההגדרות, וכלי הכוונון: מעבדת האריחים, ובחלון של כל שיר צפייה בהדגמה וסטודיו ההקשות.</string>
+    <string name="settings_tick_volume">עוצמת התקתוקים</string>
+    <string name="settings_pause_bottom">כפתור ההשהיה למטה</string>
+    <string name="settings_pause_bottom_summary">בהישג האגודלים. אחרי השהיה, ספירה לאחור 3-2-1 מחזירה את השיר קצת לפני המקום שבו עצר.</string>
+</resources>

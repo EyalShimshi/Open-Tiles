@@ -26,15 +26,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.eyalshimshi.opentiles.BuildConfig
+import io.github.eyalshimshi.opentiles.audio.AudioOutput
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.data.DesignIds
 import io.github.eyalshimshi.opentiles.data.SettingsRepository
 import io.github.eyalshimshi.opentiles.data.TileSpeed
 import io.github.eyalshimshi.opentiles.data.UpdateRules
-import io.github.eyalshimshi.opentiles.game.Timing
+
 import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.ui.components.ChoiceRow
 import io.github.eyalshimshi.opentiles.ui.components.ClickRow
@@ -52,6 +54,11 @@ import io.github.eyalshimshi.opentiles.ui.theme.LocalDesign
 import io.github.eyalshimshi.opentiles.ui.theme.Neon
 import kotlin.math.roundToInt
 
+/**
+ * Settings (round 11): the timing calibration on top, then the few settings most players want. The
+ * Advanced switch shows the rest and the tuning tools (Tile Lab, and in a song's panel Watch demo
+ * and Tap Studio).
+ */
 @Composable
 fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -> Unit, onCalibrate: () -> Unit) {
     // The slide looks play on a page of their own, so this one stays still (round 10).
@@ -66,6 +73,7 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
     val uriHandler = LocalUriHandler.current
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val recorded = songs.orEmpty().count { it.takes > 0 }
+    val advanced = settings.advanced
     Column(Modifier.fillMaxSize()) {
         NeonTopBar(stringResource(R.string.settings_title), onBack)
         Column(
@@ -74,51 +82,16 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                 .verticalScroll(scroll)
                 .padding(horizontal = 16.dp),
         ) {
-            SettingsGroup(stringResource(R.string.settings_game)) {
-                SwitchRow(
-                    title = stringResource(R.string.settings_classic),
-                    summary = stringResource(R.string.settings_classic_summary),
-                    checked = settings.classic,
-                    onChange = viewModel::setClassic,
-                )
-                if (settings.classic) {
-                    LivesRow(settings.lives, viewModel::setLives)
+            SettingsGroup(stringResource(R.string.settings_timing)) {
+                CalibrateRow(settings, onCalibrate)
+                if (advanced) {
+                    RowDivider()
+                    OffsetRow(settings.offsetMs, viewModel::setOffset)
                 }
-                RowDivider()
-                AccuracyRow(settings.accuracy, viewModel::setAccuracy)
-                RowDivider()
-                SwitchRow(
-                    title = stringResource(R.string.settings_follow_taps),
-                    summary = stringResource(R.string.settings_follow_taps_summary),
-                    checked = settings.followTaps,
-                    onChange = viewModel::setFollowTaps,
-                )
-                RowDivider()
-                ChoiceRow(
-                    title = stringResource(R.string.settings_speed),
-                    summary = stringResource(R.string.settings_speed_summary),
-                    options = TileSpeed.entries.map { stringResource(speedName(it)) },
-                    selected = settings.speed.ordinal,
-                    onSelect = { viewModel.setSpeed(TileSpeed.entries[it]) },
-                )
-                RowDivider()
-                SwitchRow(
-                    title = stringResource(R.string.settings_clicks),
-                    summary = stringResource(R.string.settings_clicks_summary),
-                    checked = settings.clicks,
-                    onChange = viewModel::setClicks,
-                )
             }
 
             SettingsGroup(stringResource(R.string.settings_sound)) {
-                SwitchRow(
-                    title = stringResource(R.string.settings_even_volume),
-                    summary = stringResource(R.string.settings_even_volume_summary),
-                    checked = settings.evenVolume,
-                    onChange = viewModel::setEvenVolume,
-                )
-                RowDivider()
-                VolumeRow(settings.volume, viewModel::setVolume)
+                VolumeRow(stringResource(R.string.settings_volume), settings.volume, viewModel::setVolume)
                 if (viewModel.canVibrate) {
                     RowDivider()
                     SwitchRow(
@@ -128,12 +101,25 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                         onChange = viewModel::setVibration,
                     )
                 }
-            }
-
-            SettingsGroup(stringResource(R.string.settings_timing)) {
-                OffsetRow(settings.offsetMs, viewModel::setOffset)
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                    NeonButton(stringResource(R.string.action_calibrate), onCalibrate, Modifier.fillMaxWidth(), filled = false)
+                if (advanced) {
+                    RowDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_even_volume),
+                        summary = stringResource(R.string.settings_even_volume_summary),
+                        checked = settings.evenVolume,
+                        onChange = viewModel::setEvenVolume,
+                    )
+                    RowDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_clicks),
+                        summary = stringResource(R.string.settings_clicks_summary),
+                        checked = settings.clicks,
+                        onChange = viewModel::setClicks,
+                    )
+                    if (settings.clicks) {
+                        // GitHub #15: how loud the ticks are, against the song.
+                        VolumeRow(stringResource(R.string.settings_tick_volume), settings.tickVolume, viewModel::setTickVolume, top = 0.dp)
+                    }
                 }
             }
 
@@ -143,53 +129,91 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                     summary = stringResource(R.string.settings_design_summary, stringResource(LocalDesign.current.name), DesignIds.ALL.size - 1),
                     onClick = viewModel::openDesigns,
                 )
-                RowDivider()
-                ClickRow(
-                    title = stringResource(R.string.settings_slide_look),
-                    summary = stringResource(R.string.settings_slide_look_summary, stringResource(slideLookName(settings.slideLook))),
-                    onClick = { choosingLook = true },
-                )
-                RowDivider()
+                if (advanced) {
+                    RowDivider()
+                    ClickRow(
+                        title = stringResource(R.string.settings_slide_look),
+                        summary = stringResource(R.string.settings_slide_look_summary, stringResource(slideLookName(settings.slideLook))),
+                        onClick = { choosingLook = true },
+                    )
+                    RowDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_effects),
+                        summary = stringResource(R.string.settings_effects_summary),
+                        checked = settings.effects,
+                        onChange = viewModel::setEffects,
+                    )
+                }
+            }
+
+            SettingsGroup(stringResource(R.string.settings_more)) {
                 SwitchRow(
-                    title = stringResource(R.string.settings_effects),
-                    summary = stringResource(R.string.settings_effects_summary),
-                    checked = settings.effects,
-                    onChange = viewModel::setEffects,
+                    title = stringResource(R.string.settings_advanced),
+                    summary = stringResource(R.string.settings_advanced_summary),
+                    checked = advanced,
+                    onChange = viewModel::setAdvanced,
                 )
             }
 
-            SettingsGroup(stringResource(R.string.settings_making_tiles)) {
-                SwitchRow(
-                    title = stringResource(R.string.settings_tiles_while_playing),
-                    summary = stringResource(R.string.settings_tiles_while_playing_summary),
-                    checked = settings.tilesWhilePlaying,
-                    onChange = viewModel::setTilesWhilePlaying,
-                )
-                RowDivider()
-                SwitchRow(
-                    title = stringResource(R.string.settings_tiles_background),
-                    summary = stringResource(R.string.settings_tiles_background_summary),
-                    checked = settings.tilesInBackground,
-                    onChange = viewModel::setTilesInBackground,
-                )
-            }
+            if (advanced) {
+                SettingsGroup(stringResource(R.string.settings_game)) {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_follow_taps),
+                        summary = stringResource(R.string.settings_follow_taps_summary),
+                        checked = settings.followTaps,
+                        onChange = viewModel::setFollowTaps,
+                    )
+                    RowDivider()
+                    ChoiceRow(
+                        title = stringResource(R.string.settings_speed),
+                        summary = stringResource(R.string.settings_speed_summary),
+                        options = TileSpeed.entries.map { stringResource(speedName(it)) },
+                        selected = settings.speed.ordinal,
+                        onSelect = { viewModel.setSpeed(TileSpeed.entries[it]) },
+                    )
+                    RowDivider()
+                    // GitHub #13: a pause button in reach of the thumbs.
+                    SwitchRow(
+                        title = stringResource(R.string.settings_pause_bottom),
+                        summary = stringResource(R.string.settings_pause_bottom_summary),
+                        checked = settings.pauseAtBottom,
+                        onChange = viewModel::setPauseAtBottom,
+                    )
+                }
 
-            SettingsGroup(stringResource(R.string.settings_tuning)) {
-                ClickRow(
-                    title = stringResource(R.string.lab_title),
-                    summary = stringResource(if (settings.tunings.isDefault) R.string.settings_lab_summary else R.string.settings_lab_changed),
-                    onClick = viewModel::openLab,
-                )
-                RowDivider()
-                ClickRow(
-                    title = stringResource(R.string.settings_share_sheets),
-                    summary = if (recorded > 0) {
-                        stringResource(R.string.settings_share_sheets_summary, recorded)
-                    } else {
-                        stringResource(R.string.settings_share_sheets_none)
-                    },
-                    onClick = { if (recorded > 0) viewModel.shareTaps() },
-                )
+                SettingsGroup(stringResource(R.string.settings_making_tiles)) {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_tiles_while_playing),
+                        summary = stringResource(R.string.settings_tiles_while_playing_summary),
+                        checked = settings.tilesWhilePlaying,
+                        onChange = viewModel::setTilesWhilePlaying,
+                    )
+                    RowDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_tiles_background),
+                        summary = stringResource(R.string.settings_tiles_background_summary),
+                        checked = settings.tilesInBackground,
+                        onChange = viewModel::setTilesInBackground,
+                    )
+                }
+
+                SettingsGroup(stringResource(R.string.settings_tuning)) {
+                    ClickRow(
+                        title = stringResource(R.string.lab_title),
+                        summary = stringResource(if (settings.tunings.isDefault) R.string.settings_lab_summary else R.string.settings_lab_changed),
+                        onClick = viewModel::openLab,
+                    )
+                    RowDivider()
+                    ClickRow(
+                        title = stringResource(R.string.settings_share_sheets),
+                        summary = if (recorded > 0) {
+                            stringResource(R.string.settings_share_sheets_summary, recorded)
+                        } else {
+                            stringResource(R.string.settings_share_sheets_none)
+                        },
+                        onClick = { if (recorded > 0) viewModel.shareTaps() },
+                    )
+                }
             }
 
             SettingsGroup(stringResource(R.string.settings_about)) {
@@ -229,6 +253,27 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
     }
 }
 
+/** The calibration, first in Settings: where the sound plays now, and its offset (each output keeps its own, GitHub #11). */
+@Composable
+private fun CalibrateRow(settings: AppSettings, onCalibrate: () -> Unit) {
+    val offset = stringResource(R.string.offset_value, if (settings.offsetMs > 0) "+${settings.offsetMs}" else settings.offsetMs.toString())
+    Column(Modifier.padding(16.dp)) {
+        Text(stringResource(R.string.settings_calibrate_for, outputName(settings.output)), style = MaterialTheme.typography.bodyLarge, color = Neon.Text)
+        Spacer(Modifier.height(2.dp))
+        Text(stringResource(R.string.settings_calibrate_summary, offset), style = MaterialTheme.typography.bodyMedium, color = Neon.TextMuted)
+        Spacer(Modifier.height(12.dp))
+        NeonButton(stringResource(R.string.action_calibrate), onCalibrate, Modifier.fillMaxWidth())
+    }
+}
+
+/** The name of a sound output, for the player. */
+@Composable
+internal fun outputName(output: AudioOutput): String = when (output.kind) {
+    AudioOutput.Kind.SPEAKER -> stringResource(R.string.output_speaker)
+    AudioOutput.Kind.WIRED -> stringResource(R.string.output_wired)
+    AudioOutput.Kind.USB -> stringResource(R.string.output_usb)
+    AudioOutput.Kind.BLUETOOTH -> output.name?.let { stringResource(R.string.output_bluetooth_named, it) } ?: stringResource(R.string.output_bluetooth)
+}
 @Composable
 private fun OffsetRow(offsetMs: Int, onChange: (Int) -> Unit) {
     val value = stringResource(R.string.offset_value, if (offsetMs > 0) "+$offsetMs" else offsetMs.toString())
@@ -275,32 +320,11 @@ internal fun OffsetSteps(offsetMs: Int, onChange: (Int) -> Unit) {
 private const val OFFSET_STEP = 1f
 
 @Composable
-private fun LivesRow(lives: Int, onChange: (Int) -> Unit) {
-    val value = lives.toString()
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.settings_lives), style = MaterialTheme.typography.bodyLarge, color = Neon.Text, modifier = Modifier.weight(1f))
-            Text(value, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = Neon.Text)
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(stringResource(R.string.settings_lives_summary), style = MaterialTheme.typography.bodyMedium, color = Neon.TextMuted)
-        Spacer(Modifier.height(8.dp))
-        NeonSlider(
-            value = lives.toFloat(),
-            onValueChange = { onChange(it.roundToInt()) },
-            valueRange = 1f..SettingsRepository.MAX_LIVES.toFloat(),
-            step = 1f,
-            description = value,
-        )
-    }
-}
-
-@Composable
-private fun VolumeRow(volume: Int, onChange: (Int) -> Unit) {
+private fun VolumeRow(title: String, volume: Int, onChange: (Int) -> Unit, top: Dp = 16.dp) {
     val value = stringResource(R.string.percent, volume)
-    Column(Modifier.padding(16.dp)) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = top, bottom = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.settings_volume), style = MaterialTheme.typography.bodyLarge, color = Neon.Text, modifier = Modifier.weight(1f))
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = Neon.Text, modifier = Modifier.weight(1f))
             Text(value, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = Neon.Text)
         }
         Spacer(Modifier.height(8.dp))
@@ -313,42 +337,6 @@ private fun VolumeRow(volume: Int, onChange: (Int) -> Unit) {
         )
     }
 }
-
-/** How exactly taps must land (GitHub #7): 0% forgiving; from 50% (the default) the floor is lava; 100% only a finger on the tile. */
-@Composable
-private fun AccuracyRow(accuracy: Int, onChange: (Int) -> Unit) {
-    val value = stringResource(R.string.percent, accuracy)
-    Column(Modifier.padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.settings_accuracy), style = MaterialTheme.typography.bodyLarge, color = Neon.Text, modifier = Modifier.weight(1f))
-            Text(value, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = Neon.Text)
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            stringResource(
-                when {
-                    accuracy <= 0 -> R.string.settings_accuracy_forgiving
-                    accuracy >= SettingsRepository.MAX_ACCURACY -> R.string.settings_accuracy_exact
-                    accuracy >= Timing.LET_GO_ACCURACY -> R.string.settings_accuracy_strict
-                    accuracy >= Timing.LAVA_ACCURACY -> R.string.settings_accuracy_lava
-                    else -> R.string.settings_accuracy_summary
-                },
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = Neon.TextMuted,
-        )
-        Spacer(Modifier.height(8.dp))
-        NeonSlider(
-            value = accuracy.toFloat(),
-            onValueChange = { onChange(it.roundToInt()) },
-            valueRange = 0f..SettingsRepository.MAX_ACCURACY.toFloat(),
-            step = ACCURACY_STEP,
-            description = value,
-        )
-    }
-}
-
-private const val ACCURACY_STEP = 10f
 
 private const val VOLUME_STEP = 5f
 

@@ -5,9 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,12 +13,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -68,18 +64,3 @@ fun monogram(title: String): String =
     title.split(' ', '-', '_').filter { it.isNotBlank() }.take(2).mapNotNull { word ->
         word.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()
     }.joinToString("").ifEmpty { "♪" }
-
-/** [count] of three stars in glowing gold; read as "2 of 3 stars". */
-@Composable
-fun Stars(count: Int, size: Dp, description: String, modifier: Modifier = Modifier, color: Color = Neon.Gold) {
-    Row(modifier.clearAndSetSemantics { contentDescription = description }) {
-        for (index in 0 until 3) {
-            Icon(
-                imageVector = if (index < count) AppIcons.Star else AppIcons.StarOutline,
-                contentDescription = null,
-                tint = if (index < count) color else Neon.TextMuted.copy(alpha = 0.5f),
-                modifier = Modifier.size(size),
-            )
-        }
-    }
-}

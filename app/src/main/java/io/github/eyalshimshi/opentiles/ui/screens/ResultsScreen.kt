@@ -7,15 +7,15 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,21 +25,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.eyalshimshi.opentiles.game.Rank
 import io.github.eyalshimshi.opentiles.R
-import io.github.eyalshimshi.opentiles.ui.Screen
 import io.github.eyalshimshi.opentiles.ui.components.AppIcons
 import io.github.eyalshimshi.opentiles.ui.components.GlowText
 import io.github.eyalshimshi.opentiles.ui.components.NeonButton
 import io.github.eyalshimshi.opentiles.ui.components.RowDivider
 import io.github.eyalshimshi.opentiles.ui.components.SettingsGroup
 import io.github.eyalshimshi.opentiles.ui.components.SongArtwork
-import io.github.eyalshimshi.opentiles.ui.components.Stars
+import io.github.eyalshimshi.opentiles.ui.Screen
 import io.github.eyalshimshi.opentiles.ui.theme.LocalEffects
 import io.github.eyalshimshi.opentiles.ui.theme.Neon
 import io.github.eyalshimshi.opentiles.ui.theme.songPalette
@@ -83,8 +86,11 @@ fun ResultsScreen(
             style = MaterialTheme.typography.labelLarge,
             color = palette.accent,
         )
-        Spacer(Modifier.height(22.dp))
-        PoppingStars(result.stars)
+        Spacer(Modifier.height(18.dp))
+        PoppingRank(result.rank, palette.accent)
+        if (result.failedNoFail) {
+            Text(stringResource(R.string.results_no_fail_failed), style = MaterialTheme.typography.bodyMedium, color = Neon.Danger, textAlign = TextAlign.Center)
+        }
         if (results.newBest) {
             Spacer(Modifier.height(14.dp))
             Text(
@@ -103,9 +109,19 @@ fun ResultsScreen(
             color = palette.accent,
         )
         Text(stringResource(R.string.results_score).uppercase(), style = MaterialTheme.typography.labelLarge, color = Neon.TextMuted)
+        if (result.modifiers.chosen.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = result.modifiers.chosen.sortedBy { it.ordinal }.joinToString("  ") { modifierEmoji(it) } + "   " +
+                    stringResource(R.string.modifiers_total, (result.modifiers.scoreFactor * 100).roundToInt()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Neon.TextMuted,
+                textAlign = TextAlign.Center,
+            )
+        }
         Column(Modifier.widthIn(max = 480.dp)) {
             SettingsGroup(stringResource(R.string.results_details)) {
-                StatRow(stringResource(R.string.results_accuracy), stringResource(R.string.percent, (result.accuracy * 100).roundToInt()))
+                StatRow(stringResource(R.string.results_accuracy), stringResource(R.string.percent_one_decimal, result.accuracy * 100))
                 RowDivider()
                 StatRow(stringResource(R.string.judgement_perfect), result.perfect.toString(), palette.accent)
                 RowDivider()
@@ -141,21 +157,34 @@ fun ResultsScreen(
 private const val TIMING_HINT_MS = 30
 private const val TIMING_HINT_HITS = 20
 
+/** The rank's letter, big and glowing, popping in (round 11: letters instead of stars, as in Beat Saber); "Zen" in Zen. */
 @Composable
-private fun PoppingStars(count: Int) {
+private fun PoppingRank(rank: Rank?, accent: Color) {
     val effects = LocalEffects.current
-    val scale = remember { Animatable(if (effects) 0.3f else 1f) }
+    val scale = remember { Animatable(if (effects) 0.2f else 1f) }
     LaunchedEffect(Unit) {
         if (effects) scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
     }
-    Stars(
-        count = count,
-        size = 52.dp,
-        description = stringResource(R.string.stars_description, count),
-        modifier = Modifier.graphicsLayer {
-            scaleX = scale.value
-            scaleY = scale.value
-        },
+    val color = when (rank) {
+        Rank.SSS, Rank.SS -> Neon.Gold
+        Rank.S, Rank.A -> accent
+        Rank.B, Rank.C -> Neon.Text
+        Rank.D, Rank.E -> Neon.Danger
+        null -> Neon.TextMuted
+    }
+    val label = rank?.label ?: stringResource(R.string.modifier_zen)
+    val description = if (rank != null) stringResource(R.string.results_rank_description, rank.label) else label
+    GlowText(
+        text = label,
+        style = MaterialTheme.typography.displayLarge.copy(fontSize = if (rank != null) 96.sp else 48.sp),
+        color = color,
+        glow = color,
+        modifier = Modifier
+            .semantics { contentDescription = description }
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            },
     )
 }
 

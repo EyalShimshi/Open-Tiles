@@ -4,7 +4,7 @@
     <string name="xray_bpm">%1$d BPM</string>
     <string name="xray_drives">Drives</string>
     <string name="xray_rings">Rings</string>
-    <string name="xray_rating">%1$s★ · %2$s tiles/s · peak %3$s</string>
+    <string name="xray_rating">%1$s tiles/s · peak %2$s</string>
     <string name="xray_section_intro">Intro</string>
     <string name="xray_section_calm">Calm</string>
     <string name="xray_section_groove">Groove</string>

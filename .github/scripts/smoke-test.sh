@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Runs the release APK on an emulator before it's published. R8 removes code it thinks is unused,
 # and code reached only by reflection breaks only when the app runs. Opens Open Tiles, waits for the
-# built-in demo song's tiles, watches its demo, starts it, lets it play, goes to the home screen
-# (which pauses the game), comes back, plays on to the results, opens the settings and the
-# calibration, records a sheet in Tap Studio, shares it and plays it, opens Tile Lab, watches its
-# song with X-ray and remakes every song's tiles, opens the music scanner (allowing its
-# permission), then the design gallery, choosing the Classic board. Fails if the app crashes or a screen doesn't appear; crashes are shown with the
-# original names,
-# decoded with the build's mapping file. Taps elements by their English labels (the Start tile's is
-# shown in capitals).
+# built-in demo song's tiles, opens its panel, plays it on six lanes with Ghost, then plainly: lets
+# it play, goes to the home screen (which pauses the game), comes back, plays on to the results;
+# turns on Advanced mode, opens the calibration, watches the demo, records a sheet in Tap Studio,
+# shares it and plays it, opens Tile Lab, watches its song with X-ray and remakes every song's
+# tiles, opens the music scanner from Custom songs (allowing its permission), makes an album, then
+# the slide looks and the design gallery, choosing the Classic board. Fails if the app crashes or a
+# screen doesn't appear; crashes are shown with the original names, decoded with the build's
+# mapping file. Taps elements by their English labels (buttons show theirs in capitals).
 # Usage: smoke-test.sh <apk> <mapping.txt>
 set -u
 
@@ -180,21 +180,25 @@ fi
 model=$(adb logcat -d -s OpenTiles:I | grep -E 'Beat model loaded|No beat model' | tail -n 1)
 if [ -n "$model" ]; then echo "- $model" >> "$summary"; fi
 
-echo "Watching the demo song play itself"
-# The home screen's buttons can push the song list below the emulator's small screen: scroll to it.
-tap_scrolling_to "Ode to Joy" "There is no \"Ode to Joy\" row to long-press" 4 long
+echo "Opening the demo song's panel"
+# Home shows the built-in album first (round 11): a song opens its panel, with its levels, the
+# modifiers and Play.
+tap_scrolling_to "Ode to Joy" "There is no \"Ode to Joy\" row in the built-in album" 4
 sleep 2
-screenshot song-dialog
-tap_when_shown "WATCH DEMO" 10 "The song dialog showed no Watch demo button"
-sleep 8
-check_no_crash "while the demo played"
-screenshot demo
-adb shell input keyevent KEYCODE_BACK
-sleep 3
-check_no_crash "after leaving the demo"
+screenshot song-panel
 
-echo "Playing the demo song"
-tap_scrolling_to "Ode to Joy" "There is no \"Ode to Joy\" row to tap after the demo" 4
+echo "Playing with modifiers: six lanes and Ghost"
+tap_scrolling_to "MODIFIERS" "The song panel showed no Modifiers button"
+sleep 2
+screenshot modifiers
+# The cards come in a grid that scrolls on the emulator's small screen: Ghost is above Six lanes.
+tap_scrolling_to "Ghost" "The modifiers showed no Ghost"
+tap_scrolling_to "Six lanes" "The modifiers showed no Six lanes"
+sleep 1
+screenshot modifiers-chosen
+tap_when_shown "DONE" 10 "The modifiers showed no Done button"
+sleep 1
+tap_scrolling_to "PLAY" "The song panel showed no Play button"
 sleep 3
 # A level with slides first shows how slides work (round 7); two moments of its loop (round 9: the slide band).
 screenshot slide-tutorial-1
@@ -204,6 +208,24 @@ if tap_text "GOT IT"; then
   echo "- The slide tutorial showed before the demo song" >> "$summary"
   sleep 1
 fi
+tap_when_shown "START" 30 "The game with modifiers showed no Start tile within 30 seconds"
+sleep 6
+screenshot game-six-lanes-ghost
+check_no_crash "while playing on six lanes with Ghost"
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+screenshot pause
+tap_scrolling_to "BACK TO SONGS" "The paused game showed no Back to songs button"
+sleep 2
+# The panel stays open after a game, as in Beat Saber; its Modifiers button counts them.
+tap_scrolling_to "MODIFIERS [0-9]+ · [0-9]+%" "The song panel didn't show the two modifiers chosen"
+tap_when_shown "CLEAR" 10 "The modifiers showed no Clear button"
+tap_when_shown "DONE" 10 "The modifiers showed no Done button"
+sleep 1
+check_no_crash "after the game with modifiers"
+
+echo "Playing the demo song"
+tap_scrolling_to "PLAY" "The song panel showed no Play button after the game"
 tap_when_shown "START" 30 "The game showed no Start tile within 30 seconds"
 sleep 6
 screenshot game
@@ -233,16 +255,31 @@ screenshot paused
 
 echo "Playing on to the results"
 tap_when_shown "RESUME" 10 "The paused game showed no Resume button"
-wait_for_text "SCORE" 75 "The results didn't show within 75 seconds of resuming"
+# Resuming counts 3-2-1 from a little before the pause (GitHub #13).
+sleep 1
+screenshot countdown
+wait_for_text "SCORE" 80 "The results didn't show within 80 seconds of resuming"
 sleep 2
 screenshot results
 tap_scrolling_to "CHOOSE ANOTHER SONG" "The results showed no Choose another song button"
 sleep 2
+# Back closes the song panel.
+adb shell input keyevent KEYCODE_BACK
+sleep 1
 
 echo "Opening the settings and the calibration"
 tap_when_shown "Settings" 10 "The home screen showed no Settings button"
 sleep 2
 screenshot settings
+# Advanced mode shows every setting and the tuning tools (round 11).
+tap_scrolling_to "Advanced mode" "The settings showed no Advanced mode switch" 10
+sleep 1
+screenshot settings-advanced
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+tap_when_shown "Settings" 10 "The home screen showed no Settings button"
+sleep 2
+# The calibration is first in the settings (round 11).
 tap_scrolling_to "CALIBRATE TIMING" "The settings showed no Calibrate timing button" 10
 sleep 4
 # Look and listen (round 7) starts its metronome by itself; then Tap along has the Start button.
@@ -260,10 +297,20 @@ adb shell input keyevent KEYCODE_BACK
 sleep 2
 check_no_crash "after the settings"
 
-echo "Recording a sheet in Tap Studio"
-tap_scrolling_to "Ode to Joy" "There is no \"Ode to Joy\" row to long-press for Tap Studio" 4 long
+echo "Watching the demo song play itself"
+tap_scrolling_to "Ode to Joy" "There is no \"Ode to Joy\" row to open" 4
 sleep 2
-tap_scrolling_to "TAP STUDIO" "The song dialog showed no Tap Studio button"
+screenshot song-panel-advanced
+tap_scrolling_to "WATCH DEMO" "The song panel showed no Watch demo button in Advanced mode"
+sleep 8
+check_no_crash "while the demo played"
+screenshot demo
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+check_no_crash "after leaving the demo"
+
+echo "Recording a sheet in Tap Studio"
+tap_scrolling_to "TAP STUDIO" "The song panel showed no Tap Studio button"
 tap_when_shown "START" 30 "Tap Studio showed no Start button"
 # Two seconds of count-in, then taps in every lane and one long press.
 sleep 3
@@ -299,12 +346,14 @@ adb shell input keyevent KEYCODE_BACK
 sleep 2
 tap_scrolling_to "BACK TO SONGS" "The paused game showed no Back to songs button"
 sleep 2
+adb shell input keyevent KEYCODE_BACK
+sleep 1
 check_no_crash "after Tap Studio"
 
 echo "Opening Tile Lab"
 tap_when_shown "Settings" 10 "The home screen showed no Settings button"
 sleep 2
-tap_scrolling_to "Tile Lab" "The settings showed no Tile Lab" 10
+tap_scrolling_to "Tile Lab" "The settings showed no Tile Lab" 12
 tap_when_shown "WATCH DEMO" 20 "Tile Lab showed no Watch demo button for its song"
 sleep 8
 check_no_crash "while watching the demo with X-ray"
@@ -322,18 +371,32 @@ adb shell input keyevent KEYCODE_BACK
 sleep 2
 check_no_crash "after Tile Lab"
 
-echo "Opening the music scanner"
-tap_scrolling_to "FIND SONGS ON THIS PHONE" "The home screen showed no Find songs button"
+echo "Opening the music scanner from Custom songs"
+# The built-in album has no way to add songs; the others have it at their bottom (round 11).
+tap_when_shown "Custom songs" 10 "The home screen showed no Custom songs album"
+sleep 2
+screenshot custom-songs
+tap_scrolling_to "FIND SONGS ON THIS PHONE" "The Custom songs album showed no Find songs button"
 # Android asks for the permission to read music files.
 tap_when_shown "Allow" 15 "Android didn't ask for the music permission"
 wait_for_text "SONGS ON THIS PHONE" 15 "The music scanner didn't open"
 sleep 2
 check_no_crash "in the music scanner"
+# Picking a file is in its top corner now.
+dump_screen | grep -q 'text="FROM FILES"' || warn "The music scanner showed no From files button"
 screenshot scanner
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 check_no_crash "after the music scanner"
 
+echo "Making an album"
+tap_when_shown "New album" 10 "The home screen showed no New album tile"
+sleep 2
+screenshot album-editor
+tap_scrolling_to "SAVE" "The album editor showed no Save button"
+sleep 2
+check_no_crash "after making an album"
+screenshot album-made
 # The ten slide looks (round 10) play on a page of their own: opened from a fresh Settings and left
 # without scrolling it, with a time limit like the design gallery's below (moving previews can
 # stall the emulator); this is a look, so anything going wrong here is a warning.
@@ -411,5 +474,5 @@ elif ! wait "$design"; then
   exit 1
 fi
 
-echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, opened the music scanner, looked at the slide looks and tried another design."
-echo "Smoke test passed: Open Tiles made the demo song's tiles, played it by itself, played it to the results, paused in the background, opened the settings and the calibration, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, opened the music scanner, looked at the slide looks and tried another design." >> "$summary"
+echo "Smoke test passed: Open Tiles made the demo song's tiles, played it with modifiers and to the results, paused in the background, opened the settings and the calibration, played it by itself, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, opened the music scanner, made an album, looked at the slide looks and tried another design."
+echo "Smoke test passed: Open Tiles made the demo song's tiles, played it with modifiers and to the results, paused in the background, opened the settings and the calibration, played it by itself, recorded, shared and played a sheet in Tap Studio, tried Tile Lab with X-ray, opened the music scanner, made an album, looked at the slide looks and tried another design." >> "$summary"

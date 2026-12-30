@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import io.github.eyalshimshi.opentiles.R
+import io.github.eyalshimshi.opentiles.audio.AudioOutput
 import io.github.eyalshimshi.opentiles.audio.DemoSong
 import io.github.eyalshimshi.opentiles.audio.SongPlayer
 import io.github.eyalshimshi.opentiles.data.SettingsRepository
@@ -105,7 +106,7 @@ private enum class Mode { LOOK, TAP }
  *   delay and the player's habit.
  */
 @Composable
-fun CalibrationScreen(currentOffset: Int, onUse: (Int) -> Unit, onBack: () -> Unit) {
+fun CalibrationScreen(currentOffset: Int, output: AudioOutput, onUse: (Int) -> Unit, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     var mode by remember { mutableStateOf(Mode.LOOK) }
     Column(Modifier.fillMaxSize()) {
@@ -119,6 +120,13 @@ fun CalibrationScreen(currentOffset: Int, onUse: (Int) -> Unit, onBack: () -> Un
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 8.dp),
         ) {
+            // Each sound output keeps its own offset (GitHub #11): this one is set for the output in use.
+            Text(
+                text = stringResource(R.string.settings_calibrate_for, outputName(output)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Neon.Text,
+                textAlign = TextAlign.Center,
+            )
             NeonChoice(
                 options = listOf(stringResource(R.string.calibrate_mode_look), stringResource(R.string.calibrate_mode_tap)),
                 selected = mode.ordinal,

@@ -24,15 +24,24 @@ import kotlin.math.sin
  * the track's presentation timestamps: when each sample actually leaves the speaker or headphones,
  * which is what tiles must line up with. Control it from the main thread; [onProblem] is called
  * there too.
+ *
+ * At a [speed] other than 1 (round 11: the Slower, Faster and Super fast modifiers) the song plays
+ * that much faster, and higher, as in Beat Saber: the track runs at its sample rate times [speed],
+ * and song time still counts the song's own frames.
  */
 class SongPlayer(
     context: Context,
     private val uri: Uri,
     private val leadInMs: Int,
+    private val speed: Double = 1.0,
+    /** Where in the song to start (round 11): after the lead-in, the song plays from here. */
+    private val startMs: Double = 0.0,
     /** Song times (ms, increasing) to tick at, mixed into the song itself so they are never late. */
     private val clicksMs: DoubleArray? = null,
     /** Linear gain on the music (even volume and the game's volume), not on the ticks. */
     private val gain: Float = 1f,
+    /** How loud the ticks are, 0 to 1 (GitHub #15; 0.6 was their only level before). */
+    private val tickVolume: Float = 0.6f,
     private val onReady: () -> Unit,
     private val onProblem: (Problem) -> Unit,
 ) {
@@ -58,8 +67,8 @@ class SongPlayer(
     private var anchorValid = false
     private var nextPollNanos = 0L
     private var resumeNanos = 0L
-    private var resumeMs = -leadInMs.toDouble()
-    private var pausedMs = -leadInMs.toDouble()
+    private var resumeMs = startMs - leadInMs
+    private var pausedMs = startMs - leadInMs
     private var focusRequest: AudioFocusRequest? = null
 
     fun prepare() {
@@ -116,7 +125,7 @@ class SongPlayer(
     /** Song time in ms at [nanoTime] (System.nanoTime); negative during the lead-in. */
     fun positionMs(nanoTime: Long): Double {
         if (!playing) return pausedMs
-        val current = track ?: return resumeMs + (nanoTime - resumeNanos) / 1e6
+        val current = track ?: return resumeMs + (nanoTime - resumeNanos) / 1e6 * speed
         if (nanoTime >= nextPollNanos) {
             nextPollNanos = nanoTime + if (anchorValid) STABLE_POLL_NANOS else WARM_UP_POLL_NANOS
             if (current.getTimestamp(timestamp) && timestamp.nanoTime > resumeNanos && timestamp.framePosition > 0) {
@@ -126,18 +135,28 @@ class SongPlayer(
             }
         }
         // Until the first timestamp after a (re)start, follow the clock from where playback was.
-        if (!anchorValid) return resumeMs + (nanoTime - resumeNanos) / 1e6
-        val frames = anchorFrames + (nanoTime - anchorNanos) * sampleRate / 1e9
-        return frames * 1000.0 / sampleRate - leadInMs
+        if (!anchorValid) return resumeMs + (nanoTime - resumeNanos) / 1e6 * speed
+        // The track plays [speed] times as many of the song's frames a second.
+        val frames = anchorFrames + (nanoTime - anchorNanos) * sampleRate * speed / 1e9
+        return frames * 1000.0 / sampleRate - leadInMs + startMs
     }
 
     private fun decodeAndWrite() {
         try {
             PcmReader.open(appContext, uri).use { reader ->
+                if (startMs > 0.0 && reader.seeksExactly) reader.seekTo((startMs * 1000).toLong())
                 var chunk = reader.readChunk() ?: throw IOException("No audio in the file")
                 val sourceChannels = reader.channels
                 val channels = min(sourceChannels, 2)
                 val rate = reader.sampleRate
+                if (startMs > 0.0 && !reader.seeksExactly) {
+                    // An MP3 is decoded from its start, and what comes before the start time dropped,
+                    // before the player says it is ready, so the music stays exactly on the tiles.
+                    val startUs = (startMs * 1000).toLong()
+                    while (!released && reader.positionUs + chunk.size / sourceChannels * 1_000_000L / rate <= startUs) {
+                        chunk = reader.readChunk() ?: throw IOException("The start is past the end of the audio")
+                    }
+                }
                 sampleRate = rate
                 val created = createTrack(rate, channels)
                 track = created
@@ -146,9 +165,23 @@ class SongPlayer(
                 mainHandler.post { if (!released) onReady() }
                 write(ShortArray(rate * leadInMs / 1000 * channels))
                 val tick = if (clicksMs != null) tickSound(rate) else null
-                var songFrame = 0L
+                // From the start time on: what came before it (after a seek to the frame before) is dropped.
+                val firstFrame = Math.round(startMs * rate / 1000.0)
+                var songFrame = firstFrame
+                var dropping = startMs > 0.0
                 while (!released) {
-                    val data = if (sourceChannels > 2) firstTwoChannels(chunk, sourceChannels) else chunk
+                    var data = if (sourceChannels > 2) firstTwoChannels(chunk, sourceChannels) else chunk
+                    if (dropping) {
+                        val chunkFrame = reader.positionUs * rate / 1_000_000
+                        val drop = (firstFrame - chunkFrame).coerceIn(0L, (data.size / channels).toLong()).toInt()
+                        data = if (drop > 0) data.copyOfRange(drop * channels, data.size) else data
+                        dropping = false
+                        if (data.isEmpty()) {
+                            chunk = reader.readChunk() ?: break
+                            dropping = reader.positionUs * rate / 1_000_000 < firstFrame
+                            continue
+                        }
+                    }
                     if (gain != 1f) applyGain(data)
                     if (tick != null && clicksMs != null) mixTicks(data, channels, songFrame, rate, clicksMs, tick)
                     write(data)
@@ -188,7 +221,7 @@ class SongPlayer(
             .setAudioAttributes(attributes)
             .setAudioFormat(
                 AudioFormat.Builder()
-                    .setSampleRate(rate)
+                    .setSampleRate((rate * speed).roundToInt().coerceIn(MIN_RATE, MAX_RATE))
                     .setChannelMask(mask)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                     .build(),
@@ -238,7 +271,7 @@ class SongPlayer(
             val to = min(tickStart + tick.size, endFrame)
             var frame = from
             while (frame < to) {
-                val value = tick[(frame - tickStart).toInt()] * TICK_LEVEL
+                val value = tick[(frame - tickStart).toInt()] * tickVolume * Short.MAX_VALUE
                 val base = ((frame - startFrame) * channels).toInt()
                 for (channel in 0 until channels) {
                     val mixed = data[base + channel] + value
@@ -264,6 +297,8 @@ class SongPlayer(
         const val WARM_UP_POLL_NANOS = 100_000_000L
         const val STABLE_POLL_NANOS = 1_000_000_000L
         const val TICK_MS = 40
-        const val TICK_LEVEL = 0.6f * Short.MAX_VALUE
+        /** The sample rates an AudioTrack takes. */
+        const val MIN_RATE = 4_000
+        const val MAX_RATE = 192_000
     }
 }

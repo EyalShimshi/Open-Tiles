@@ -1,9 +1,9 @@
 package io.github.eyalshimshi.opentiles.ui.screens
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,211 +15,179 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.eyalshimshi.opentiles.R
+import io.github.eyalshimshi.opentiles.data.Album
+import io.github.eyalshimshi.opentiles.data.AlbumKind
+import io.github.eyalshimshi.opentiles.data.AlbumSuggestion
 import io.github.eyalshimshi.opentiles.data.Song
 import io.github.eyalshimshi.opentiles.data.SongProblem
 import io.github.eyalshimshi.opentiles.data.UpdateRules
+import io.github.eyalshimshi.opentiles.data.album
 import io.github.eyalshimshi.opentiles.game.Difficulty
+import io.github.eyalshimshi.opentiles.game.Rank
 import io.github.eyalshimshi.opentiles.game.Sheet
 import io.github.eyalshimshi.opentiles.ui.components.AppIcons
 import io.github.eyalshimshi.opentiles.ui.components.GlowText
 import io.github.eyalshimshi.opentiles.ui.components.NeonButton
-import io.github.eyalshimshi.opentiles.ui.components.NeonChoice
-import io.github.eyalshimshi.opentiles.ui.components.NeonDialog
 import io.github.eyalshimshi.opentiles.ui.components.NeonIconButton
 import io.github.eyalshimshi.opentiles.ui.components.NeonPanel
-import io.github.eyalshimshi.opentiles.ui.components.SectionTitle
 import io.github.eyalshimshi.opentiles.ui.components.SongArtwork
-import io.github.eyalshimshi.opentiles.ui.components.Stars
+import io.github.eyalshimshi.opentiles.ui.components.neonGlow
+import io.github.eyalshimshi.opentiles.ui.theme.DisplayFont
 import io.github.eyalshimshi.opentiles.ui.theme.LocalNeon
 import io.github.eyalshimshi.opentiles.ui.theme.Neon
 import io.github.eyalshimshi.opentiles.ui.theme.NeonShapes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
+/**
+ * Home (round 11, as in Beat Saber): albums along the top, the chosen album's songs below (each
+ * with its best rank), and at the bottom of every album but the built-in one, the way to add songs
+ * to it. A song opens its panel ([SongPanel]): its levels, modifiers and Play.
+ */
 @Composable
 fun HomeScreen(
+    albums: List<Album>?,
     songs: List<Song>?,
     progress: Map<String, Int>,
-    difficulty: Difficulty,
+    albumId: String,
+    onAlbum: (String) -> Unit,
+    suggestions: List<AlbumSuggestion>,
+    onSuggestion: (AlbumSuggestion) -> Unit,
+    onSuggestionLater: (AlbumSuggestion) -> Unit,
     message: Int?,
     onMessageShown: () -> Unit,
     artworkOf: (Song) -> File?,
-    onPick: () -> Unit,
-    onFind: () -> Unit,
-    onPlay: (Song) -> Unit,
-    onDemo: (Song) -> Unit,
-    onStudio: (Song) -> Unit,
-    onPlaySheet: (Song) -> Unit,
-    onShareTaps: (Song) -> Unit,
-    onRemake: (Song) -> Unit,
-    onRemove: (Song) -> Unit,
-    onDifficulty: (Difficulty) -> Unit,
+    coverOf: (Album) -> File?,
+    onFind: (Album) -> Unit,
+    onNewAlbum: () -> Unit,
+    onEditAlbum: (Album) -> Unit,
+    onSong: (Song) -> Unit,
     onSettings: () -> Unit,
-    /** The timing offset now (ms), shown on the calibration button. */
-    offsetMs: Int = 0,
-    /** Opens the timing calibration (round 6: on the home screen, it matters that much). */
-    onCalibrate: () -> Unit = {},
     /** A newer Open Tiles on GitHub (D-51), offered in a card; null for none. */
     update: UpdateRules.Release? = null,
     onUpdateLater: () -> Unit = {},
 ) {
-    var details by remember { mutableStateOf<Song?>(null) }
-    val list = songs.orEmpty()
+    val all = albums.orEmpty()
+    val album = all.firstOrNull { it.id == albumId } ?: all.firstOrNull() ?: Album.STARTER
+    val list = songs.orEmpty().filter { it.album == album.id }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .navigationBarsPadding(),
         ) {
-            item(key = "logo") { Logo(onSettings) }
+            item(key = "logo") { Logo(onSettings, Modifier.padding(horizontal = 16.dp)) }
             if (update != null) {
-                item(key = "update") { UpdateCard(update, onUpdateLater) }
+                item(key = "update") { Box(Modifier.padding(horizontal = 16.dp)) { UpdateCard(update, onUpdateLater) } }
             }
-            item(key = "difficulty") {
-                NeonChoice(
-                    options = Difficulty.entries.map { stringResource(difficultyName(it)) },
-                    selected = difficulty.ordinal,
-                    onSelect = { onDifficulty(Difficulty.entries[it]) },
-                )
+            item(key = "albums") {
+                AlbumStrip(all, album.id, songs.orEmpty(), coverOf, onAlbum, onNewAlbum)
             }
-            item(key = "add") {
-                NeonButton(
-                    text = stringResource(R.string.action_add_song),
-                    onClick = onPick,
-                    icon = AppIcons.Add,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                )
+            item(key = "album-title") {
+                AlbumTitle(album, list.size, onEdit = { onEditAlbum(album) }, Modifier.padding(horizontal = 16.dp))
             }
-            item(key = "find") {
-                NeonButton(
-                    text = stringResource(R.string.action_find_songs),
-                    onClick = onFind,
-                    filled = false,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            for (suggestion in suggestions) {
+                item(key = "suggestion:" + suggestion.tag) {
+                    SuggestionCard(suggestion, { onSuggestion(suggestion) }, { onSuggestionLater(suggestion) }, Modifier.padding(horizontal = 16.dp))
+                }
             }
-            item(key = "calibrate") {
-                NeonButton(
-                    text = stringResource(R.string.action_calibrate_now, stringResource(R.string.offset_value, signedMs(offsetMs))),
-                    onClick = onCalibrate,
-                    filled = false,
-                    color = LocalNeon.current.partner,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            if (songs != null && list.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        text = stringResource(if (album.kind == AlbumKind.CUSTOM) R.string.album_empty_custom else R.string.album_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Neon.TextMuted,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
             }
-            if (songs != null && list.none { !it.builtIn }) {
-                item(key = "invite") { InviteCard() }
-            }
-            item(key = "title") { SectionTitle(stringResource(R.string.home_songs)) }
             items(list, key = { it.id }) { song ->
-                SongRow(
-                    song = song,
-                    progress = progress[song.id],
-                    difficulty = difficulty,
-                    artwork = artworkOf(song),
-                    onClick = { onPlay(song) },
-                    onLongClick = { details = song },
-                )
+                SongRow(song, progress[song.id], artworkOf(song), { onSong(song) }, Modifier.padding(horizontal = 16.dp))
+            }
+            if (album.kind != AlbumKind.STARTER) {
+                item(key = "find") {
+                    NeonButton(
+                        text = stringResource(R.string.action_find_songs),
+                        onClick = { onFind(album) },
+                        icon = AppIcons.Add,
+                        filled = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
             }
         }
         if (message != null) {
             Toast(stringResource(message), onMessageShown, Modifier.align(Alignment.BottomCenter))
         }
     }
-
-    details?.let { song ->
-        // Show the library's latest copy (progress and best scores change while the dialog is open).
-        val current = songs?.firstOrNull { it.id == song.id } ?: song
-        SongDialog(
-            song = current,
-            artwork = artworkOf(current),
-            busy = progress.containsKey(current.id),
-            onPlay = {
-                details = null
-                onPlay(current)
-            },
-            onDemo = {
-                details = null
-                onDemo(current)
-            },
-            onStudio = {
-                details = null
-                onStudio(current)
-            },
-            onPlaySheet = {
-                details = null
-                onPlaySheet(current)
-            },
-            onShare = {
-                details = null
-                onShareTaps(current)
-            },
-            onRemake = {
-                details = null
-                onRemake(current)
-            },
-            onRemove = {
-                details = null
-                onRemove(current)
-            },
-            onDismiss = { details = null },
-        )
-    }
 }
 
 /** "OPEN TILES" in two neon colors, with the settings button. */
 @Composable
-private fun Logo(onSettings: () -> Unit) {
+private fun Logo(onSettings: () -> Unit, modifier: Modifier) {
     val neon = LocalNeon.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(top = 18.dp, bottom = 8.dp),
+            .padding(top = 14.dp, bottom = 4.dp),
     ) {
         Column(Modifier.weight(1f)) {
             // The name reads left to right in Hebrew too ("OPEN TILES", not "TILES OPEN").
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row {
-                    GlowText("OPEN ", style = MaterialTheme.typography.headlineLarge, color = neon.accent, maxLines = 1)
-                    GlowText("TILES", style = MaterialTheme.typography.headlineLarge, color = neon.partner, maxLines = 1)
+                    GlowText("OPEN ", style = MaterialTheme.typography.headlineMedium, color = neon.accent, maxLines = 1)
+                    GlowText("TILES", style = MaterialTheme.typography.headlineMedium, color = neon.partner, maxLines = 1)
                 }
             }
             Box(
                 Modifier
-                    .padding(top = 6.dp)
-                    .width(120.dp)
+                    .padding(top = 4.dp)
+                    .width(110.dp)
                     .height(3.dp)
                     .background(Brush.horizontalGradient(listOf(neon.accent, neon.partner))),
             )
@@ -228,26 +196,151 @@ private fun Logo(onSettings: () -> Unit) {
     }
 }
 
+/** The albums side by side, the chosen one glowing, and a tile to make a new one. */
 @Composable
-private fun InviteCard() {
-    NeonPanel(Modifier.fillMaxWidth(), color = LocalNeon.current.partner) {
-        Text(stringResource(R.string.invite_title).uppercase(), style = MaterialTheme.typography.labelLarge, color = LocalNeon.current.partner)
-        Spacer(Modifier.height(8.dp))
-        Text(stringResource(R.string.invite_body), style = MaterialTheme.typography.bodyMedium, color = Neon.Text)
+private fun AlbumStrip(
+    albums: List<Album>,
+    chosen: String,
+    songs: List<Song>,
+    coverOf: (Album) -> File?,
+    onAlbum: (String) -> Unit,
+    onNewAlbum: () -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(albums, key = { it.id }) { album ->
+            val count = songs.count { it.album == album.id }
+            val name = albumName(album)
+            val description = stringResource(R.string.album_description, name, count)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .width(ALBUM_TILE)
+                    .semantics { contentDescription = description }
+                    .clickable(role = Role.Tab, onClickLabel = name) { onAlbum(album.id) },
+            ) {
+                AlbumCover(album, coverOf(album), ALBUM_TILE, album.id == chosen)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (album.id == chosen) Color(album.color) else Neon.TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        item(key = "new") {
+            val label = stringResource(R.string.album_new)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .width(ALBUM_TILE)
+                    .clickable(role = Role.Button, onClickLabel = label, onClick = onNewAlbum),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(ALBUM_TILE)
+                        .border(1.5.dp, Neon.TextMuted.copy(alpha = 0.6f), NeonShapes.Small),
+                ) {
+                    Text("+", style = MaterialTheme.typography.displaySmall, color = Neon.TextMuted)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(label, style = MaterialTheme.typography.labelMedium, color = Neon.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/** An album's cover: its photo, or its emoji on its color; glowing when [chosen]. */
 @Composable
-private fun SongRow(
-    song: Song,
-    progress: Int?,
-    difficulty: Difficulty,
-    artwork: File?,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-) {
-    val best = song.best[difficulty.name]
+internal fun AlbumCover(album: Album, cover: File?, size: Dp, chosen: Boolean = false, modifier: Modifier = Modifier) {
+    val color = Color(album.color)
+    val bitmap by produceState<ImageBitmap?>(null, cover, album.hasCover) {
+        value = if (cover == null || !album.hasCover) {
+            null
+        } else {
+            withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(cover.path)?.asImageBitmap() }.getOrNull() }
+        }
+    }
+    val framed = modifier
+        .size(size)
+        .then(if (chosen) Modifier.neonGlow(color, NeonShapes.Small, 1f) else Modifier)
+        .border(if (chosen) 2.5.dp else 1.dp, color.copy(alpha = if (chosen) 1f else 0.5f), NeonShapes.Small)
+    val image = bitmap
+    if (image != null) {
+        Image(bitmap = image, contentDescription = null, contentScale = ContentScale.Crop, modifier = framed)
+    } else {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = framed.background(Brush.linearGradient(listOf(color.copy(alpha = 0.55f), Neon.Surface, color.copy(alpha = 0.25f)))),
+        ) {
+            Text(album.emoji ?: "\uD83C\uDFB5", fontSize = (size.value * 0.42f).sp, maxLines = 1)
+        }
+    }
+}
+
+/** An album's name: the player's, or the built-in albums' own in the app's language. */
+@Composable
+internal fun albumName(album: Album): String = album.name?.takeIf { it.isNotBlank() } ?: stringResource(
+    when (album.kind) {
+        AlbumKind.STARTER -> R.string.album_starter
+        AlbumKind.CUSTOM -> R.string.album_custom
+        AlbumKind.USER -> R.string.album_untitled
+    },
+)
+
+/** The chosen album's name, how many songs it has, and (if it can be changed) the way to edit it. */
+@Composable
+private fun AlbumTitle(album: Album, count: Int, onEdit: () -> Unit, modifier: Modifier) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.padding(top = 10.dp)) {
+        Column(Modifier.weight(1f)) {
+            GlowText(albumName(album).uppercase(), style = MaterialTheme.typography.titleLarge, color = Color(album.color), maxLines = 1)
+            Text(pluralStringResource(R.plurals.album_songs, count, count), style = MaterialTheme.typography.bodySmall, color = Neon.TextMuted)
+        }
+        if (album.editable) {
+            NeonButton(stringResource(R.string.album_edit), onEdit, filled = false, compact = true)
+        }
+    }
+}
+
+/** An album to make (or songs to move into one), from the songs' own tags. */
+@Composable
+private fun SuggestionCard(suggestion: AlbumSuggestion, onYes: () -> Unit, onLater: () -> Unit, modifier: Modifier) {
+    val partner = LocalNeon.current.partner
+    NeonPanel(modifier.fillMaxWidth(), color = partner, glow = true) {
+        Text(stringResource(R.string.album_suggestion_title).uppercase(), style = MaterialTheme.typography.labelLarge, color = partner)
+        Spacer(Modifier.height(6.dp))
+        val existing = suggestion.existing
+        Text(
+            text = if (existing != null) {
+                pluralStringResource(R.plurals.album_suggestion_move, suggestion.songs.size, suggestion.songs.size, albumName(existing))
+            } else {
+                pluralStringResource(R.plurals.album_suggestion_new, suggestion.songs.size, suggestion.songs.size, suggestion.name)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = Neon.Text,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NeonButton(
+                stringResource(if (existing != null) R.string.album_suggestion_move_action else R.string.album_suggestion_make),
+                onYes,
+                Modifier.weight(1f),
+                color = partner,
+                compact = true,
+            )
+            NeonButton(stringResource(R.string.scan_new_not_now), onLater, Modifier.weight(1f), filled = false, compact = true)
+        }
+    }
+}
+
+@Composable
+private fun SongRow(song: Song, progress: Int?, artwork: File?, onClick: () -> Unit, modifier: Modifier) {
     val problem = song.problem
     val status = when {
         progress != null -> stringResource(R.string.song_making_tiles, progress)
@@ -255,9 +348,11 @@ private fun SongRow(
         else -> listOfNotNull(song.artist, formatDuration(song.durationMs), bpmText(song)).joinToString(" · ")
     }
     val accent = LocalNeon.current.accent
+    // The best rank on the hardest level played.
+    val best = Difficulty.entries.reversed().firstNotNullOfOrNull { level -> song.best[level.name]?.takeIf { it.current }?.let { level to it } }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(Neon.Surface, NeonShapes.Panel)
             .border(1.dp, accent.copy(alpha = if (progress != null) 0.7f else 0.25f), NeonShapes.Panel)
@@ -269,12 +364,7 @@ private fun SongRow(
                     drawRect(accent, Offset(0f, size.height - bar), Size(size.width * progress / 100f, bar))
                 }
             }
-            .combinedClickable(
-                onClickLabel = stringResource(R.string.action_play),
-                onLongClickLabel = stringResource(R.string.action_song_details),
-                onLongClick = onLongClick,
-                onClick = onClick,
-            )
+            .clickable(onClickLabel = stringResource(R.string.action_song_details), onClick = onClick)
             .padding(12.dp),
     ) {
         SongArtwork(song, artwork, 56.dp)
@@ -291,92 +381,35 @@ private fun SongRow(
             )
         }
         if (best != null) {
+            val (level, score) = best
+            val rank = Rank.entries.firstOrNull { it.label == score.rank }
             Spacer(Modifier.width(8.dp))
-            Stars(best.stars, 16.dp, stringResource(R.string.stars_description, best.stars))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = score.rank.orEmpty(),
+                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = DisplayFont),
+                    color = rankTint(rank),
+                    maxLines = 1,
+                )
+                Text(stringResource(difficultyName(level)).uppercase(), style = MaterialTheme.typography.labelSmall, color = Neon.TextMuted, maxLines = 1)
+            }
         }
     }
 }
 
+/** A rank's color outside the game: gold at the top, red at the bottom. */
 @Composable
-private fun SongDialog(
-    song: Song,
-    artwork: File?,
-    busy: Boolean,
-    onPlay: () -> Unit,
-    onDemo: () -> Unit,
-    onStudio: () -> Unit,
-    onPlaySheet: () -> Unit,
-    onShare: () -> Unit,
-    onRemake: () -> Unit,
-    onRemove: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    NeonDialog(song.title, onDismiss) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SongArtwork(song, artwork, 72.dp)
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                song.artist?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = Neon.Text, maxLines = 2) }
-                if (song.chartVersion > 0) {
-                    Text(
-                        text = stringResource(R.string.song_facts, Math.round(song.bpm).toInt(), formatSeconds(song.analysisMs)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Neon.TextMuted,
-                    )
-                }
-                if (song.takes > 0) {
-                    Text(
-                        text = stringResource(R.string.song_takes, song.takes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Neon.TextMuted,
-                    )
-                }
-            }
-        }
-        for (sheet in Difficulty.entries.map { Sheet.Made(it) } + Sheet.Mine) {
-            val best = song.best[sheet.key]
-            // How hard the level plays, the same measure on every song (SPEC-04 §7.7).
-            val rating = (sheet as? Sheet.Made)?.let { song.ratings[it.difficulty.name] }
-            if (best == null && rating == null) continue
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(sheetName(sheet)).uppercase(), style = MaterialTheme.typography.labelLarge, color = Neon.Text)
-                    if (rating != null) {
-                        Text(
-                            text = stringResource(R.string.level_rating, difficultyMeter(rating.stars), rating.perSecond),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Neon.TextMuted,
-                        )
-                    }
-                }
-                if (best != null) {
-                    Stars(best.stars, 16.dp, stringResource(R.string.stars_description, best.stars))
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.best_score, best.score), style = MaterialTheme.typography.labelLarge, color = LocalNeon.current.accent)
-                }
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val ready = !busy && song.problem == null && song.chartVersion > 0
-            NeonButton(stringResource(R.string.action_play), onPlay, Modifier.fillMaxWidth(), icon = AppIcons.PlayArrow, enabled = ready)
-            NeonButton(stringResource(R.string.action_demo), onDemo, Modifier.fillMaxWidth(), icon = AppIcons.Watch, filled = false, enabled = ready)
-            NeonButton(stringResource(R.string.action_studio), onStudio, Modifier.fillMaxWidth(), icon = AppIcons.Record, filled = false, color = LocalNeon.current.partner, enabled = ready)
-            if (song.takes > 0) {
-                NeonButton(stringResource(R.string.action_play_mine), onPlaySheet, Modifier.fillMaxWidth(), icon = AppIcons.PlayArrow, filled = false, color = LocalNeon.current.partner, enabled = ready)
-                NeonButton(stringResource(R.string.action_share_taps), onShare, Modifier.fillMaxWidth(), icon = AppIcons.Share, filled = false, color = LocalNeon.current.partner)
-            }
-            NeonButton(stringResource(R.string.action_remake_tiles), onRemake, Modifier.fillMaxWidth(), icon = AppIcons.Refresh, filled = false, enabled = !busy)
-            if (!song.builtIn) {
-                NeonButton(stringResource(R.string.action_remove_song), onRemove, Modifier.fillMaxWidth(), icon = AppIcons.Close, filled = false, color = Neon.Danger)
-            }
-        }
-    }
+internal fun rankTint(rank: Rank?): Color = when (rank) {
+    Rank.SSS, Rank.SS -> Neon.Gold
+    Rank.S, Rank.A -> LocalNeon.current.accent
+    Rank.B, Rank.C -> Neon.Text
+    Rank.D, Rank.E -> Neon.Danger
+    null -> Neon.TextMuted
 }
 
 /** A short message at the bottom of the screen that goes away by itself. */
 @Composable
-private fun Toast(text: String, onGone: () -> Unit, modifier: Modifier) {
+internal fun Toast(text: String, onGone: () -> Unit, modifier: Modifier) {
     LaunchedEffect(text) {
         delay(TOAST_MS)
         onGone()
@@ -393,6 +426,7 @@ private fun Toast(text: String, onGone: () -> Unit, modifier: Modifier) {
 }
 
 private const val TOAST_MS = 2800L
+private val ALBUM_TILE = 92.dp
 
 fun difficultyName(difficulty: Difficulty): Int = when (difficulty) {
     Difficulty.EASY -> R.string.difficulty_easy
@@ -407,7 +441,7 @@ fun sheetName(sheet: Sheet): Int = when (sheet) {
     Sheet.Mine -> R.string.sheet_mine
 }
 
-private fun problemText(problem: SongProblem): Int = when (problem) {
+internal fun problemText(problem: SongProblem): Int = when (problem) {
     SongProblem.MISSING -> R.string.song_problem_missing
     SongProblem.UNSUPPORTED -> R.string.song_problem_unsupported
     SongProblem.TOO_SHORT -> R.string.song_problem_too_short
@@ -420,19 +454,7 @@ fun formatDuration(ms: Long): String? {
     return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
 }
 
-/** Five squares for 0 to 5 stars of difficulty, a half-filled one for a half. */
-fun difficultyMeter(stars: Double): String {
-    val whole = stars.toInt().coerceIn(0, 5)
-    val half = whole < 5 && stars - whole >= 0.5
-    return "■".repeat(whole) + (if (half) "◧" else "") + "□".repeat(5 - whole - (if (half) 1 else 0))
-}
-
-private fun bpmText(song: Song): String? = if (song.chartVersion > 0 && song.bpm > 0) "${Math.round(song.bpm)} BPM" else null
-
-private fun formatSeconds(ms: Long): String = String.format(Locale.ROOT, "%.1f", ms / 1000.0)
+internal fun bpmText(song: Song): String? = if (song.chartVersion > 0 && song.bpm > 0) "${Math.round(song.bpm)} BPM" else null
 
 /** The analysis progress along a song row's bottom edge. */
 private val PROGRESS_BAR = 3.dp
-
-/** [ms] with its sign: +20, 0, -94. */
-private fun signedMs(ms: Int): String = if (ms > 0) "+$ms" else ms.toString()

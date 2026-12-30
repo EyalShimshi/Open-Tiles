@@ -14,6 +14,9 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -21,14 +24,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.ui.components.CrashDialog
+import io.github.eyalshimshi.opentiles.ui.screens.AlbumEditor
 import io.github.eyalshimshi.opentiles.ui.screens.CalibrationScreen
 import io.github.eyalshimshi.opentiles.ui.screens.DesignScreen
 import io.github.eyalshimshi.opentiles.ui.screens.GameScreen
 import io.github.eyalshimshi.opentiles.ui.screens.HomeScreen
 import io.github.eyalshimshi.opentiles.ui.screens.LabScreen
+import io.github.eyalshimshi.opentiles.ui.screens.ModifiersPanel
 import io.github.eyalshimshi.opentiles.ui.screens.ResultsScreen
 import io.github.eyalshimshi.opentiles.ui.screens.ScanScreen
 import io.github.eyalshimshi.opentiles.ui.screens.SettingsScreen
+import io.github.eyalshimshi.opentiles.ui.screens.SongActions
+import io.github.eyalshimshi.opentiles.ui.screens.SongPanel
 import io.github.eyalshimshi.opentiles.ui.screens.StudioScreen
 import java.io.File
 
@@ -83,35 +90,7 @@ fun OpenTilesApp(viewModel: MainViewModel, settings: AppSettings) {
 @Composable
 private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: AppSettings, pick: () -> Unit, find: () -> Unit) {
     when (screen) {
-        Screen.Home -> {
-            val songs by viewModel.songs.collectAsStateWithLifecycle()
-            val progress by viewModel.progress.collectAsStateWithLifecycle()
-            val message by viewModel.message.collectAsStateWithLifecycle()
-            val update by viewModel.updateCard.collectAsStateWithLifecycle()
-            HomeScreen(
-                songs = songs,
-                progress = progress,
-                difficulty = settings.difficulty,
-                message = message,
-                onMessageShown = viewModel::messageShown,
-                artworkOf = viewModel::artworkFile,
-                onPick = pick,
-                onFind = find,
-                onPlay = { viewModel.play(it) },
-                onDemo = { viewModel.play(it, demo = true) },
-                onStudio = viewModel::openStudio,
-                onPlaySheet = { viewModel.playSheet(it) },
-                onShareTaps = { viewModel.shareTaps(it) },
-                onRemake = viewModel::remakeTiles,
-                onRemove = viewModel::removeSong,
-                onDifficulty = viewModel::setDifficulty,
-                onSettings = viewModel::openSettings,
-                offsetMs = settings.offsetMs,
-                onCalibrate = viewModel::openCalibration,
-                update = update,
-                onUpdateLater = viewModel::updateLater,
-            )
-        }
+        Screen.Home -> HomeContent(viewModel, settings, find)
         Screen.Settings -> SettingsScreen(settings, viewModel, onBack = viewModel::goHome, onCalibrate = viewModel::openCalibration)
         Screen.Designs -> DesignScreen(
             settings = settings,
@@ -121,6 +100,7 @@ private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: Ap
         )
         is Screen.Calibration -> CalibrationScreen(
             currentOffset = settings.offsetMs,
+            output = settings.output,
             onUse = viewModel::setOffset,
             onBack = viewModel::closeCalibration,
         )
@@ -140,6 +120,7 @@ private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: Ap
                 songs = songs.orEmpty(),
                 onBack = viewModel::goHome,
                 onAllow = find,
+                onPick = pick,
                 onAdd = viewModel::addFound,
                 dismissed = settings.dismissedNewSongs,
                 onDismiss = viewModel::dismissNewSong,
@@ -182,6 +163,95 @@ private fun ScreenContent(screen: Screen, viewModel: MainViewModel, settings: Ap
         )
     }
 }
+
+/** Home: the albums and their songs, with the song panel, the modifiers and the album editor over them. */
+@Composable
+private fun HomeContent(viewModel: MainViewModel, settings: AppSettings, find: () -> Unit) {
+    val albums by viewModel.albums.collectAsStateWithLifecycle()
+    val songs by viewModel.songs.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val update by viewModel.updateCard.collectAsStateWithLifecycle()
+    val albumId by viewModel.album.collectAsStateWithLifecycle()
+    val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
+    val openSong by viewModel.openSong.collectAsStateWithLifecycle()
+    var choosingModifiers by rememberSaveable { mutableStateOf(false) }
+    // The album being changed; NEW_ALBUM for one being made.
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    HomeScreen(
+        albums = albums,
+        songs = songs,
+        progress = progress,
+        albumId = albumId,
+        onAlbum = viewModel::chooseAlbum,
+        suggestions = suggestions,
+        onSuggestion = viewModel::acceptSuggestion,
+        onSuggestionLater = viewModel::dismissSuggestion,
+        message = message,
+        onMessageShown = viewModel::messageShown,
+        artworkOf = viewModel::artworkFile,
+        coverOf = viewModel::coverFile,
+        onFind = { album ->
+            viewModel.scanInto(album)
+            find()
+        },
+        onNewAlbum = { editing = NEW_ALBUM },
+        onEditAlbum = { editing = it.id },
+        onSong = viewModel::openSong,
+        onSettings = viewModel::openSettings,
+        update = update,
+        onUpdateLater = viewModel::updateLater,
+    )
+    val song = openSong?.let { id -> songs?.firstOrNull { it.id == id } }
+    if (song != null) {
+        SongPanel(
+            song = song,
+            artwork = viewModel.artworkFile(song),
+            busy = progress.containsKey(song.id),
+            difficulty = settings.difficulty,
+            onDifficulty = viewModel::setDifficulty,
+            modifiers = settings.modifiers,
+            advanced = settings.advanced,
+            albums = albums.orEmpty(),
+            factsOf = viewModel::factsOf,
+            actions = SongActions(
+                play = { viewModel.play(song, it) },
+                modifiers = { choosingModifiers = true },
+                demo = { viewModel.play(song, it, demo = true) },
+                studio = { viewModel.openStudio(song) },
+                playSheet = { viewModel.playSheet(song) },
+                shareTaps = { viewModel.shareTaps(song) },
+                remake = { viewModel.remakeTiles(song) },
+                remove = { viewModel.removeSong(song) },
+                move = { viewModel.moveSong(song, it) },
+            ),
+            onDismiss = viewModel::closeSong,
+        )
+    }
+    if (choosingModifiers) {
+        ModifiersPanel(settings.modifiers, viewModel::setModifiers, onClose = { choosingModifiers = false })
+    }
+    editing?.let { id ->
+        val album = albums?.firstOrNull { it.id == id }
+        if (id != NEW_ALBUM && album == null) return@let
+        AlbumEditor(
+            album = album,
+            cover = album?.let(viewModel::coverFile),
+            onSave = {
+                viewModel.saveAlbum(it)
+                editing = null
+            },
+            onRemove = {
+                viewModel.removeAlbum(it)
+                editing = null
+            },
+            onDismiss = { editing = null },
+        )
+    }
+}
+
+/** [HomeContent]'s mark for an album being made, which has no id yet. */
+private const val NEW_ALBUM = "+new"
 
 /** Offers [file] to the apps that can take it (email, chat, cloud storage, Quick Share…). */
 private fun shareFile(context: Context, file: File) {

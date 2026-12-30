@@ -25,9 +25,57 @@ import java.io.FileOutputStream
 @Serializable
 enum class SongProblem { MISSING, UNSUPPORTED, TOO_SHORT }
 
-/** The best game on one difficulty. */
+/**
+ * The best game on one difficulty: its score (with the modifiers), accuracy and rank (round 11).
+ * Bests kept before round 11 ([scale] 0) count points on another scale: the next game replaces them.
+ */
 @Serializable
-data class Best(val score: Int, val accuracy: Double, val stars: Int)
+data class Best(val score: Int, val accuracy: Double, val rank: String? = null, val scale: Int = 0) {
+    /** Scored the round 11 way. */
+    val current: Boolean get() = scale >= SCALE
+
+    companion object {
+        /** Bests scored with up to 115 points a tile and the combo multiplier. */
+        const val SCALE = 1
+    }
+}
+
+/** What an album is: the built-in starter songs, the default album for added songs, or the player's own. */
+@Serializable
+enum class AlbumKind { STARTER, CUSTOM, USER }
+
+/**
+ * An album of songs (round 11, as in Beat Saber): the built-in [AlbumKind.STARTER] album (it can't
+ * be changed), [AlbumKind.CUSTOM] songs (where added songs go by default; it can be changed but not
+ * removed) and the player's own. It shows its [emoji] or its cover photo ([hasCover]) on its [color].
+ */
+@Serializable
+data class Album(
+    val id: String,
+    val kind: AlbumKind = AlbumKind.USER,
+    /** Null for the built-in albums' own names, in the app's language. */
+    val name: String? = null,
+    val color: Int = DEFAULT_COLOR,
+    val emoji: String? = null,
+    val hasCover: Boolean = false,
+    val createdAt: Long = 0,
+    /** The album tag of the songs it was made from (a suggestion), lower case: later songs with it are offered too. */
+    val fromTag: String? = null,
+) {
+    val editable: Boolean get() = kind != AlbumKind.STARTER
+    val removable: Boolean get() = kind == AlbumKind.USER
+
+    companion object {
+        const val STARTER_ID = "starter"
+        const val CUSTOM_ID = "custom"
+        const val DEFAULT_COLOR = 0xFF00F0FF.toInt()
+        val STARTER = Album(STARTER_ID, AlbumKind.STARTER, color = 0xFFFF2BD6.toInt(), emoji = "\uD83C\uDFB9")
+        val CUSTOM = Album(CUSTOM_ID, AlbumKind.CUSTOM, color = DEFAULT_COLOR, emoji = "\uD83C\uDFB5")
+    }
+}
+
+/** The album [this] song is in: built-in songs in the starter album, others in theirs or in Custom songs. */
+val Song.album: String get() = if (builtIn) Album.STARTER_ID else (albumId ?: Album.CUSTOM_ID)
 
 /** A song in the library: the file stays where it is; only its tiles and artwork are stored. */
 @Serializable
@@ -60,6 +108,10 @@ data class Song(
     val peakDb: Double? = null,
     /** Each level's rating ([rate]), by difficulty name; empty before chart version 8. */
     val ratings: Map<String, Rating> = emptyMap(),
+    /** The album it is in (round 11); null: Custom songs ([album]). */
+    val albumId: String? = null,
+    /** The album named in the file's tags, for album suggestions. */
+    val albumTag: String? = null,
 )
 
 /** How hard a level plays: effort per second and 0 to 5 stars (game/Rating.kt). */
@@ -83,14 +135,56 @@ class LibraryRepository(private val directory: File, private val scope: Coroutin
     private val soundsDirectory = File(directory, "sounds")
     private val mutex = Mutex()
     private val songsState = MutableStateFlow<List<Song>?>(null)
+    private val albumsFile = File(directory, "albums.json")
+    private val coverDirectory = File(directory, "albums")
+    private val albumsState = MutableStateFlow<List<Album>?>(null)
 
     /** The songs, newest first; null until the library has been read. */
     val songs: StateFlow<List<Song>?> = songsState.asStateFlow()
 
+    /** The albums, the built-in ones first; null until read (round 11). */
+    val albums: StateFlow<List<Album>?> = albumsState.asStateFlow()
+
     init {
         scope.launch(Dispatchers.IO) {
-            mutex.withLock { if (songsState.value == null) songsState.value = read() }
+            mutex.withLock {
+                if (songsState.value == null) songsState.value = read()
+                if (albumsState.value == null) albumsState.value = readAlbums()
+            }
         }
+    }
+
+    /** Changes the albums and saves them; the two built-in ones always stay, first. */
+    suspend fun updateAlbums(transform: (List<Album>) -> List<Album>) {
+        mutex.withLock {
+            val next = withDefaults(transform(albumsState.value ?: readAlbums()))
+            albumsState.value = next
+            withContext(Dispatchers.IO) {
+                directory.mkdirs()
+                writeAtomically(albumsFile, json.encodeToString(ListSerializer(Album.serializer()), next))
+            }
+        }
+    }
+
+    fun coverFile(id: String): File = File(coverDirectory, "$id.jpg")
+
+    fun prepareCoverDirectory() {
+        coverDirectory.mkdirs()
+    }
+
+    private fun readAlbums(): List<Album> {
+        val stored = if (albumsFile.exists()) {
+            runCatching { json.decodeFromString(ListSerializer(Album.serializer()), albumsFile.readText()) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        return withDefaults(stored)
+    }
+
+    private fun withDefaults(albums: List<Album>): List<Album> {
+        val starter = Album.STARTER
+        val custom = albums.firstOrNull { it.id == Album.CUSTOM_ID } ?: Album.CUSTOM
+        return listOf(starter, custom) + albums.filter { it.id != Album.STARTER_ID && it.id != Album.CUSTOM_ID }
     }
 
     /** Changes the song list and saves it. */

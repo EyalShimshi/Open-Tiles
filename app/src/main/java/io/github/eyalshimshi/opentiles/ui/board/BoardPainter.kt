@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import io.github.eyalshimshi.opentiles.game.Judgement
-import io.github.eyalshimshi.opentiles.game.LANES
+import io.github.eyalshimshi.opentiles.game.MAX_LANES
 import io.github.eyalshimshi.opentiles.ui.theme.BoardColors
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -103,9 +103,10 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
     internal val lit = if (neon) lerp(colors.flash, Color.White, 0.6f) else colors.flash
 
     /** Each lane's tile color, and darker and lighter shades of it. */
-    internal val fill = Array(LANES) { lane -> skin.laneColors?.getOrNull(lane) ?: colors.tile }
-    internal val dark = Array(LANES) { lane -> lerp(fill[lane], Color.Black, 0.35f) }
-    internal val light = Array(LANES) { lane -> lerp(fill[lane], Color.White, 0.45f) }
+    // Up to six lanes (round 11): designs with a color per lane repeat their colors.
+    internal val fill = Array(MAX_LANES) { lane -> skin.laneColors?.let { it.getOrNull(lane % it.size.coerceAtLeast(1)) } ?: colors.tile }
+    internal val dark = Array(MAX_LANES) { lane -> lerp(fill[lane], Color.Black, 0.35f) }
+    internal val light = Array(MAX_LANES) { lane -> lerp(fill[lane], Color.White, 0.45f) }
 
     /** Shapes rebuilt in place while drawing. */
     internal val path = Path()
@@ -131,11 +132,11 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
     /** Gradients from 0 to 1, stretched when drawn: they never need remaking. */
     internal val shine = Brush.verticalGradient(0f to colors.tileTop.copy(alpha = 0.8f), 0.85f to colors.tileTop.copy(alpha = 0f), startY = 0f, endY = 1f)
     internal val glassShine = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.5f), 0.45f to Color.White.copy(alpha = 0f), startY = 0f, endY = 1f)
-    internal val laneGradient = Array(LANES) { lane -> Brush.verticalGradient(0f to colors.tileTop, 1f to fill[lane], startY = 0f, endY = 1f) }
-    internal val keyGradient = Array(LANES) { lane ->
+    internal val laneGradient = Array(MAX_LANES) { lane -> Brush.verticalGradient(0f to colors.tileTop, 1f to fill[lane], startY = 0f, endY = 1f) }
+    internal val keyGradient = Array(MAX_LANES) { lane ->
         Brush.verticalGradient(0f to colors.tileTop, 0.7f to fill[lane], 1f to fill[lane], startY = 0f, endY = 1f)
     }
-    internal val metalGradient = Array(LANES) { lane ->
+    internal val metalGradient = Array(MAX_LANES) { lane ->
         Brush.verticalGradient(
             0f to colors.tileTop,
             0.28f to fill[lane],
@@ -207,14 +208,15 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
 
     /** The lines between lanes. */
     fun DrawScope.drawLaneLines(laneWidth: Float) {
-        for (lane in 1 until LANES) {
+        val lanes = (size.width / laneWidth).roundToInt()
+        for (lane in 1 until lanes) {
             drawLine(colors.laneLine, Offset(lane * laneWidth, 0f), Offset(lane * laneWidth, size.height), strokeWidth = thin)
         }
     }
 
     /** A tile waiting to be hit. [seed] (the tile's index) varies rough edges from tile to tile. */
     fun DrawScope.drawTile(lane: Int, left: Float, top: Float, width: Float, height: Float, seed: Int = lane) {
-        paintTile(this@BoardPainter, lane.coerceIn(0, LANES - 1), left, top, width, height, seed, glow = true)
+        paintTile(this@BoardPainter, lane.coerceIn(0, MAX_LANES - 1), left, top, width, height, seed, glow = true)
     }
 
     /**
@@ -255,7 +257,7 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
         rounded: Boolean = true,
         closeIn: Boolean = !rounded,
     ) {
-        paintLongTile(this@BoardPainter, lane.coerceIn(0, LANES - 1), left, top, bottom, width, headTop, lineY, rowHeight, state, effects, seed, lead, rounded, closeIn)
+        paintLongTile(this@BoardPainter, lane.coerceIn(0, MAX_LANES - 1), left, top, bottom, width, headTop, lineY, rowHeight, state, effects, seed, lead, rounded, closeIn)
     }
 
     /** A long tile held to its end, flashing as a whole ([alpha] fading from about 1); [rounded] as in [drawLongTile]. */
@@ -286,8 +288,8 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
         paintSlideLink(
             this@BoardPainter,
             look,
-            fromLane.coerceIn(0, LANES - 1),
-            toLane.coerceIn(0, LANES - 1),
+            fromLane.coerceIn(0, MAX_LANES - 1),
+            toLane.coerceIn(0, MAX_LANES - 1),
             slideTop,
             slideBottom,
             laneWidth,
@@ -301,7 +303,7 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
 
     /** Round 7's looks mark the slide tile itself (chevrons, the long tile's colors, a target); [direction] 1: the finger slides in rightward. */
     fun DrawScope.drawSlideMark(look: SlideLook, left: Float, top: Float, width: Float, height: Float, direction: Float, lane: Int) {
-        paintSlideMark(this@BoardPainter, left, top, width, height, direction, look, lane.coerceIn(0, LANES - 1))
+        paintSlideMark(this@BoardPainter, left, top, width, height, direction, look, lane.coerceIn(0, MAX_LANES - 1))
     }
 
     /**
@@ -360,7 +362,7 @@ class BoardPainter(val skin: BoardSkin, density: Float) {
         laneWidth: Float,
         seed: Int,
         particles: Boolean,
-    ): Int = paintStrike(this@BoardPainter, kind, judgement, ageMs, lane.coerceIn(0, LANES - 1), left, top, right, bottom, fingerX, fingerY, laneWidth, seed, particles)
+    ): Int = paintStrike(this@BoardPainter, kind, judgement, ageMs, lane.coerceIn(0, MAX_LANES - 1), left, top, right, bottom, fingerX, fingerY, laneWidth, seed, particles)
 
     /** Where a held long tile meets the line, throbbing with [beatPhase] (0 on the beat, to 1). */
     fun DrawScope.drawHoldContact(centerX: Float, centerY: Float, laneWidth: Float, beatPhase: Float) {

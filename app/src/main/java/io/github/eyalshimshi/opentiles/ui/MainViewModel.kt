@@ -6,11 +6,13 @@ import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.eyalshimshi.opentiles.CrashReporter
-import io.github.eyalshimshi.opentiles.OpenTilesApplication
-import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.analysis.ChartTuning
 import io.github.eyalshimshi.opentiles.analysis.LevelTunings
+import io.github.eyalshimshi.opentiles.CrashReporter
+import io.github.eyalshimshi.opentiles.data.Album
+import io.github.eyalshimshi.opentiles.data.AlbumKind
+import io.github.eyalshimshi.opentiles.data.AlbumSuggestion
+import io.github.eyalshimshi.opentiles.data.AlbumSuggestions
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.data.AppUpdates
 import io.github.eyalshimshi.opentiles.data.FoundSong
@@ -22,28 +24,34 @@ import io.github.eyalshimshi.opentiles.data.UpdateRules
 import io.github.eyalshimshi.opentiles.game.BeatClock
 import io.github.eyalshimshi.opentiles.game.Chart
 import io.github.eyalshimshi.opentiles.game.Difficulty
+import io.github.eyalshimshi.opentiles.game.factsOf
 import io.github.eyalshimshi.opentiles.game.GameResult
 import io.github.eyalshimshi.opentiles.game.Level
+import io.github.eyalshimshi.opentiles.game.LevelFacts
+import io.github.eyalshimshi.opentiles.game.Modifiers
 import io.github.eyalshimshi.opentiles.game.Sheet
 import io.github.eyalshimshi.opentiles.game.SheetMaker
 import io.github.eyalshimshi.opentiles.game.Take
+import io.github.eyalshimshi.opentiles.OpenTilesApplication
 import io.github.eyalshimshi.opentiles.play.GameController
 import io.github.eyalshimshi.opentiles.play.StudioController
 import io.github.eyalshimshi.opentiles.play.Xray
+import io.github.eyalshimshi.opentiles.R
 import io.github.eyalshimshi.opentiles.ui.board.SlideLook
+import io.github.eyalshimshi.opentiles.ui.screens.AlbumEdit
+import java.io.File
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 sealed interface Screen {
     data object Home : Screen
@@ -91,6 +99,86 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         container.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val songs: StateFlow<List<Song>?> = library.songs
     val progress: StateFlow<Map<String, Int>> = library.progress
+
+    /** The albums (round 11), the built-in ones first. */
+    val albums: StateFlow<List<Album>?> = library.albums
+
+    private val albumState = MutableStateFlow(Album.STARTER_ID)
+
+    /** The album shown on Home. */
+    val album: StateFlow<String> = albumState.asStateFlow()
+
+    /** Albums to offer from the songs' own tags (round 11). */
+    val suggestions: StateFlow<List<AlbumSuggestion>> = combine(library.songs, library.albums, settings) { songs, albums, current ->
+        if (songs == null || albums == null) emptyList() else AlbumSuggestions.of(songs, albums, current?.dismissedAlbumTags.orEmpty())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Where songs found in the music scanner, or picked there from the files, go. */
+    private var scanAlbum: String = Album.CUSTOM_ID
+
+    private val openSongState = MutableStateFlow<String?>(null)
+
+    /** The song whose panel is open on Home, if any; it stays open through a game, as in Beat Saber. */
+    val openSong: StateFlow<String?> = openSongState.asStateFlow()
+
+    fun chooseAlbum(id: String) {
+        albumState.value = id
+    }
+
+    fun openSong(song: Song) {
+        openSongState.value = song.id
+    }
+
+    fun closeSong() {
+        openSongState.value = null
+    }
+
+    /** Saves the album editor's work: a new album (no id yet) or changes to one. */
+    fun saveAlbum(edit: AlbumEdit) {
+        val album = edit.album
+        if (album.id.isEmpty()) {
+            albumState.value = library.createAlbum(album.name.orEmpty(), album.color, album.emoji, coverUri = edit.photo)
+        } else {
+            library.updateAlbum(album, edit.photo, edit.removeCover)
+        }
+    }
+
+    fun removeAlbum(album: Album) {
+        library.removeAlbum(album)
+        if (albumState.value == album.id) albumState.value = Album.CUSTOM_ID
+    }
+
+    fun moveSong(song: Song, albumId: String) = library.moveSongs(listOf(song.id), albumId)
+
+    /** Makes the album offered (or moves its songs into the one there is). */
+    fun acceptSuggestion(suggestion: AlbumSuggestion) {
+        val ids = suggestion.songs.map { it.id }
+        val existing = suggestion.existing
+        albumState.value = if (existing != null) {
+            library.moveSongs(ids, existing.id)
+            existing.id
+        } else {
+            val colors = NeonColor.entries
+            library.createAlbum(
+                name = suggestion.name,
+                color = colors[Math.floorMod(suggestion.tag.hashCode(), colors.size)].argb,
+                emoji = null,
+                coverFromSong = suggestion.songs.firstOrNull { it.hasArtwork }?.id,
+                songIds = ids,
+                fromTag = suggestion.tag,
+            )
+        }
+    }
+
+    fun dismissSuggestion(suggestion: AlbumSuggestion) = container.settings.dismissAlbumTag(suggestion.tag)
+
+    fun coverFile(album: Album): File? = if (album.hasCover) library.coverFile(album.id) else null
+
+    /** What each level of [song] holds, for its panel; null while its tiles aren't made. */
+    suspend fun factsOf(song: Song): Map<Difficulty, LevelFacts>? {
+        val chart = container.loadChart(song.id) ?: return null
+        return withContext(Dispatchers.Default) { Difficulty.entries.associateWith { factsOf(chart.level(it), chart.beats) } }
+    }
 
     private val screenState = MutableStateFlow<Screen>(Screen.Home)
     val screen: StateFlow<Screen> = screenState.asStateFlow()
@@ -145,10 +233,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Where a Watch demo returns to (Tile Lab, or home). */
     private var demoReturn: Screen = Screen.Home
 
-    /** Song files picked in the app: the files stay where they are. */
+    /** Song files picked in the app (in the music scanner, round 11): the files stay where they are; they go to the scanner's album. */
     fun addSongs(uris: List<Uri>) {
-        uris.forEach(library::add)
+        val target = scanAlbum
+        uris.forEach { library.add(it, target) }
+        if (uris.isNotEmpty()) albumState.value = target
         if (uris.size > 1) show(R.string.message_adding_songs)
+        if (screenState.value == Screen.Scan) goHome()
+    }
+
+    /** Which album the music scanner adds to: the one it was opened from. */
+    fun scanInto(album: Album) {
+        scanAlbum = if (album.kind == AlbumKind.STARTER) Album.CUSTOM_ID else album.id
     }
 
     /** Opens the music scanner (the read-audio permission was just granted, or was already). */
@@ -188,20 +284,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         show(R.string.message_adding_shared)
     }
 
-    fun removeSong(song: Song) = library.remove(song)
+    fun removeSong(song: Song) {
+        if (openSongState.value == song.id) openSongState.value = null
+        library.remove(song)
+    }
 
     fun remakeTiles(song: Song) = library.analyze(song)
 
     fun artworkFile(song: Song) = library.artworkFile(song)
 
-    /** Plays [song] at the chosen difficulty: one tap from the list to the game. [demo] lets it play itself. */
-    fun play(song: Song, demo: Boolean = false) {
+    /** Plays [song] at [difficulty] (the one last chosen by default, which it becomes) with the modifiers chosen. [demo] lets it play itself. */
+    fun play(song: Song, difficulty: Difficulty? = null, demo: Boolean = false) {
         demoReturn = if (screenState.value == Screen.Lab) Screen.Lab else Screen.Home
+        val level = difficulty ?: settings.value?.difficulty ?: Difficulty.NORMAL
+        if (difficulty != null) container.settings.setDifficulty(difficulty)
         withChart(song) { chart ->
-            val difficulty = settings.value?.difficulty ?: Difficulty.NORMAL
-            startGame(song, chart, Sheet.Made(difficulty), chart.level(difficulty), demo)
+            startGame(song, chart, Sheet.Made(level), chart.level(level), demo)
         }
     }
+
+    fun setModifiers(value: Modifiers) = container.settings.setModifiers(value)
+    fun setAdvanced(value: Boolean) = container.settings.setAdvanced(value)
+    fun setTickVolume(value: Int) = container.settings.setTickVolume(value)
+    fun setPauseAtBottom(value: Boolean) = container.settings.setPauseAtBottom(value)
 
     /** Plays the player's own sheet of [song]: [take], or else the newest Tap Studio recording. */
     fun playSheet(song: Song, take: Take? = null) {
@@ -240,7 +345,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         // The library may have newer best scores than the screen's copy.
         val latest = songs.value?.firstOrNull { it.id == song.id } ?: song
-        if (sheet is Sheet.Mine) playSheet(latest) else play(latest)
+        if (sheet is Sheet.Mine) playSheet(latest) else play(latest, (sheet as? Sheet.Made)?.difficulty)
     }
 
     /** Makes a file of the Tap Studio recordings of [song], or of every song, to share. */
@@ -413,7 +518,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setDifficulty(value: Difficulty) = container.settings.setDifficulty(value)
     fun setNeonColor(value: NeonColor) = container.settings.setNeonColor(value)
     fun setDesign(id: String) = container.settings.setDesign(id)
-    fun setClassic(value: Boolean) = container.settings.setClassic(value)
+
     fun setSpeed(value: TileSpeed) = container.settings.setSpeed(value)
     fun setOffset(value: Int) = container.settings.setOffset(value)
     fun setEffects(value: Boolean) = container.settings.setEffects(value)
@@ -421,9 +526,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setEvenVolume(value: Boolean) = container.settings.setEvenVolume(value)
     fun setVolume(value: Int) = container.settings.setVolume(value)
     fun setXray(value: Boolean) = container.settings.setXray(value)
-    fun setLives(value: Int) = container.settings.setLives(value)
 
-    fun setAccuracy(value: Int) = container.settings.setAccuracy(value)
 
     fun setFollowTaps(value: Boolean) = container.settings.setFollowTaps(value)
 
@@ -493,6 +596,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             level = level,
             settings = current,
             demo = demo,
+            // The player's own sheet is played as recorded.
+            chosen = if (sheet is Sheet.Made) current.modifiers else Modifiers.NONE,
             haptics = container.haptics,
             scope = viewModelScope,
             onFinish = { result -> onFinished(song, sheet, result, demo) },

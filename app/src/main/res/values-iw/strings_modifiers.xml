@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="modifiers_title">שינויי משחק</string>
+    <string name="modifiers_button">שינויי משחק %1$d · %2$d%%</string>
+    <string name="modifiers_total_label">ניקוד</string>
+    <string name="modifiers_max_rank">דירוג מרבי</string>
+    <string name="modifiers_hint">הקשה מפעילה שינוי. שינויים קשים מעלים את הניקוד; קלים מורידים אותו ומגבילים את הדירוג.</string>
+    <string name="modifiers_clear">ניקוי</string>
+    <string name="modifiers_done">סיום</string>
+    <string name="modifiers_total">ניקוד \u2068%1$d%%\u2069</string>
+    <string name="modifier_no_score">בלי ניקוד</string>
+
+    <string name="modifier_no_fail">בלי פסילה</string>
+    <string name="modifier_no_fail_about">השיר ממשיך עד הסוף גם כשפס הבריאות נגמר; אז הניקוד יורד בחצי.</string>
+    <string name="modifier_one_life">חיים אחד</string>
+    <string name="modifier_one_life_about">כמו ב-Piano Tiles: קודם האריחים הנמוכים, והטעות הראשונה מסיימת את המשחק.</string>
+    <string name="modifier_four_lives">ארבעה חיים</string>
+    <string name="modifier_four_lives_about">כמו חיים אחד, עם ארבע טעויות.</string>
+    <string name="modifier_zen">זן</string>
+    <string name="modifier_zen_about">פשוט לנגן: בלי פסילה, בלי אריחים אדומים, בלי רטט על טעויות ובלי ניקוד.</string>
+    <string name="modifier_slower">לאט יותר</string>
+    <string name="modifier_slower_about" formatted="false">השיר במהירות 85% (וקצת נמוך יותר).</string>
+    <string name="modifier_faster">מהר יותר</string>
+    <string name="modifier_faster_about" formatted="false">השיר במהירות 120% (וקצת גבוה יותר).</string>
+    <string name="modifier_super_fast">מהיר במיוחד</string>
+    <string name="modifier_super_fast_about" formatted="false">השיר במהירות 140%. להחזיק חזק.</string>
+    <string name="modifier_no_long">בלי ארוכים</string>
+    <string name="modifier_no_long_about">אריחים ארוכים הופכים לאריחי הקשה.</string>
+    <string name="modifier_no_slides">בלי החלקות</string>
+    <string name="modifier_no_slides_about">החלקות הופכות לאריחי הקשה.</string>
+    <string name="modifier_no_doubles">בלי כפולים</string>
+    <string name="modifier_no_doubles_about">אף פעם לא שני אריחים בבת אחת.</string>
+    <string name="modifier_ghost">רוח רפאים</string>
+    <string name="modifier_ghost_about">האריחים נעלמים לפני שהם מגיעים לקו: מנגנים לפי השמיעה.</string>
+    <string name="modifier_sudden">פתאומי</string>
+    <string name="modifier_sudden_about">האריחים מופיעים מאוחר, באמצע הלוח.</string>
+    <string name="modifier_strict">קפדני</string>
+    <string name="modifier_strict_about" formatted="false">דיוק 100%: רק אצבע על האריח פוגעת בו, והתזמון צפוף.</string>
+    <string name="modifier_relaxed">רגוע</string>
+    <string name="modifier_relaxed_about" formatted="false">דיוק 0%: הקשה ליד אריח, קצת מוקדם או מאוחר, עדיין פוגעת בו, והקשה על לוח ריק אינה טעות.</string>
+    <string name="modifier_random">אקראי</string>
+    <string name="modifier_random_about">הנתיבים מתערבבים אחרת בכל משחק.</string>
+    <string name="modifier_one_hand">יד אחת</string>
+    <string name="modifier_one_hand_about">שני נתיבים, ליד אחת.</string>
+    <string name="modifier_five_lanes">חמישה נתיבים</string>
+    <string name="modifier_five_lanes_about">חמישה נתיבים, ליותר אצבעות.</string>
+    <string name="modifier_six_lanes">שישה נתיבים</string>
+    <string name="modifier_six_lanes_about">שישה נתיבים, לשתי הידיים.</string>
+
+    <string name="game_multiplier">מכפיל פי %1$d</string>
+    <string name="game_health">בריאות %1$d%%</string>
+    <string name="game_failed_health">ניקוד: %1$d. פס הבריאות נגמר. עם \"בלי פסילה\" (בשינויי משחק) השיר ממשיך.</string>
+    <string name="results_no_fail_failed">פס הבריאות נגמר: עם \"בלי פסילה\" הניקוד יורד בחצי.</string>
+    <string name="results_rank_description">דירוג %1$s</string>
+    <string name="percent_one_decimal">%1$.1f%%</string>
+</resources>

@@ -5,43 +5,35 @@
     <string name="share_label">Play in Open Tiles</string>
 
     <!-- Home -->
-    <string name="home_songs">Songs</string>
-    <string name="action_add_song">Add a song</string>
     <string name="action_find_songs">Find songs on this phone</string>
     <string name="scan_title">Songs on this phone</string>
     <string name="scan_looking">Looking for songs…</string>
-    <string name="scan_none">No songs found. Music files stored on this phone show up here; songs elsewhere can be added with Add a song.</string>
+    <string name="scan_none">No songs found. Music files stored on this phone show up here; for a song elsewhere, pick its file.</string>
     <string name="scan_denied">To list the songs on this phone, Open Tiles needs permission to read its music. It only reads songs you add, and nothing leaves the phone.</string>
     <string name="action_allow">Allow access</string>
     <string name="scan_search">Search</string>
     <string name="scan_select_all">Select all</string>
     <string name="scan_added">In your songs</string>
     <string name="action_add_selected">Add selected (%1$d)</string>
-    <string name="invite_title">Play your own music</string>
-    <string name="invite_body">Pick a song file on your phone, such as an MP3, or share one to Open Tiles from another app. Open Tiles listens to the whole song to find its beat and melody, which takes up to a few minutes. Nothing leaves your phone.</string>
     <string name="song_making_tiles">Making tiles… %1$d%%</string>
     <string name="song_problem_missing">Can\'t find this file. It may have been moved or deleted.</string>
     <string name="song_problem_unsupported">Can\'t read this file. Try another song.</string>
     <string name="song_problem_too_short">Too short for tiles: songs need at least 10 seconds.</string>
     <string name="message_still_making">Tiles for this song are still being made</string>
     <string name="message_adding_shared">Adding the song and making its tiles</string>
-    <string name="stars_description">%1$d of 3 stars</string>
     <string name="action_play">Play</string>
     <string name="action_demo">Watch demo</string>
     <string name="action_song_details">Song details</string>
-    <string name="song_facts">%1$d BPM · tiles made in %2$s s</string>
-    <string name="best_score">Best %1$d</string>
     <string name="action_remake_tiles">Make tiles again</string>
     <string name="action_remove_song">Remove from Open Tiles</string>
     <string name="difficulty_easy">Easy</string>
     <string name="difficulty_normal">Normal</string>
     <string name="difficulty_hard">Hard</string>
-    <string name="difficulty_hardest">Hardest</string>
+    <string name="difficulty_hardest">Expert</string>
     <string name="message_adding_songs">Adding the songs and making their tiles, one at a time</string>
     <string name="message_no_sheet">No sheet of yours for this song yet: record one in Tap Studio</string>
     <string name="message_no_sheets">No Tap Studio sheets yet</string>
     <string name="message_export_failed">Couldn\'t make the file</string>
-    <string name="song_takes">Tap Studio recordings: %1$d</string>
     <string name="action_studio">Tap Studio</string>
     <string name="action_play_mine">Play my sheet</string>
     <string name="action_share_taps">Share my taps</string>
@@ -57,7 +49,7 @@
     <string name="game_paused">Paused</string>
     <string name="game_failed_missed">A tile got away</string>
     <string name="game_failed_wrong_tile">No tile there</string>
-    <string name="game_failed_score">Score: %1$d. With one life, Classic mode ends at the first mistake: add lives, or turn it off, in Settings to play on.</string>
+    <string name="game_failed_score">Score: %1$d. With One life, the first mistake ends the game: choose another modifier to play on.</string>
     <string name="game_error_title">Can\'t play this song</string>
     <string name="game_error_body">The file may have been moved, or Android can\'t play its format.</string>
     <string name="game_failed_lives">Score: %1$d. No lives left.</string>
@@ -118,7 +110,6 @@
     <string name="lab_how_many">How many</string>
     <string name="lab_density">Tiles</string>
     <string name="lab_density_summary">How busy every level is (each level is brought to its own number of tiles per second).</string>
-    <string name="level_rating">%1$s  %2$.1f notes a second</string>
     <string name="lab_song_shape">Build-ups and climax</string>
     <string name="lab_song_shape_summary">How much the song\'s parts shape the tiles: calmer intros and breaks, rising build-ups, fuller drops and climax.</string>
     <string name="lab_even_levels">Same level, same effort</string>
@@ -174,14 +165,11 @@
     <string name="action_play_again">Play again</string>
     <string name="action_choose_song">Choose another song</string>
     <string name="action_calibrate">Calibrate timing</string>
-    <string name="action_calibrate_now">Calibrate timing (%1$s)</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="action_back">Back</string>
     <string name="settings_game">Game</string>
-    <string name="settings_classic">Classic mode</string>
-    <string name="settings_classic_summary">Plays like Piano Tiles: tap the lowest tile first. A tile that gets away, or a tap on the empty board, costs a life; with one life, as in the original, it ends the game.</string>
     <string name="settings_speed">Tile speed</string>
     <string name="settings_speed_summary">Slower shows more rows at once; faster makes tiles bigger and quicker.</string>
     <string name="speed_slower">Slower</string>
@@ -195,14 +183,6 @@
     <string name="settings_volume">Game volume</string>
     <string name="settings_vibration">Vibrate on hits</string>
     <string name="settings_vibration_summary">A light tick on every tile you hit; a heavier one on mistakes.</string>
-    <string name="settings_lives">Lives</string>
-    <string name="settings_lives_summary">Each mistake costs one; the game ends when none are left. 1 is the original rule.</string>
-    <string name="settings_accuracy">Precision</string>
-    <string name="settings_accuracy_forgiving">Forgiving: a tap near a tile, or a little off in time, still hits it, and taps on the empty board a little early are forgiven.</string>
-    <string name="settings_accuracy_summary">Higher: taps must be closer to the tile\'s time. Below 50%, taps a little early on the empty board are forgiven.</string>
-    <string name="settings_accuracy_lava">The floor is lava: every tap that hits no tile is a mistake. Higher: taps must be closer to the tile\'s time. From 90%, letting go of a long tile early is a mistake too.</string>
-    <string name="settings_accuracy_strict">Strict: every tap that hits no tile is a mistake, and so is letting go of a long tile early. Taps must be close to the tile\'s time.</string>
-    <string name="settings_accuracy_exact">Exact: only a finger on the tile hits it, the timing is strict, and every other tap is a mistake.</string>
     <string name="settings_lab_summary">Every rule of the tile maker on a slider, tried out on a song.</string>
     <string name="settings_lab_changed">Your own tuning is on.</string>    <string name="settings_timing">Timing</string>
     <string name="settings_offset">Timing offset</string>
@@ -223,7 +203,7 @@
     <string name="settings_tuning">Tuning</string>
     <string name="settings_share_sheets">Share my Tap Studio sheets</string>
     <string name="settings_share_sheets_summary">Songs recorded: %1$d. One file with your taps and what Open Tiles made of each song, to help tune the tile maker. You choose where it goes.</string>
-    <string name="settings_share_sheets_none">Record a song in Tap Studio first: long-press a song.</string>    <string name="settings_about">About</string>
+    <string name="settings_share_sheets_none">Record a song in Tap Studio first (in its panel).</string>    <string name="settings_about">About</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_privacy">No internet, and no permissions unless you use Find songs: your songs never leave your phone.</string>
     <string name="about_source">Source code</string>

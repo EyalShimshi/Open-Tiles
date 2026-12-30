@@ -46,7 +46,7 @@ class GameSessionTest {
         assertEquals(Judgement.GREAT, session.press(1, 2, 1410.0)?.judgement)
         assertNull("too early to count by time, and the finger isn't on it", session.press(3, 3, 3000.0))
         assertEquals(Judgement.GOOD, session.press(3, 4, 3330.0)?.judgement)
-        assertEquals("3 + 2 + 1 points", 6, session.score)
+        assertEquals("115 + 105 points, then 80 at x2 from the third hit in a row", 115 + 105 + 2 * 80, session.score)
         assertEquals(3, session.combo)
     }
 
@@ -261,13 +261,13 @@ class GameSessionTest {
         assertTrue(held.isHolding(0))
         held.update(2000.0)
         assertFalse(held.isHolding(0))
-        assertEquals("3 for the tile, 1 for each of the 4 rows held", 7, held.score)
+        assertEquals("115 for the tile, 20 for each of the 4 rows held", 115 + 4 * 20, held.score)
 
         val letGo = session(classic = false, of = hold)
         letGo.press(0, 7, 1000.0)
         letGo.release(7, 1400.0)
         assertTrue(letGo.isBroken(0))
-        assertEquals(3, letGo.score)
+        assertEquals(115, letGo.score)
     }
 
     @Test
@@ -314,7 +314,7 @@ class GameSessionTest {
         assertTrue(moved.isHolding(0))
         assertEquals("sliding into the slide tile's lane at its time hits it", Judgement.PERFECT, moved.move(7, 1, 1490.0, touchBeat = 2.98)?.judgement)
         assertFalse("and ends the long tile, held to its end", moved.isHolding(0) || moved.isBroken(0))
-        assertEquals("3 for the long tile, 2 for its rows, 3 for the slide", 8, moved.score)
+        assertEquals("115 for the long tile, 20 for each of its 2 rows, 115 for the slide", 115 + 2 * 20 + 115, moved.score)
 
         val late = session(classic = false, of = slide)
         late.press(0, 7, 1000.0, touchBeat = 2.0)
@@ -325,7 +325,7 @@ class GameSessionTest {
         tapped.press(0, 7, 1000.0, touchBeat = 2.0)
         tapped.release(7, 1460.0)
         assertEquals("the slide tile can be tapped too", Judgement.GREAT, tapped.press(1, 8, 1580.0, touchBeat = 3.15)?.judgement)
-        assertEquals(8 - 1, tapped.score)
+        assertEquals("80 ms late: 109 points", 115 + 2 * 20 + 109, tapped.score)
 
         val broken = session(classic = false, of = slide)
         broken.press(0, 7, 1000.0, touchBeat = 2.0)
@@ -358,7 +358,7 @@ class GameSessionTest {
         val result = session.result()
         assertNull(session.failure)
         assertEquals(4, result.perfect)
-        assertEquals("four perfect tiles and a 3-row hold", 15, result.score)
+        assertEquals("four perfect tiles and a 3-row hold, x2 from the third tile", 115 + 115 + 2 * (115 + 3 * 20) + 2 * 115, result.score)
         assertEquals(1.0, result.accuracy, 1e-9)
         assertEquals(0, result.meanOffsetMs)
         assertTrue(result.completed)

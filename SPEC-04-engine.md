@@ -1,4 +1,4 @@
-# SPEC-04 — Tile engine (chart version 10)
+# SPEC-04 — Tile engine (chart version 11)
 
 [← Spec index](SPEC.md) · Plain-language version: [HOW-IT-WORKS.md](HOW-IT-WORKS.md)
 
@@ -6,10 +6,10 @@ How a song becomes charts. Code: `app/src/main/java/io/github/eyalshimshi/openti
 Android side (decoding) is `audio/SongAnalyzer.kt`; the model export is `tools/beat_model/`.
 
 Version 2 replaces v1's engine after the owner found v0.1's beat wrong and its tiles of mixed
-lengths (D-21…D-27). `ChartGenerator.VERSION` is 10 (2: build 3; 3: build 4, before holds could
+lengths (D-21…D-27). `ChartGenerator.VERSION` is 11 (2: build 3; 3: build 4, before holds could
 ring over drums; 4: build 5, before lanes after a hold were freed; 5: builds 6–7, before Hardest
 and the floor on Hard; 6: up to build 10; 7: build 11, before even levels, song parts and
-slides; 8: builds 12–13, before the harder scale and the speed profile; 9: builds 15–17, at ±10%), so
+slides; 8: builds 12–13, before the harder scale and the speed profile; 9: builds 15–17, at ±10%; 10: builds 18–27, before the play span, §7.10), so
 older charts are remade on the first launch. Every rule below can be
 scaled in Tile Lab (§12); the numbers here are its defaults.
 
@@ -119,10 +119,10 @@ The unit tests compare against the original Python code on a synthetic 40 s band
    else 4, and the downbeat phase is the most common beat index modulo that. Without downbeats
    (fallback tracker): 4/4, phase by bass onsets.
 
-The tracker's own beats are kept with the song's analysis (`SongSounds`, file version 2), and the
-grid is made again from them whenever the analysis is read: a better grid builder reaches every
-song without decoding it again. Files of version 1 (before round 5) have no tracker beats, so those
-songs are analyzed again once.
+The tracker's own beats are kept with the song's analysis (`SongSounds`, file version 3, with the
+model's beat logits since chart version 11), and the grid is made again from them whenever the
+analysis is read: a better grid builder reaches every song without decoding it again. Files of
+versions 1 and 2 have no tracker beats or no logits, so those songs are analyzed again once.
 
 ## 6. Sounds between the beats
 
@@ -359,11 +359,40 @@ X-ray shows the parts with their roles, the bar intensity and why each tile is t
   tad annoying"). Without slides (Easy), a long tile that would end right at the next tile ends a
   row earlier if it stays two rows long; so does one ending right at a double.
 
-### 7.10 The song's start and end
+### 7.10 The song's start and end: the play span (version 11)
+
+`PlaySpanFinder` (`analysis/PlaySpan.kt`, round 11, D-103) finds the part of the song worth
+playing, `playFromMs` to `playToMs` in the chart; the game starts the song there and its progress
+bar covers it.
+
+- **The music's first and last notes:** onsets of strength 0.1 or more whose loudest nearby frame
+  is within 30 dB (first) or 25 dB (last) of the song's loud level (its 95th-percentile frame);
+  the last may not be an echo, 15 dB under a note up to 1.5 s before it.
+- **`playFrom`** is 0.75 s before the first note; **`playTo`** is where the smoothed level has
+  fallen 35 dB under the loud level, 0.5 to 2 s after the last note.
+- **Not music, at the edges only, and only with the beat model's evidence.** A beat is music when
+  the model hears a beat in it (logit 0.5 or more) in tonal sound (60% of its pitch frames hold a
+  clear new note), or when its attacks repeat a beat or two later (onset correlation 0.3 or more
+  over 6 beats). *Talk or noise* before the music (or after it, the same way in reverse): at least
+  2 s, at most 20% music beats, 1.5 attacks a second or more; the music starts at the first music
+  beat where 30% of the next 8 sounding beats are music. *A jingle:* at most 8 s of sound set apart
+  by 0.5 s at least 30 dB under the loud level, with 3 attacks of 0.5 or more and no rhythm; before
+  the song with no beat at all, after it with no strong one (40% of the median logit: the model
+  hears the song's beat faintly carry on). Edges are searched within 90 s or 40% of the song, and
+  at most 40% of it is ever left out; quiet and ambient intros with few attacks stay, and so does
+  anything with a pulse. With the built-in tracker (no model) only silence and fades are trimmed.
+- **No tiles outside it:** tile places lie only between the first and last notes (±0.06 s), bars
+  count from the one the music starts in, and long tiles end by `playTo`. Before version 11 the
+  grid ran to the end of the file and a bar counted as sounding within 40 dB of the loud level, so
+  reverb tails and fade-outs got anchor tiles and Hard's and Hardest's fill (up to 8.5 s after the
+  music on a fading chord); the play span removes the cause, not the tiles afterwards.
 
 The first tile is where the music starts (the anchor, §7.3). The **last tile** becomes a long
-tile when its sound rings on (at least a beat and two rows, at most 4 beats, whole rows), as
-Magic Tiles 3 ends its songs (§14).
+tile when its sound rings on (at least a beat and two rows, at most 4 beats, whole rows, ending by
+`playTo`), as Magic Tiles 3 ends its songs (§14).
+
+Detection is local only: no online segment lists (such as SponsorBlock's) are looked up, so nothing
+about the player's songs leaves the phone (D-103).
 
 ### 7.11 The board's speed through the song (round 6)
 
@@ -402,6 +431,8 @@ at the first climax and ended at 1.06; at ± 20% (round 7) the same shape spans 
   halfway between beats 12 and 13); `hold`: beats held (absent for taps); `tileBeats`: the row.
 - The game converts beat positions to time with `BeatClock` (linear between beats) and scrolls the
   board along the grid (SPEC-03 §5).
+- `playFromMs`, `playToMs` (version 11, §7.10): the part of the song that is played; 0 in older
+  charts (the whole song).
 - **`version` is `ChartGenerator.VERSION`.** Raise it whenever charts change (D-19).
 
 ## 9. Evaluation

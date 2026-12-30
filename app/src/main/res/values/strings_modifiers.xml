@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Round 11: modifiers, scoring and ranks. -->
+    <string name="modifiers_title">Modifiers</string>
+    <string name="modifiers_button">Modifiers %1$d · %2$d%%</string>
+    <string name="modifiers_total_label">Score</string>
+    <string name="modifiers_max_rank">Best rank</string>
+    <string name="modifiers_hint">Tap a modifier to turn it on. Harder ones raise the score; easier ones lower it, and cap the rank.</string>
+    <string name="modifiers_clear">Clear</string>
+    <string name="modifiers_done">Done</string>
+    <string name="modifiers_total">Score %1$d%%</string>
+    <string name="modifier_no_score">No score</string>
+
+    <string name="modifier_no_fail">No fail</string>
+    <string name="modifier_no_fail_about">The song plays to its end even when the health bar runs out; the score is then halved.</string>
+    <string name="modifier_one_life">One life</string>
+    <string name="modifier_one_life_about">As in Piano Tiles: the lowest tiles first, and the first mistake ends the game.</string>
+    <string name="modifier_four_lives">Four lives</string>
+    <string name="modifier_four_lives_about">As One life, with four mistakes.</string>
+    <string name="modifier_zen">Zen</string>
+    <string name="modifier_zen_about">Just play: no failing, no red tiles, no buzz on mistakes, and no score.</string>
+    <string name="modifier_slower">Slower</string>
+    <string name="modifier_slower_about" formatted="false">The song at 85% speed (and a little lower).</string>
+    <string name="modifier_faster">Faster</string>
+    <string name="modifier_faster_about" formatted="false">The song at 120% speed (and a little higher).</string>
+    <string name="modifier_super_fast">Super fast</string>
+    <string name="modifier_super_fast_about" formatted="false">The song at 140% speed. Hold on.</string>
+    <string name="modifier_no_long">No long tiles</string>
+    <string name="modifier_no_long_about">Long tiles become tap tiles.</string>
+    <string name="modifier_no_slides">No slides</string>
+    <string name="modifier_no_slides_about">Slides become tap tiles.</string>
+    <string name="modifier_no_doubles">No doubles</string>
+    <string name="modifier_no_doubles_about">Never two tiles at once.</string>
+    <string name="modifier_ghost">Ghost</string>
+    <string name="modifier_ghost_about">Tiles fade away before they reach the line: play by ear.</string>
+    <string name="modifier_sudden">Sudden</string>
+    <string name="modifier_sudden_about">Tiles show up late, halfway down the board.</string>
+    <string name="modifier_strict">Strict</string>
+    <string name="modifier_strict_about" formatted="false">Precision 100%: only a finger on the tile hits it, and the timing is tight.</string>
+    <string name="modifier_relaxed">Relaxed</string>
+    <string name="modifier_relaxed_about" formatted="false">Precision 0%: a tap near a tile, a little early or late, still hits it, and the empty board is no mistake.</string>
+    <string name="modifier_random">Random</string>
+    <string name="modifier_random_about">The lanes are mixed differently in every game.</string>
+    <string name="modifier_one_hand">One hand</string>
+    <string name="modifier_one_hand_about">Two lanes, for one hand.</string>
+    <string name="modifier_five_lanes">Five lanes</string>
+    <string name="modifier_five_lanes_about">Five lanes, for more fingers.</string>
+    <string name="modifier_six_lanes">Six lanes</string>
+    <string name="modifier_six_lanes_about">Six lanes, for both hands.</string>
+
+    <string name="game_multiplier">Multiplier ×%1$d</string>
+    <string name="game_health">Health %1$d%%</string>
+    <string name="game_failed_health">Score: %1$d. The health bar ran out. With No fail (in Modifiers), the song plays on.</string>
+    <string name="results_no_fail_failed">The health bar ran out: with No fail, the score is halved.</string>
+    <string name="results_rank_description">Rank %1$s</string>
+    <string name="percent_one_decimal">%1$.1f%%</string>
+</resources>

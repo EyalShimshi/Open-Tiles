@@ -3,12 +3,10 @@ package io.github.eyalshimshi.opentiles.ui.components
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathData
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -19,6 +17,7 @@ import kotlin.math.sin
  */
 object AppIcons {
     val Add: ImageVector by lazy { icon("Add", "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z") }
+    val Folder: ImageVector by lazy { icon("Folder", "M2 4h8l2 2h10v14H2V4z") }
     val Close: ImageVector by lazy {
         icon("Close", "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z")
     }
@@ -44,8 +43,6 @@ object AppIcons {
 
     val Settings: ImageVector by lazy { gear() }
     val Watch: ImageVector by lazy { eye() }
-    val Star: ImageVector by lazy { star(filled = true) }
-    val StarOutline: ImageVector by lazy { star(filled = false) }
 
     /** Recording: a sharp-edged dot (an octagon). */
     val Record: ImageVector by lazy { polygons("Record", listOf((0 until 8).map { point(8f, 22.5 + it * 45.0) })) }
@@ -111,29 +108,3 @@ private fun polygons(name: String, shapes: List<List<Pair<Float, Float>>>): Imag
     ).addPath(pathData = path, pathFillType = PathFillType.EvenOdd, fill = SolidColor(Color.Black)).build()
 }
 
-/** A five-pointed star, filled or outlined, in a 24-unit box. */
-private fun star(filled: Boolean): ImageVector {
-    val points = (0 until 10).map { index ->
-        val radius = if (index % 2 == 0) 9.5f else 4f
-        val angle = -PI / 2 + index * PI / 5
-        Pair(12f + radius * cos(angle).toFloat(), 12.6f + radius * sin(angle).toFloat())
-    }
-    val path = PathData {
-        moveTo(points[0].first, points[0].second)
-        for (point in points.drop(1)) lineTo(point.first, point.second)
-        close()
-    }
-    return ImageVector.Builder(
-        name = if (filled) "Star" else "StarOutline",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).addPath(
-        pathData = path,
-        fill = if (filled) SolidColor(Color.Black) else null,
-        stroke = if (filled) null else SolidColor(Color.Black),
-        strokeLineWidth = if (filled) 0f else 1.6f,
-        strokeLineJoin = StrokeJoin.Miter,
-    ).build()
-}

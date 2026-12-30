@@ -85,13 +85,15 @@ class SongLibrary(
     fun start() {
         scope.launch {
             val songs = repository.songs.filterNotNull().first()
-            val demo = songs.firstOrNull { it.builtIn }
+            val demo = songs.firstOrNull { it.id == DEMO_ID }
             if (demo == null) {
                 addDemo()
             } else if (!File(Uri.parse(demo.uri).path.orEmpty()).exists()) {
                 withContext(Dispatchers.IO) { writeDemo() }
                 analyze(demo)
             }
+            addStarterSongs(songs)
+            readAlbumTags(songs)
             // Tiles made by an older tile maker are made again: in an instant from what the analysis
             // kept, or by a new analysis.
             for (song in songs) {
@@ -164,8 +166,85 @@ class SongLibrary(
         return storage.storageVolumes.none { it.uuid.equals(volume, true) && it.state == Environment.MEDIA_MOUNTED }
     }
 
-    /** Adds the song file the user picked and starts making its tiles. */
-    fun add(uri: Uri) {
+    /** The albums (round 11), the built-in ones first; null until read. */
+    val albums: StateFlow<List<Album>?> get() = repository.albums
+
+    /** Where album [id]'s cover photo is kept. */
+    fun coverFile(id: String): File = repository.coverFile(id)
+
+    /**
+     * Makes an album: [name], [color], and an [emoji] or a cover ([coverUri], a photo from the
+     * gallery, or [coverFromSong], that song's artwork). [songIds] move into it. Returns its id.
+     */
+    fun createAlbum(
+        name: String,
+        color: Int,
+        emoji: String?,
+        coverUri: Uri? = null,
+        coverFromSong: String? = null,
+        songIds: List<String> = emptyList(),
+        fromTag: String? = null,
+    ): String {
+        val id = UUID.randomUUID().toString()
+        scope.launch {
+            val cover = withContext(Dispatchers.IO) { saveCover(id, coverUri, coverFromSong) }
+            val album = Album(id, AlbumKind.USER, name.trim(), color, emoji?.takeIf { !cover }, cover, System.currentTimeMillis(), fromTag)
+            repository.updateAlbums { it + album }
+            if (songIds.isNotEmpty()) repository.updateNow { songs -> songs.map { if (it.id in songIds) it.copy(albumId = id) else it } }
+        }
+        return id
+    }
+
+    /** Changes an album's name, color and emoji, and its cover to the photo at [coverUri] (if any), or none ([removeCover]). */
+    fun updateAlbum(album: Album, coverUri: Uri? = null, removeCover: Boolean = false) {
+        if (!album.editable) return
+        scope.launch {
+            val hasCover = when {
+                coverUri != null -> withContext(Dispatchers.IO) { saveCover(album.id, coverUri, null) }
+                removeCover -> {
+                    withContext(Dispatchers.IO) { repository.coverFile(album.id).delete() }
+                    false
+                }
+                else -> album.hasCover
+            }
+            repository.updateAlbums { albums -> albums.map { if (it.id == album.id) album.copy(hasCover = hasCover) else it } }
+        }
+    }
+
+    /** Removes the player's album; its songs go back to Custom songs. */
+    fun removeAlbum(album: Album) {
+        if (!album.removable) return
+        scope.launch {
+            repository.updateNow { songs -> songs.map { if (it.albumId == album.id) it.copy(albumId = null) else it } }
+            repository.updateAlbums { albums -> albums.filter { it.id != album.id } }
+            withContext(Dispatchers.IO) { repository.coverFile(album.id).delete() }
+        }
+    }
+
+    /** Moves songs to album [albumId] (Custom songs: null). Built-in songs stay where they are. */
+    fun moveSongs(songIds: Collection<String>, albumId: String) {
+        val target = albumId.takeIf { it != Album.CUSTOM_ID && it != Album.STARTER_ID }
+        repository.update { songs -> songs.map { if (it.id in songIds && !it.builtIn) it.copy(albumId = target) else it } }
+    }
+
+    /** Saves album [id]'s cover from a photo or a song's artwork, as a square JPEG; whether there is one. */
+    private fun saveCover(id: String, photo: Uri?, fromSong: String?): Boolean {
+        val bytes = try {
+            when {
+                photo != null -> context.contentResolver.openInputStream(photo)?.use { it.readBytes() }
+                fromSong != null -> repository.artworkFile(fromSong).takeIf { it.exists() }?.readBytes()
+                else -> null
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Can't read the album cover", e)
+            null
+        } ?: return false
+        repository.prepareCoverDirectory()
+        return squareJpeg(bytes, repository.coverFile(id), COVER_SIZE) != null
+    }
+
+    /** Adds the song file the user picked, to album [albumId] (Custom songs by default), and starts making its tiles. */
+    fun add(uri: Uri, albumId: String? = null) {
         scope.launch {
             val songs = repository.songs.filterNotNull().first()
             val existing = songs.firstOrNull { it.uri == uri.toString() }
@@ -190,6 +269,8 @@ class SongLibrary(
                 addedAt = System.currentTimeMillis(),
                 seedColor = metadata.seedColor,
                 hasArtwork = metadata.hasArtwork,
+                albumId = albumId?.takeIf { it != Album.CUSTOM_ID && it != Album.STARTER_ID },
+                albumTag = metadata.album,
             )
             repository.updateNow { listOf(song) + it }
             analyze(song)
@@ -221,6 +302,7 @@ class SongLibrary(
                 seedColor = metadata.seedColor,
                 hasArtwork = metadata.hasArtwork,
                 ownCopy = true,
+                albumTag = metadata.album,
             )
             repository.updateNow { listOf(song) + it }
             analyze(song)
@@ -352,11 +434,16 @@ class SongLibrary(
 
     /** Saves a finished game; returns whether it beat the song's best on that sheet. */
     fun record(song: Song, sheet: Sheet, result: GameResult): Boolean {
-        val previous = song.best[sheet.key]
+        // Zen keeps no score.
+        if (result.rank == null) {
+            repository.updateSong(song.id) { it.copy(lastPlayedAt = System.currentTimeMillis()) }
+            return false
+        }
+        val previous = song.best[sheet.key]?.takeIf { it.current }
         val better = previous == null || result.score > previous.score ||
             (result.score == previous.score && result.accuracy > previous.accuracy)
         repository.updateSong(song.id) {
-            val best = if (better) it.best + (sheet.key to Best(result.score, result.accuracy, result.stars)) else it.best
+            val best = if (better) it.best + (sheet.key to Best(result.score, result.accuracy, result.rank.label, Best.SCALE)) else it.best
             it.copy(best = best, lastPlayedAt = System.currentTimeMillis())
         }
         return better
@@ -394,6 +481,50 @@ class SongLibrary(
         analyze(song)
     }
 
+    /** Songs added before albums (round 11) get their file's album tag once, for album suggestions ("" for none). */
+    private suspend fun readAlbumTags(songs: List<Song>) {
+        val unread = songs.filter { !it.builtIn && it.albumTag == null && it.problem == null }
+        if (unread.isEmpty()) return
+        val tags = withContext(Dispatchers.IO) { unread.associate { it.id to (albumTagOf(Uri.parse(it.uri)) ?: "") } }
+        repository.update { all -> all.map { song -> tags[song.id]?.takeIf { song.albumTag == null }?.let { song.copy(albumTag = it) } ?: song } }
+    }
+
+    private fun albumTagOf(uri: Uri): String? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, uri)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.trim()?.takeIf { it.isNotEmpty() }
+        } catch (e: Exception) {
+            null
+        } finally {
+            try {
+                retriever.release()
+            } catch (e: Exception) {
+                // Nothing to release.
+            }
+        }
+    }
+
+    /** Adds the songs that come with the app (round 11) that aren't in the library yet, and makes their tiles. */
+    private suspend fun addStarterSongs(songs: List<Song>) {
+        val now = System.currentTimeMillis()
+        val added = StarterSongs.ALL.filter { entry -> songs.none { it.id == entry.id } }.mapIndexed { index, entry ->
+            Song(
+                id = entry.id,
+                uri = entry.uri,
+                title = entry.title,
+                artist = entry.artist,
+                durationMs = entry.durationMs,
+                addedAt = now + index,
+                builtIn = true,
+                seedColor = entry.seedColor,
+            )
+        }
+        if (added.isEmpty()) return
+        repository.updateNow { it + added }
+        added.forEach(::analyze)
+    }
+
     private fun writeDemo(): File {
         val file = File(context.filesDir, "demo/ode-to-joy.wav")
         if (!file.exists()) {
@@ -406,7 +537,11 @@ class SongLibrary(
     }
 
     private fun isReadable(uri: Uri): Boolean = try {
-        if (uri.scheme == "file") {
+        val asset = StarterSongs.assetPath(uri)
+        if (asset != null) {
+            context.assets.openFd(asset).close()
+            true
+        } else if (uri.scheme == "file") {
             File(uri.path.orEmpty()).canRead()
         } else {
             context.contentResolver.openAssetFileDescriptor(uri, "r")?.close()
@@ -424,11 +559,13 @@ class SongLibrary(
         val durationMs: Long,
         val seedColor: Int?,
         val hasArtwork: Boolean,
+        val album: String? = null,
     )
 
     private fun readMetadata(uri: Uri, id: String, fallbackName: String? = null): Metadata {
         var title: String? = null
         var artist: String? = null
+        var album: String? = null
         var duration = 0L
         var picture: ByteArray? = null
         val retriever = MediaMetadataRetriever()
@@ -436,6 +573,7 @@ class SongLibrary(
             retriever.setDataSource(context, uri)
             title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
             artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+            album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
             duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             picture = retriever.embeddedPicture
         } catch (e: Exception) {
@@ -459,31 +597,36 @@ class SongLibrary(
         val name = title?.trim()?.takeIf { it.isNotEmpty() }
             ?: (fallbackName ?: displayName(uri))?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
             ?: context.getString(R.string.untitled_song)
-        return Metadata(name, artist?.trim()?.takeIf { it.isNotEmpty() }, duration, seed, hasArtwork)
+        return Metadata(name, artist?.trim()?.takeIf { it.isNotEmpty() }, duration, seed, hasArtwork, album?.trim()?.takeIf { it.isNotEmpty() })
     }
 
     /** Saves the artwork as a small square JPEG; returns a few of its pixels for its colors. */
-    private fun saveArtwork(bytes: ByteArray, id: String): IntArray? = try {
+    private fun saveArtwork(bytes: ByteArray, id: String): IntArray? {
+        repository.prepareArtworkDirectory()
+        return squareJpeg(bytes, repository.artworkFile(id), ARTWORK_SIZE)
+    }
+
+    /** Writes the picture in [bytes] to [target] as a square JPEG at most [size] pixels wide; returns a few of its pixels for its colors, or null. */
+    private fun squareJpeg(bytes: ByteArray, target: File, size: Int): IntArray? = try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= ARTWORK_SIZE && bounds.outHeight / (sample * 2) >= ARTWORK_SIZE) sample *= 2
+        while (bounds.outWidth / (sample * 2) >= size && bounds.outHeight / (sample * 2) >= size) sample *= 2
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
         if (decoded == null || decoded.width < MIN_ARTWORK_SIZE || decoded.height < MIN_ARTWORK_SIZE) {
             null
         } else {
             val side = min(decoded.width, decoded.height)
             val square = Bitmap.createBitmap(decoded, (decoded.width - side) / 2, (decoded.height - side) / 2, side, side)
-            val sized = if (side > ARTWORK_SIZE) Bitmap.createScaledBitmap(square, ARTWORK_SIZE, ARTWORK_SIZE, true) else square
-            repository.prepareArtworkDirectory()
-            FileOutputStream(repository.artworkFile(id)).use { sized.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+            val sized = if (side > size) Bitmap.createScaledBitmap(square, size, size, true) else square
+            FileOutputStream(target).use { sized.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
             val tiny = Bitmap.createScaledBitmap(sized, COLOR_SAMPLE_SIZE, COLOR_SAMPLE_SIZE, true)
             IntArray(COLOR_SAMPLE_SIZE * COLOR_SAMPLE_SIZE).also {
                 tiny.getPixels(it, 0, COLOR_SAMPLE_SIZE, 0, 0, COLOR_SAMPLE_SIZE, COLOR_SAMPLE_SIZE)
             }
         }
     } catch (e: Exception) {
-        Log.w(TAG, "Unusable artwork", e)
+        Log.w(TAG, "Unusable picture", e)
         null
     }
 
@@ -505,6 +648,8 @@ class SongLibrary(
         private const val TAG = "OpenTiles"
         private const val SONGS_DIRECTORY = "songs"
         private const val ARTWORK_SIZE = 256
+        /** Album covers are a little bigger: they show large in the album strip. */
+        private const val COVER_SIZE = 384
         private const val MIN_ARTWORK_SIZE = 32
         private const val COLOR_SAMPLE_SIZE = 24
         private const val JPEG_QUALITY = 88

@@ -35,20 +35,29 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -60,6 +69,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.TextStyle
@@ -73,20 +83,20 @@ import io.github.eyalshimshi.opentiles.analysis.TileReason
 import io.github.eyalshimshi.opentiles.data.AppSettings
 import io.github.eyalshimshi.opentiles.game.Failure
 import io.github.eyalshimshi.opentiles.game.Judgement
-import io.github.eyalshimshi.opentiles.game.LANES
+import io.github.eyalshimshi.opentiles.game.Rank
 import io.github.eyalshimshi.opentiles.play.GameController
 import io.github.eyalshimshi.opentiles.play.GameController.Phase
 import io.github.eyalshimshi.opentiles.play.Xray
 import io.github.eyalshimshi.opentiles.R
+import io.github.eyalshimshi.opentiles.ui.board.BoardPainter
+import io.github.eyalshimshi.opentiles.ui.board.BoardSkin
+import io.github.eyalshimshi.opentiles.ui.board.SlideLook
 import io.github.eyalshimshi.opentiles.ui.components.AppIcons
 import io.github.eyalshimshi.opentiles.ui.components.GlowText
 import io.github.eyalshimshi.opentiles.ui.components.NeonButton
 import io.github.eyalshimshi.opentiles.ui.components.NeonIconButton
 import io.github.eyalshimshi.opentiles.ui.components.NeonPanel
 import io.github.eyalshimshi.opentiles.ui.components.NeonProgress
-import io.github.eyalshimshi.opentiles.ui.board.BoardPainter
-import io.github.eyalshimshi.opentiles.ui.board.BoardSkin
-import io.github.eyalshimshi.opentiles.ui.board.SlideLook
 import io.github.eyalshimshi.opentiles.ui.theme.BoardColors
 import io.github.eyalshimshi.opentiles.ui.theme.DisplayFont
 import io.github.eyalshimshi.opentiles.ui.theme.LocalDesign
@@ -94,7 +104,9 @@ import io.github.eyalshimshi.opentiles.ui.theme.LocalNeon
 import io.github.eyalshimshi.opentiles.ui.theme.Neon
 import io.github.eyalshimshi.opentiles.ui.theme.NeonTones
 import kotlin.math.max
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 private const val JUDGEMENT_SHOW_MS = 550.0
@@ -152,7 +164,7 @@ fun GameScreen(
                 onSlideTutorialSeen()
             }
             showMenu -> menu = false
-            phase == Phase.PLAYING && !controller.demo -> controller.pause()
+            (phase == Phase.PLAYING || phase == Phase.COUNTDOWN) && !controller.demo -> controller.pause()
             else -> onExit()
         }
     }
@@ -176,11 +188,23 @@ fun GameScreen(
         }
         val onPause: (() -> Unit)? = when {
             controller.demo -> null
-            phase == Phase.PLAYING -> controller::pause
+            phase == Phase.PLAYING || phase == Phase.COUNTDOWN -> controller::pause
             waiting -> { { menu = true } }
             else -> null
         }
-        Hud(controller, hud, colors, onPause, settings.xray, onXray, settings.effects) { frameNanos }
+        Hud(controller, hud, colors, onPause, settings.xray, onXray, settings.effects, settings.pauseAtBottom && !controller.demo) { frameNanos }
+        // Within reach at the bottom, when the player wants it there (GitHub #13).
+        if (settings.pauseAtBottom && !controller.demo) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(12.dp),
+            ) {
+                NeonIconButton(AppIcons.Pause, stringResource(R.string.action_pause), { onPause?.invoke() }, color = colors.text, enabled = onPause != null)
+            }
+        }
+        if (phase == Phase.COUNTDOWN) Countdown(controller, colors) { frameNanos }
         when (phase) {
             Phase.LOADING, Phase.READY -> if (showTutorial) {
                 SlideTutorial(skin, settings.slideLook) {
@@ -226,7 +250,14 @@ fun GameScreen(
                     title = stringResource(
                         if (controller.failure is Failure.WrongTap) R.string.game_failed_wrong_tile else R.string.game_failed_missed,
                     ),
-                    body = stringResource(if (controller.lives > 1) R.string.game_failed_lives else R.string.game_failed_score, hud.score),
+                    body = stringResource(
+                        when {
+                            controller.lives > 1 -> R.string.game_failed_lives
+                            controller.lives == 1 -> R.string.game_failed_score
+                            else -> R.string.game_failed_health
+                        },
+                        hud.score,
+                    ),
                     color = Neon.Danger,
                 ) {
                     NeonButton(stringResource(R.string.action_try_again), onRestart, Modifier.fillMaxWidth(), icon = AppIcons.Refresh)
@@ -282,15 +313,16 @@ private fun Board(controller: GameController, frameNanos: () -> Long, skin: Boar
                     while (true) {
                         val event = awaitPointerEvent()
                         for (change in event.changes) {
-                            val position = change.position.x / (size.width.toFloat() / LANES)
-                            val lane = position.toInt().coerceIn(0, LANES - 1)
+                            val lanes = controller.lanes
+                            val position = change.position.x / (size.width.toFloat() / lanes)
+                            val lane = position.toInt().coerceIn(0, lanes - 1)
                             val x = change.position.x / size.width
                             val y = change.position.y / size.height
                             if (change.changedToDown()) {
                                 val within = position - lane
                                 val neighbor = when {
                                     within < controller.session.laneEdge && lane > 0 -> lane - 1
-                                    within > 1 - controller.session.laneEdge && lane < LANES - 1 -> lane + 1
+                                    within > 1 - controller.session.laneEdge && lane < lanes - 1 -> lane + 1
                                     else -> -1
                                 }
                                 controller.press(lane, neighbor, change.id.value, change.uptimeMillis, x, y)
@@ -331,7 +363,7 @@ private const val HEART = "♥"
 private fun StartTile(controller: GameController, ready: Boolean, colors: BoardColors) {
     val label = stringResource(R.string.game_start)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val laneWidth = maxWidth / LANES
+        val laneWidth = maxWidth / controller.lanes
         val firstMs = controller.session.times.firstOrNull() ?: 0.0
         val tileHeight = maxHeight * (controller.startTileMs * controller.scroll.factorAt(firstMs) / controller.msOnBoard).toFloat()
         val lineY = maxHeight * controller.lineShare
@@ -398,6 +430,7 @@ private fun Hud(
     xrayOn: Boolean,
     onXray: (Boolean) -> Unit,
     effects: Boolean,
+    pauseAtBottom: Boolean,
     frame: () -> Long,
 ) {
     Column(
@@ -430,14 +463,14 @@ private fun Hud(
                         .semantics { contentDescription = xrayLabel }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
-            } else {
+            } else if (!pauseAtBottom) {
                 NeonIconButton(AppIcons.Pause, stringResource(R.string.action_pause), { onPause?.invoke() }, color = colors.text, enabled = onPause != null)
             }
             Spacer(Modifier.width(12.dp))
             NeonProgress(
                 progress = {
                     frame()
-                    (controller.drawnMs / controller.songLengthMs).toFloat()
+                    controller.progressAt(controller.drawnMs)
                 },
                 color = colors.flash,
                 modifier = Modifier
@@ -445,23 +478,35 @@ private fun Hud(
                     .padding(end = 12.dp),
             )
         }
-        GlowText(
-            text = hud.score.toString(),
-            style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
-            color = colors.text,
-            glow = colors.flash,
-            modifier = Modifier.graphicsLayer {
-                // Each point pops the score up a little, and it settles at once (redrawn, not recomposed).
-                val now = frame()
-                val scored = controller.scoredNanos
-                if (effects && scored != 0L) {
-                    val rest = 1f - ((now - scored) / 1_000_000f / SCORE_BUMP_MS).coerceIn(0f, 1f)
-                    val bump = 1f + SCORE_BUMP * rest * rest
-                    scaleX = bump
-                    scaleY = bump
-                }
-            },
-        )
+        if (controller.usesHealth) HealthBar(hud.health, colors)
+        if (!controller.zen) {
+            // As in Beat Saber: the combo multiplier, the score, and the rank the game is on its way to (round 11).
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                if (!controller.demo) MultiplierRing(hud.multiplier, hud.multiplierProgress, colors)
+                GlowText(
+                    text = hud.score.toString(),
+                    style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                    color = colors.text,
+                    glow = colors.flash,
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .graphicsLayer {
+                            // Each point pops the score up a little, and it settles at once (redrawn, not recomposed).
+                            val now = frame()
+                            val scored = controller.scoredNanos
+                            if (effects && scored != 0L) {
+                                val rest = 1f - ((now - scored) / 1_000_000f / SCORE_BUMP_MS).coerceIn(0f, 1f)
+                                val bump = 1f + SCORE_BUMP * rest * rest
+                                scaleX = bump
+                                scaleY = bump
+                            }
+                        },
+                )
+                if (!controller.demo) LiveRank(hud.rank, hud.accuracy, colors)
+            }
+        } else {
+            Spacer(Modifier.height(8.dp))
+        }
         // "Perfect", "Great"… right under the score, as in Magic Tiles (round 6: it was over the line).
         JudgementText(hud, { frame(); controller.drawnMs }, colors, effects)
         if (hud.combo >= MIN_COMBO_SHOWN) {
@@ -500,7 +545,7 @@ private fun XrayHeader(controller: GameController, xray: Xray, colors: BoardColo
         stringResource(R.string.xray_bpm, controller.bpm.roundToInt()),
         stringResource(R.string.xray_drives).takeIf { insight != null && insight.drive >= STYLE_WORD },
         stringResource(R.string.xray_rings).takeIf { insight != null && insight.sustain >= STYLE_WORD },
-        stringResource(R.string.xray_rating, oneDecimal(rating.stars), oneDecimal(rating.notesPerSecond), oneDecimal(rating.peakPerSecond)),
+        stringResource(R.string.xray_rating, oneDecimal(rating.notesPerSecond), oneDecimal(rating.peakPerSecond)),
     )
     Text(
         text = words.joinToString(" · ").uppercase(),
@@ -578,7 +623,12 @@ private fun ReasonItem(reason: TileReason, label: String, colors: BoardColors) {
     }
 }
 
-/** "Perfect", "Great"… under the score, popping in and fading out; its place is kept, so nothing below moves. */
+/**
+ * "Perfect", "Great"… under the score, as flashy as Magic Tiles' (round 11): bold letters filled
+ * with a gradient, a bright shine sweeping across a Perfect, a dark outline and a glow; it pops in
+ * big, settles with a little bounce, floats up and fades. A miss shakes. Its place is kept, so
+ * nothing below moves.
+ */
 @Composable
 private fun JudgementText(hud: GameController.Hud, time: () -> Double, colors: BoardColors, effects: Boolean) {
     val judgement = hud.judgement
@@ -601,24 +651,153 @@ private fun JudgementText(hud: GameController.Hud, time: () -> Double, colors: B
         Judgement.MISS -> colors.miss
     }
     val judgedAt = hud.judgedAt
+    val partner = LocalNeon.current.partner
+    val base = MaterialTheme.typography.headlineMedium.copy(fontFamily = DisplayFont, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
     Box(contentAlignment = Alignment.Center, modifier = Modifier.height(JUDGEMENT_HEIGHT)) {
-        GlowText(
+        val layer = Modifier.graphicsLayer {
+            val age = (time() - judgedAt).toFloat()
+            alpha = (1f - ((age - JUDGEMENT_HOLD_MS) / (JUDGEMENT_SHOW_MS.toFloat() - JUDGEMENT_HOLD_MS)).coerceIn(0f, 1f))
+            if (effects) {
+                // Pops in at 1.6 times its size and settles with a little bounce, then floats up.
+                val settle = (age / JUDGEMENT_POP_MS).coerceIn(0f, 1f)
+                val pop = 1f + 0.6f * (1f - settle) * (1f - settle) - 0.08f * sin(settle * PI.toFloat())
+                scaleX = pop
+                scaleY = pop
+                translationY = -density * 10f * (age / JUDGEMENT_SHOW_MS.toFloat()).coerceIn(0f, 1f)
+                rotationZ = when (judgement) {
+                    Judgement.PERFECT -> -4f * (1f - settle)
+                    Judgement.MISS -> 6f * sin(age / 22f) * (1f - (age / 260f).coerceIn(0f, 1f))
+                    else -> 0f
+                }
+            }
+        }
+        // The outline, under the letters.
+        Text(
             text = text,
-            color = color,
-            style = MaterialTheme.typography.headlineSmall,
+            style = base.copy(color = Color.Black.copy(alpha = 0.55f), drawStyle = Stroke(width = 8f, join = StrokeJoin.Round)),
             maxLines = 1,
-            modifier = Modifier
-                .graphicsLayer {
-                    val age = (time() - judgedAt).toFloat()
-                    alpha = (1f - age / JUDGEMENT_SHOW_MS.toFloat()).coerceIn(0f, 1f)
-                    val pop = if (effects) 1.25f - 0.25f * (age / 110f).coerceIn(0f, 1f) else 1f
-                    scaleX = pop
-                    scaleY = pop
+            modifier = layer,
+        )
+        Text(
+            text = text,
+            maxLines = 1,
+            style = base.copy(
+                brush = Brush.verticalGradient(listOf(lerp(color, Color.White, 0.65f), color, lerp(color, partner, 0.45f))),
+                shadow = Shadow(color.copy(alpha = 0.9f), Offset.Zero, 24f),
+            ),
+            modifier = layer.then(
+                if (effects && judgement == Judgement.PERFECT) {
+                    Modifier.drawWithContent {
+                        drawContent()
+                        // A shine sweeps across a Perfect.
+                        val age = (time() - judgedAt).toFloat()
+                        val sweep = (age / JUDGEMENT_SHINE_MS).coerceIn(0f, 1f)
+                        if (sweep < 1f) {
+                            val x = -size.width * 0.3f + sweep * size.width * 1.6f
+                            drawRect(
+                                Brush.linearGradient(
+                                    0f to Color.Transparent,
+                                    0.5f to Color.White.copy(alpha = 0.85f),
+                                    1f to Color.Transparent,
+                                    start = Offset(x - size.height, 0f),
+                                    end = Offset(x + size.height, size.height),
+                                ),
+                                blendMode = BlendMode.SrcAtop,
+                            )
+                        }
+                    }
+                } else {
+                    Modifier
                 },
+            ),
         )
     }
 }
 
+/** The combo multiplier in a ring that fills toward the next one (round 11, as in Beat Saber). */
+@Composable
+private fun MultiplierRing(multiplier: Int, progress: Float, colors: BoardColors) {
+    val description = stringResource(R.string.game_multiplier, multiplier)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(46.dp)
+            .semantics { contentDescription = description }
+            .drawBehind {
+                val stroke = 3.dp.toPx()
+                val inset = stroke / 2
+                drawArc(colors.textMuted.copy(alpha = 0.25f), 0f, 360f, false, Offset(inset, inset), Size(size.width - stroke, size.height - stroke), style = Stroke(stroke))
+                drawArc(colors.flash, -90f, 360f * progress.coerceIn(0f, 1f), false, Offset(inset, inset), Size(size.width - stroke, size.height - stroke), style = Stroke(stroke, cap = StrokeCap.Butt))
+            },
+    ) {
+        Text("×$multiplier", style = MaterialTheme.typography.titleMedium.copy(fontFamily = DisplayFont), color = colors.text)
+    }
+}
+
+/** The rank the game is on its way to, and the accuracy so far (round 11, as in Beat Saber). */
+@Composable
+private fun LiveRank(rank: Rank?, accuracy: Double, colors: BoardColors) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(52.dp)) {
+        Text(
+            text = rank?.label ?: "",
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = DisplayFont, fontWeight = FontWeight.Black, shadow = Shadow(rankColor(rank, colors), Offset.Zero, 14f)),
+            color = rankColor(rank, colors),
+            maxLines = 1,
+        )
+        Text(
+            text = stringResource(R.string.percent_one_decimal, accuracy * 100),
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            color = colors.textMuted,
+            maxLines = 1,
+        )
+    }
+}
+
+/** A rank's color: gold at the top, the board's colors in the middle, red at the bottom. */
+internal fun rankColor(rank: Rank?, colors: BoardColors): Color = when (rank) {
+    Rank.SSS, Rank.SS -> Color(0xFFFFD84D)
+    Rank.S -> colors.perfect
+    Rank.A -> colors.great
+    Rank.B, Rank.C -> colors.good
+    Rank.D, Rank.E -> colors.miss
+    null -> colors.textMuted
+}
+
+/** The health bar (round 11, as in Beat Saber): half full at the start, red when nearly empty. */
+@Composable
+private fun HealthBar(health: Float, colors: BoardColors) {
+    val description = stringResource(R.string.game_health, (health * 100).roundToInt())
+    Canvas(
+        Modifier
+            .fillMaxWidth(0.6f)
+            .height(5.dp)
+            .semantics { contentDescription = description },
+    ) {
+        drawRect(colors.textMuted.copy(alpha = 0.25f))
+        drawRect(if (health < LOW_HEALTH) colors.miss else colors.text, size = Size(size.width * health.coerceIn(0f, 1f), size.height))
+    }
+}
+
+/** "3, 2, 1" while the game comes back after a pause (GitHub #13). */
+@Composable
+private fun Countdown(controller: GameController, colors: BoardColors, frame: () -> Long) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+        val left = run { frame(); controller.countdownLeft() }
+        if (left > 0) {
+            GlowText(
+                text = left.toString(),
+                style = MaterialTheme.typography.displayLarge.copy(fontFamily = DisplayFont),
+                color = colors.text,
+                glow = colors.flash,
+            )
+        }
+    }
+}
+
+private const val JUDGEMENT_POP_MS = 160f
+private const val JUDGEMENT_HOLD_MS = 260f
+private const val JUDGEMENT_SHINE_MS = 380f
+private const val LOW_HEALTH = 0.25f
 @Composable
 internal fun Overlay(title: String, body: String?, color: Color = LocalNeon.current.accent, actions: @Composable ColumnScope.() -> Unit) {
     Box(

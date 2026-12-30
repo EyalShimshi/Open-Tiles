@@ -6,6 +6,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import io.github.eyalshimshi.opentiles.data.StarterSongs
 import java.io.Closeable
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -26,6 +27,11 @@ class PcmReader private constructor(
     /** Length of the audio in microseconds, or 0 if unknown. */
     val durationUs: Long,
     private val rawBufferBytes: Int,
+    /**
+     * [seekTo] lands where it says. Not for MP3: Android seeks in it by its rough table (1/256 of
+     * the file) or its bitrate and reports the time asked for, up to a second off (round 11 review).
+     */
+    val seeksExactly: Boolean,
 ) : Closeable {
 
     var sampleRate: Int = sampleRate
@@ -40,8 +46,24 @@ class PcmReader private constructor(
     private val info = MediaCodec.BufferInfo()
     private var inputDone = false
     private var outputDone = false
+
+    /** Something went into the decoder: a seek must flush it (before that, a flush would drop its setup). */
+    private var queued = false
     private var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
     private var rawBuffer: ByteBuffer? = null
+
+    /**
+     * Goes to [timeUs] (round 11: resuming a little before the pause, and songs that start late):
+     * the next chunk starts at or before it, at the nearest point the file allows; [positionUs]
+     * says where.
+     */
+    fun seekTo(timeUs: Long) {
+        extractor.seekTo(timeUs.coerceAtLeast(0L), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        if (queued) codec?.flush()
+        inputDone = false
+        outputDone = false
+        positionUs = extractor.sampleTime.coerceAtLeast(0L)
+    }
 
     /** The next chunk of interleaved samples, or null at the end of the audio. */
     fun readChunk(): ShortArray? = if (codec == null) readRaw() else readDecoded(codec)
@@ -82,6 +104,7 @@ class PcmReader private constructor(
                         inputDone = true
                     } else {
                         codec.queueInputBuffer(inputIndex, 0, size, extractor.sampleTime, 0)
+                        queued = true
                         extractor.advance()
                     }
                 }
@@ -136,7 +159,13 @@ class PcmReader private constructor(
             val extractor = MediaExtractor()
             var codec: MediaCodec? = null
             try {
-                extractor.setDataSource(context, uri, null)
+                val asset = StarterSongs.assetPath(uri)
+                if (asset != null) {
+                    // A song that comes with the app, read from the app's assets (round 11).
+                    context.assets.openFd(asset).use { extractor.setDataSource(it) }
+                } else {
+                    extractor.setDataSource(context, uri, null)
+                }
                 val track = (0 until extractor.trackCount).firstOrNull { index ->
                     extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
                 } ?: throw UnsupportedAudioException("No audio track")
@@ -167,6 +196,7 @@ class PcmReader private constructor(
                     channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT),
                     durationUs = duration,
                     rawBufferBytes = maxOf(maxInput, MIN_RAW_BUFFER),
+                    seeksExactly = mime != MediaFormat.MIMETYPE_AUDIO_MPEG,
                 )
             } catch (e: Throwable) {
                 codec?.release()

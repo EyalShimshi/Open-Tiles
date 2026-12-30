@@ -1,6 +1,6 @@
 # Maintaining Open Tiles
 
-Notes for the owner and future maintainers: how builds are made and released, the signing key, crash reports and the rules for changing the tile engine. The process behind all of this is [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md).
+Notes for the owner and future maintainers: how builds are made and released, the signing key, crash reports, the rules for changing the tile engine, the songs that come with the app and translations. The process behind all of this is [BUILD-PLAYBOOK.md](BUILD-PLAYBOOK.md).
 
 ## Builds and releases
 
@@ -8,7 +8,7 @@ Notes for the owner and future maintainers: how builds are made and released, th
   1. the **beat model**: restored from the Actions cache, or exported again when `tools/beat_model/` changed (below);
   2. a release build, shrunk and obfuscated by R8, and **a check of its permissions** (with `aapt2`): the build fails if the APK asks to install apps (`REQUEST_INSTALL_PACKAGES`, see *Updates inside the app*), and the Summary page lists every permission;
   3. on failure, the error lines in a box on the run's Summary page;
-  4. a smoke test on an Android 14 emulator (320 × 640, so it scrolls to buttons below the fold): open the app, wait for the demo song's tiles (it warns if the beats didn't come from the model), watch the demo for 8 seconds, press START, play for 15 seconds, go to the home screen, come back, resume and play on to the results, open Settings and start the timing calibration, record, share and play a Tap Studio sheet, watch Tile Lab's song with X-ray and remake every song, open the music scanner, and finally open the design gallery and choose the Classic board (with a 3-minute limit, because scrolling the gallery's moving previews once stopped the emulator itself);
+  4. a smoke test on an Android 14 emulator (320 × 640, so it scrolls to buttons below the fold): open the app, wait for the demo song's tiles (it warns if the beats didn't come from the model), open Ode to Joy's song panel, play it with Ghost and Six lanes from Modifiers, come back to the panel and clear them, press PLAY and START, play for 15 seconds, go to the home screen, come back, resume through the 3-2-1 countdown and play on to the results, turn on Advanced mode, start the timing calibration from the top of Settings, watch the demo and record, share and play a Tap Studio sheet from the song panel, watch Tile Lab's song with X-ray and remake every song, open the music scanner from the bottom of Custom songs (checking its *From files* button), make an album, and finally open the slide looks and the design gallery and choose the Classic board (with a 3-minute limit, because scrolling the gallery's moving previews once stopped the emulator itself);
   5. a **pre-release** named `build-<run number>` with `open-tiles-<run number>.apk` and `mapping-<run number>.zip`; its notes start "Development build N (version 0.x.N)", which the app's update check reads;
   6. the unit tests, with any failures, and **what the analysis tests measured** (tempo, beat errors, timings), on the Summary page.
 - **Documentation-only pushes** (`*.md`, `LICENSE`) don't build.
@@ -67,9 +67,9 @@ Open Tiles offers its own new builds (D-51), the way Stips+ does, in a way Play 
 The engine is in `app/src/main/java/io/github/eyalshimshi/opentiles/analysis/` ([SPEC-04](SPEC-04-engine.md); plain language: [HOW-IT-WORKS.md](HOW-IT-WORKS.md)). `SongAnalysis.analyze` runs it all after decoding, in pure Kotlin, so the JVM unit tests run the same code as the phone.
 
 - **Raise `ChartGenerator.VERSION` whenever charts change.** Phones then remake every song's tiles at the next launch; the stored charts are only a cache.
-- **Tuning values** live in one place each: difficulty rules in `ChartGenerator.kt` (`rulesFor`), its constants in `SongMap`'s companion, and what Tile Lab can change in `ChartTuning` (its defaults must stay the rules' own values); grid thresholds in `BeatGridBuilder`; onset settings in `OnsetDetector`; board geometry (rows, line) in `GameController`'s companion; timing windows and points in `GameSession.kt` (`Timing`, `Judgement`); even volume's target in `PlaybackGain`.
+- **Tuning values** live in one place each: difficulty rules in `ChartGenerator.kt` (`rulesFor`), its constants in `SongMap`'s companion, and what Tile Lab can change in `ChartTuning` (its defaults must stay the rules' own values); grid thresholds in `BeatGridBuilder`; onset settings in `OnsetDetector`; board geometry (rows, line) in `GameController`'s companion; timing windows in `GameSession.kt` (`Timing`, `Judgement`); points, the multiplier, the health bar and the rank thresholds in `Scoring.kt` (`ScoreKeeper`, `Rank`; round 11); each modifier's score share and group in `Modifiers.kt`; even volume's target in `PlaybackGain`. Changing the points or the multiplier makes old bests unfair: raise `Best.SCALE` in `Library.kt` too, so the next game replaces them.
 - **Kept sounds** (`files/sounds/<id>.bin`, `SongSoundsFile`) let Tile Lab remake a song in an instant. If `Features`, `Onset` or `BeatGrid` change shape, raise `SongSoundsFile.VERSION` (old files then read as missing and the song is analyzed again) together with `ChartGenerator.VERSION`.
-- **Tests:** `AnalysisTest` (resampler, log-mel, windows, peaks, grid, onsets, the demo song with the fallback tracker and every chart rule), `BeatModelTest` (the Kotlin pipeline against the original Python Beat This!, and the demo song with the model; skipped without the exported model), `GameSessionTest` (rules, scoring, autoplay), `TapSheetTest` (Tap Studio recordings into sheets). They print what they measure; CI copies those lines to the run's Summary page.
+- **Tests:** `AnalysisTest` (resampler, log-mel, windows, peaks, grid, onsets, the demo song with the fallback tracker and every chart rule), `BeatModelTest` (the Kotlin pipeline against the original Python Beat This!, and the demo song with the model; skipped without the exported model), `GameSessionTest` (rules, scoring, autoplay), `ScoringTest` (the multiplier, points, health, ranks, modifiers, the lane modifiers' layouts and album suggestions; round 11), `TapSheetTest` (Tap Studio recordings into sheets). They print what they measure; CI copies those lines to the run's Summary page.
 - Best scores stay when charts are remade, though the old score may have been on a different chart.
 
 ## Tuning data from Tap Studio
@@ -88,6 +88,29 @@ The owner's own sheets are the target for the tile maker (SPEC.md D-32 to D-34; 
 - **If the authors' download disappears,** the cached model keeps builds working; keep a copy of the checkpoint (its SHA-256 is in `export.py`).
 - **ONNX Runtime is pinned to 1.28.0** in `gradle/libs.versions.toml`: from 1.29.0 the Android library adds telemetry classes and the INTERNET permission. Before upgrading, check the new AAR's manifest (no permissions, no providers) and that nothing in it sends data. The app's permissions are reading music for the scanner (D-43), vibration (D-48), the internet for the update check only (D-51), and a foreground service (data sync, media processing), a wake lock and notifications for making tiles in the background (D-87); nothing else may go online. A Google Play listing must declare the foreground service types (media processing: the app turns songs into tiles).
 - **Licenses:** Beat This! and ONNX Runtime are MIT, Audiowide is OFL (`licenses/`); all are credited in the README and in Settings → About.
+
+## The songs that come with the app
+
+Nine free songs come with Open Tiles in the built-in album, with the synthesized Ode to Joy (round 11, SPEC.md D-101). They play straight from the APK's assets (`asset:///songs/<file>`), never copied; their tiles are made on the phone the first time the app opens, like any song's.
+
+**To add or replace one:**
+
+1. **Check the license.** CC BY 4.0 or the public domain (or CC0). Not NonCommercial: the app is GPL and may be sold by anyone. Keep the source page and the author's own attribution text.
+2. **Encode it** to MP3 at 96 kbps or less, for example `ffmpeg -i song.flac -codec:a libmp3lame -b:a 96k 10-song-name.mp3`, and put it in `app/src/main/assets/songs/`, named `NN-song-name.mp3`. Android's build stores `.mp3` assets uncompressed, which `AssetManager.openFd` needs; other formats would need a `noCompress` entry. Each song adds its size to the APK (the nine are about 15 MB).
+3. **Add an `Entry`** to `StarterSongs.ALL` in `app/src/main/java/io/github/eyalshimshi/opentiles/data/StarterSongs.kt`: the id `starter-NN` (the next unused number), the file name, title, artist, the **exact length in ms** (for example `ffprobe -v error -show_entries format=duration -of csv=p=0 <file>` × 1000; it shows before the song is analyzed, as tags aren't read for these songs), a seed color (an `0xFF……` color: the song's colors where artwork would give them) and the credit line shown in its panel ("Maker (site) · CC BY 4.0").
+4. **Credit it** in `app/src/main/assets/licenses/songs.md` (artist, license with its link, source, the attribution text, the file) and in the README's **Credits** (About → Credits opens them). Say that it was re-encoded, and nothing else changed.
+5. **Never reuse an id.** Phones keep each song's tiles, sounds and best scores under its id, and a song is added only if its id isn't in the library yet: a new song under an old id would never be added, and would wear the old one's scores. A replacement gets the next number.
+6. **Removing a song needs code.** Built-in songs are never checked for a deleted file, so a phone that has a removed entry's song keeps it in the built-in album, and it fails to play. When replacing a song, also make `SongLibrary.start` drop built-in songs with a `starter-` id that is no longer in `StarterSongs.ALL` (and their files, with `remove`), or keep the old file.
+
+## Translations (Weblate)
+
+Open Tiles is set up for [Hosted Weblate](https://hosted.weblate.org/hosting/) (GitHub #12, SPEC.md D-102). How to translate, and how to create the Weblate project once, step by step: [TRANSLATING.md](TRANSLATING.md) (*For the maintainer*).
+
+- **Once the project exists,** link it from the README (Contributing) and from TRANSLATING.md, and add Weblate's status badge if you like.
+- **Translations arrive as pull requests** from Weblate. Review them like any other: the quick checks below (well-formed XML, escaped apostrophes, the same placeholders as English), and a look at the app in that language. Merge them before editing the same `strings*.xml` files yourself, or lock the component in Weblate while you do, to avoid conflicts.
+- **New strings** go into the English files (`app/src/main/res/values/strings*.xml`) and Hebrew (`values-iw/`) as before; Weblate picks them up after the push (through its GitHub App, or the webhook). Strings that must not be translated get `translatable="false"`, as `app_name` has.
+- **A new strings file** needs a new Weblate component with the same settings and its own file names, and a line in TRANSLATING.md's list.
+- **A new language** is started by a translator in Weblate; its pull request adds `app/src/main/res/values-<code>/`. Check the folder name: Android uses some old codes (Hebrew is `iw`, Indonesian `in`, Yiddish `ji`). Then add the language to `app/src/main/res/xml/locales_config.xml` (with its modern code: Hebrew is `he` there), so Android 13 and newer offer it in the app's language setting.
 
 ## Spotify and other services
 

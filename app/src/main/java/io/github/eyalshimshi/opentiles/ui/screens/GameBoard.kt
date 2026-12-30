@@ -1,27 +1,32 @@
 package io.github.eyalshimshi.opentiles.ui.screens
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import io.github.eyalshimshi.opentiles.game.Failure
 import io.github.eyalshimshi.opentiles.game.Judgement
-import io.github.eyalshimshi.opentiles.game.LANES
 import io.github.eyalshimshi.opentiles.play.GameController
 import io.github.eyalshimshi.opentiles.play.GameController.Strike
 import io.github.eyalshimshi.opentiles.ui.board.BoardPainter
 import io.github.eyalshimshi.opentiles.ui.board.LongTileState
+import io.github.eyalshimshi.opentiles.ui.board.noise
 import io.github.eyalshimshi.opentiles.ui.board.SlideLook
 import io.github.eyalshimshi.opentiles.ui.board.StrikeKind
-import io.github.eyalshimshi.opentiles.ui.board.noise
-import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.PI
 import kotlin.math.sin
 
 // The game board: what to draw where and when (tiles, long tiles, slides, the touch effects). How
@@ -66,7 +71,7 @@ internal fun DrawScope.drawBoard(
 ) = with(painter) {
     val width = size.width
     val height = size.height
-    val laneWidth = width / LANES
+    val laneWidth = width / controller.lanes
     val lineY = height * controller.lineShare
     val pxPerMs = (height / controller.msOnBoard).toFloat()
     val nowMs = controller.drawnMs
@@ -82,7 +87,7 @@ internal fun DrawScope.drawBoard(
     val holdLead = controller.holdLeadShare() * height
 
     drawBackground(nowMs, (boardPosition * pxPerMs).toFloat(), lineY, rowHeight)
-    for (lane in 0 until LANES) {
+    for (lane in 0 until controller.lanes) {
         if (controller.lanePressed[lane]) drawPressedLane(lane, laneWidth)
     }
     // A hit sends a short column of light up its lane, behind the tiles.
@@ -107,6 +112,9 @@ internal fun DrawScope.drawBoard(
     val failedMs = controller.msSinceFailure(frameNanos)
     val blinkOn = failure == null || failedMs > FAIL_BLINK_MS || ((failedMs / BLINK_STEP_MS).toInt() % 2 == 0)
     val first = controller.firstVisible(fromMs - controller.msPerRow)
+    // Ghost and Sudden (round 11): the tiles fade through a mask, in a layer of their own.
+    val masked = controller.ghost || controller.sudden
+    if (masked) drawIntoCanvas { it.saveLayer(Rect(0f, 0f, width, height), maskLayer) }
     var index = first
     while (index < tiles.size && session.times[index] <= toMs) {
         val tile = tiles[index]
@@ -127,7 +135,12 @@ internal fun DrawScope.drawBoard(
             val judgement = session.judgementOf(index)
             when {
                 judgement == Judgement.MISS -> {
-                    if (blinkOn) drawMissTile(left, top, tileWidth, bottom - top, seed = index)
+                    // Zen shows no red: a tile that got away just scrolls by as one that was hit.
+                    if (controller.zen) {
+                        drawHitTile(tile.lane, left, top, tileWidth, bottom - top, Float.MAX_VALUE, effects, index)
+                    } else if (blinkOn) {
+                        drawMissTile(left, top, tileWidth, bottom - top, seed = index)
+                    }
                 }
                 tile.isHold -> {
                     val state = when {
@@ -194,6 +207,10 @@ internal fun DrawScope.drawBoard(
         }
         index++
     }
+    if (masked) {
+        drawRect(tileMask(controller.ghost, lineY, height), blendMode = BlendMode.DstIn)
+        drawIntoCanvas { it.restore() }
+    }
 
     // A tap on the empty board that ended a Classic game: that cell blinks red.
     if (failure is Failure.WrongTap && blinkOn) {
@@ -202,7 +219,7 @@ internal fun DrawScope.drawBoard(
     // A mistake that didn't end the game: its cell flashes red and fades. A tile that got away has
     // left the screen by then (round 8), so its cell flashes at the bottom edge.
     val mistake = session.lastMistake
-    if (mistake != null && failure == null && nowMs - mistake.timeMs in 0.0..MISTAKE_FLASH_MS) {
+    if (mistake != null && failure == null && !controller.zen && nowMs - mistake.timeMs in 0.0..MISTAKE_FLASH_MS) {
         val fade = (1 - (nowMs - mistake.timeMs) / MISTAKE_FLASH_MS).toFloat()
         val centerY = yAt(clock.timeOf(mistake.beat)).coerceAtMost(size.height - rowHeight / 2)
         drawCell(painter, mistake.lane, centerY, rowHeight, laneWidth, 0.8f * fade)
@@ -377,6 +394,28 @@ private fun DrawScope.drawHoldEnds(
         }
     }
 }
+
+/** The layer the tiles are drawn in under Ghost and Sudden. */
+private val maskLayer = Paint()
+
+/**
+ * Where tiles show under Ghost (fading out as they near the line, gone in its last stretch) or
+ * Sudden (only from halfway down, fading in): the board's height, line at [lineY].
+ */
+private fun tileMask(ghost: Boolean, lineY: Float, height: Float): Brush {
+    val line = (lineY / height).coerceIn(0.1f, 1f)
+    return if (ghost) {
+        Brush.verticalGradient(0f to Color.White, line * GHOST_FROM to Color.White, line * GHOST_GONE to Color.Transparent, 1f to Color.Transparent, endY = height)
+    } else {
+        Brush.verticalGradient(0f to Color.Transparent, line * SUDDEN_FROM to Color.Transparent, line * SUDDEN_SHOWN to Color.White, 1f to Color.White, endY = height)
+    }
+}
+
+/** Ghost: tiles start fading at this share of the way to the line and are gone at the next; Sudden: they show from this share on, fully from the next. */
+private const val GHOST_FROM = 0.45f
+private const val GHOST_GONE = 0.72f
+private const val SUDDEN_FROM = 0.35f
+private const val SUDDEN_SHOWN = 0.55f
 
 /** How far a long tile's light has risen to its front [ageMs] after the press: quickly, slowing at the end. */
 private fun riseOf(ageMs: Float): Float {

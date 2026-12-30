@@ -4,13 +4,21 @@ import android.content.Context
 import android.content.SharedPreferences
 import io.github.eyalshimshi.opentiles.analysis.ChartTuning
 import io.github.eyalshimshi.opentiles.analysis.LevelTunings
+import io.github.eyalshimshi.opentiles.audio.AudioOutput
 import io.github.eyalshimshi.opentiles.game.Difficulty
+import io.github.eyalshimshi.opentiles.game.Modifier
+import io.github.eyalshimshi.opentiles.game.Modifiers
 import io.github.eyalshimshi.opentiles.ui.board.SlideLook
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 
@@ -34,8 +42,7 @@ data class AppSettings(
     val design: String = DesignIds.NEON,
     /** The color of the designs that come in the neon colors (Neon, Album art, Classic). */
     val neonColor: NeonColor = NeonColor.CYAN,
-    /** One missed tile, or a tap on the empty board, ends the game. */
-    val classic: Boolean = false,
+
     val speed: TileSpeed = TileSpeed.NORMAL,
     /** Moves the game later (positive) or earlier, to match audio delay such as Bluetooth headphones'. */
     val offsetMs: Int = 0,
@@ -52,10 +59,7 @@ data class AppSettings(
     val volume: Int = 100,
     /** Watch demo shows what the analysis heard. */
     val xray: Boolean = true,
-    /** Mistakes allowed in Classic mode: the game ends at the [lives]th. */
-    val lives: Int = 1,
-    /** How exactly taps must land: 0 (forgiving) to 100 (only a finger on the tile hits it; GitHub #7). From 50, the default, every tap that hits no tile is a mistake. */
-    val accuracy: Int = SettingsRepository.DEFAULT_ACCURACY,
+
     /** A light tap felt on every tile hit, and a heavier one on mistakes. */
     val vibration: Boolean = true,
     /** Once a day, ask GitHub whether a newer Open Tiles is out (D-51); off, the app never goes online by itself. */
@@ -73,8 +77,20 @@ data class AppSettings(
     val tilesInBackground: Boolean = true,
     /** Android 13 and newer: the notification permission was asked for once (for that notification). */
     val notificationsAsked: Boolean = false,
-    /** How a long tile is joined to the slide tile it ends in (round 10: ten to choose from). */
-    val slideLook: SlideLook = SlideLook.RAMP,
+    /** How a long tile is joined to the slide tile it ends in (round 11: Elbow again by default, the others to choose from). */
+    val slideLook: SlideLook = SlideLook.ELBOW,
+    /** The modifiers chosen, kept between games (round 11). */
+    val modifiers: Modifiers = Modifiers.NONE,
+    /** The tile ticks' volume, 0 to 100% (GitHub #15). */
+    val tickVolume: Int = SettingsRepository.DEFAULT_TICK_VOLUME,
+    /** Settings shows everything, and the song panel the tuning tools (round 11). */
+    val advanced: Boolean = false,
+    /** The pause button sits at the bottom of the game, within reach (GitHub #13). */
+    val pauseAtBottom: Boolean = false,
+    /** Where the sound plays now: [offsetMs] is this output's (GitHub #11). */
+    val output: AudioOutput = AudioOutput.SPEAKER,
+    /** Album tags whose suggested album the player put off ("Not now"). */
+    val dismissedAlbumTags: Set<String> = emptySet(),
 )
 
 
@@ -82,7 +98,7 @@ fun Context.openTilesPreferences(): SharedPreferences =
     applicationContext.getSharedPreferences("open_tiles", Context.MODE_PRIVATE)
 
 /** Settings as a flow, from one preferences file. */
-class SettingsRepository(private val prefs: SharedPreferences) {
+class SettingsRepository(private val prefs: SharedPreferences, private val outputs: StateFlow<AudioOutput> = MutableStateFlow(AudioOutput.SPEAKER)) {
 
     private object Keys {
         const val DESIGN = "design"
@@ -90,6 +106,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
 
         /** The board picked before designs existed; read once to choose the matching design. */
         const val BOARD_STYLE = "board_style"
+        /** Classic mode, its lives and the precision setting, before modifiers: read once, to carry them over. */
         const val CLASSIC = "classic"
         const val SPEED = "speed"
         const val OFFSET = "offset_ms"
@@ -113,19 +130,30 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val TILES_WHILE_PLAYING = "tiles_while_playing"
         const val TILES_IN_BACKGROUND = "tiles_in_background"
         const val NOTIFICATIONS_ASKED = "notifications_asked"
+        /** Round 10's slide look, left unread: round 11 sets everyone to Elbow once ([SLIDE_LOOK_V11]). */
         const val SLIDE_LOOK = "slide_look"
+        const val SLIDE_LOOK_V11 = "slide_look_v11"
+        const val MODIFIERS = "modifiers"
+        const val TICK_VOLUME = "tick_volume"
+        const val ADVANCED = "advanced"
+        const val PAUSE_AT_BOTTOM = "pause_at_bottom"
+        /** The timing offset of each sound output (GitHub #11), as JSON; [OFFSET] is the phone's own speaker and the fallback. */
+        const val DEVICE_OFFSETS = "device_offsets"
+        const val DISMISSED_ALBUM_TAGS = "dismissed_album_tags"
     }
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    val settings: Flow<AppSettings> = prefs
-        .observe { p ->
+    val settings: Flow<AppSettings> = combine(prefs.observe { it }, outputs) { p, output -> read(p, output) }
+        .distinctUntilChanged()
+
+    private fun read(p: SharedPreferences, output: AudioOutput): AppSettings =
             AppSettings(
                 design = DesignIds.resolve(p.getString(Keys.DESIGN, null), p.getString(Keys.BOARD_STYLE, null)),
                 neonColor = p.getString(Keys.NEON_COLOR, null).toEnum(NeonColor.CYAN),
-                classic = p.getBoolean(Keys.CLASSIC, false),
+
                 speed = p.getString(Keys.SPEED, null).toEnum(TileSpeed.NORMAL),
-                offsetMs = p.getInt(Keys.OFFSET, 0),
+                offsetMs = offsetFor(p, output),
                 effects = p.getBoolean(Keys.EFFECTS, true),
                 clicks = p.getBoolean(Keys.CLICKS, false),
                 difficulty = p.getString(Keys.DIFFICULTY, null).toEnum(Difficulty.NORMAL),
@@ -133,8 +161,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
                 evenVolume = p.getBoolean(Keys.EVEN_VOLUME, true),
                 volume = p.getInt(Keys.VOLUME, MAX_VOLUME).coerceIn(0, MAX_VOLUME),
                 xray = p.getBoolean(Keys.XRAY, true),
-                lives = p.getInt(Keys.LIVES, 1).coerceIn(1, MAX_LIVES),
-                accuracy = p.getInt(Keys.ACCURACY, DEFAULT_ACCURACY).coerceIn(0, MAX_ACCURACY),
+
                 vibration = p.getBoolean(Keys.VIBRATION, true),
                 autoUpdateCheck = p.getBoolean(Keys.AUTO_UPDATE_CHECK, true),
                 followTaps = p.getBoolean(Keys.FOLLOW_TAPS, true),
@@ -144,10 +171,58 @@ class SettingsRepository(private val prefs: SharedPreferences) {
                 tilesWhilePlaying = p.getBoolean(Keys.TILES_WHILE_PLAYING, true),
                 tilesInBackground = p.getBoolean(Keys.TILES_IN_BACKGROUND, true),
                 notificationsAsked = p.getBoolean(Keys.NOTIFICATIONS_ASKED, false),
-                slideLook = SlideLook.entries.firstOrNull { it.name == p.getString(Keys.SLIDE_LOOK, null) } ?: SlideLook.RAMP,
+                slideLook = SlideLook.entries.firstOrNull { it.name == p.getString(Keys.SLIDE_LOOK_V11, null) } ?: SlideLook.ELBOW,
+                modifiers = readModifiers(p),
+                tickVolume = p.getInt(Keys.TICK_VOLUME, DEFAULT_TICK_VOLUME).coerceIn(0, MAX_VOLUME),
+                advanced = p.getBoolean(Keys.ADVANCED, false),
+                pauseAtBottom = p.getBoolean(Keys.PAUSE_AT_BOTTOM, false),
+                output = output,
+                dismissedAlbumTags = p.getStringSet(Keys.DISMISSED_ALBUM_TAGS, null)?.toSet().orEmpty(),
             )
+
+    /**
+     * The modifiers kept (round 11); before them, Classic mode with its lives and the precision
+     * setting become the matching modifiers once.
+     */
+    private fun readModifiers(p: SharedPreferences): Modifiers {
+        p.getString(Keys.MODIFIERS, null)?.let { return Modifiers.decode(it) }
+        var carried = Modifiers.NONE
+        if (p.getBoolean(Keys.CLASSIC, false)) {
+            carried = carried.toggled(if (p.getInt(Keys.LIVES, 1) <= 1) Modifier.ONE_LIFE else Modifier.FOUR_LIVES)
         }
-        .distinctUntilChanged()
+        val accuracy = p.getInt(Keys.ACCURACY, DEFAULT_ACCURACY)
+        if (accuracy <= RELAXED_BELOW) carried = carried.toggled(Modifier.RELAXED)
+        if (accuracy >= STRICT_FROM) carried = carried.toggled(Modifier.STRICT)
+        return carried
+    }
+
+    /** The offset of [output], or the phone's own (the one set before offsets were kept per device). */
+    private fun offsetFor(p: SharedPreferences, output: AudioOutput): Int {
+        val own = p.getInt(Keys.OFFSET, 0)
+        if (output.key == AudioOutput.SPEAKER.key) return own
+        return deviceOffsets(p)[output.key] ?: own
+    }
+
+    private fun deviceOffsets(p: SharedPreferences): Map<String, Int> =
+        p.getString(Keys.DEVICE_OFFSETS, null)?.let { text ->
+            runCatching { json.decodeFromString(MapSerializer(String.serializer(), Int.serializer()), text) }.getOrNull()
+        }.orEmpty()
+
+    fun setModifiers(value: Modifiers) = putString(Keys.MODIFIERS, value.encode())
+
+    fun setTickVolume(value: Int) {
+        prefs.edit().putInt(Keys.TICK_VOLUME, value.coerceIn(0, MAX_VOLUME)).apply()
+    }
+
+    fun setAdvanced(value: Boolean) = putBoolean(Keys.ADVANCED, value)
+
+    /** The album suggested from [tag] isn't offered again. */
+    fun dismissAlbumTag(tag: String) {
+        val kept = (prefs.getStringSet(Keys.DISMISSED_ALBUM_TAGS, null).orEmpty() + tag).toList().takeLast(MAX_DISMISSED).toSet()
+        prefs.edit().putStringSet(Keys.DISMISSED_ALBUM_TAGS, kept).apply()
+    }
+
+    fun setPauseAtBottom(value: Boolean) = putBoolean(Keys.PAUSE_AT_BOTTOM, value)
 
     /** Tile Lab's tuning of each level as it is now (read when a song is analyzed). */
     fun currentTunings(): LevelTunings = readTunings(prefs)
@@ -171,15 +246,9 @@ class SettingsRepository(private val prefs: SharedPreferences) {
 
     fun setXray(value: Boolean) = putBoolean(Keys.XRAY, value)
 
-    fun setLives(value: Int) {
-        prefs.edit().putInt(Keys.LIVES, value.coerceIn(1, MAX_LIVES)).apply()
-    }
 
     fun setVibration(value: Boolean) = putBoolean(Keys.VIBRATION, value)
 
-    fun setAccuracy(value: Int) {
-        prefs.edit().putInt(Keys.ACCURACY, value.coerceIn(0, MAX_ACCURACY)).apply()
-    }
 
     fun setAutoUpdateCheck(value: Boolean) = putBoolean(Keys.AUTO_UPDATE_CHECK, value)
 
@@ -190,7 +259,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
     fun setNotificationsAsked() = putBoolean(Keys.NOTIFICATIONS_ASKED, true)
 
     fun setSlideLook(look: SlideLook) {
-        prefs.edit().putString(Keys.SLIDE_LOOK, look.name).apply()
+        prefs.edit().putString(Keys.SLIDE_LOOK_V11, look.name).apply()
     }
 
     /** Whether tiles go on being made in the background (read off the main thread too). */
@@ -229,12 +298,19 @@ class SettingsRepository(private val prefs: SharedPreferences) {
 
     fun setDesign(value: String) = putString(Keys.DESIGN, DesignIds.resolve(value, null))
 
-    fun setClassic(value: Boolean) = putBoolean(Keys.CLASSIC, value)
 
     fun setSpeed(value: TileSpeed) = putString(Keys.SPEED, value.name)
 
+    /** The timing offset of the sound output in use now (GitHub #11): the phone's speaker, or the headphones plugged in or paired. */
     fun setOffset(value: Int) {
-        prefs.edit().putInt(Keys.OFFSET, value.coerceIn(MIN_OFFSET_MS, MAX_OFFSET_MS)).apply()
+        val limited = value.coerceIn(MIN_OFFSET_MS, MAX_OFFSET_MS)
+        val output = outputs.value
+        if (output.key == AudioOutput.SPEAKER.key) {
+            prefs.edit().putInt(Keys.OFFSET, limited).apply()
+        } else {
+            val offsets = deviceOffsets(prefs) + (output.key to limited)
+            prefs.edit().putString(Keys.DEVICE_OFFSETS, json.encodeToString(MapSerializer(String.serializer(), Int.serializer()), offsets)).apply()
+        }
     }
 
     fun setEffects(value: Boolean) = putBoolean(Keys.EFFECTS, value)
@@ -256,11 +332,15 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         /** Bluetooth headphones can be this late (GitHub #10). */
         const val MAX_OFFSET_MS = 500
         const val MAX_VOLUME = 100
-        const val MAX_LIVES = 9
-        const val MAX_ACCURACY = 100
-        const val DEFAULT_ACCURACY = 50
+        /** The precision setting's default before modifiers (read to carry the setting over). */
+        private const val DEFAULT_ACCURACY = 50
         /** The line's usual place, a share of the board's height from the top. */
         const val DEFAULT_LINE = 0.75f
+        /** The tile ticks at 60%, as loud as they always were (GitHub #15). */
+        const val DEFAULT_TICK_VOLUME = 60
+        /** The precision setting that became Relaxed timing, and Strict timing (round 11). */
+        private const val RELAXED_BELOW = 20
+        private const val STRICT_FROM = 90
         private const val MAX_DISMISSED = 200
     }
 }

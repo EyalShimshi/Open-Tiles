@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Round 11: albums, the song panel and the simpler Settings. -->
+    <string name="album_description">%1$s, %2$d songs</string>
+    <string name="album_new">New album</string>
+    <string name="album_edit">Edit album</string>
+    <string name="album_starter">Open Tiles songs</string>
+    <string name="album_custom">Custom songs</string>
+    <string name="album_untitled">Untitled album</string>
+    <string name="album_empty">No songs here yet. Add some from this phone below.</string>
+    <string name="album_empty_custom">Songs you add go here. Find songs on this phone below, or pick a file there.</string>
+    <plurals name="album_songs">
+        <item quantity="one">One song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <string name="album_suggestion_title">Same album</string>
+    <plurals name="album_suggestion_move">
+        <item quantity="one">One song you added is from %2$s, which you already have as an album.</item>
+        <item quantity="other">%1$d songs you added are from %2$s, which you already have as an album.</item>
+    </plurals>
+    <plurals name="album_suggestion_new">
+        <item quantity="one">One song you added is from %2$s.</item>
+        <item quantity="other">%1$d songs you added are from %2$s. Make it an album?</item>
+    </plurals>
+    <string name="album_suggestion_move_action">Move them there</string>
+    <string name="album_suggestion_make">Make the album</string>
+    <string name="album_name">Album name</string>
+    <string name="album_color">Color</string>
+    <string name="album_color_choice">Color %1$d</string>
+    <string name="album_cover">Cover</string>
+    <string name="album_photo">Photo from the gallery</string>
+    <string name="album_save">Save</string>
+    <string name="album_remove">Remove album</string>
+    <string name="album_remove_sure">Tap again to remove it. Its songs go back to Custom songs.</string>
+
+    <string name="panel_tools">Tools</string>
+    <string name="panel_move">Move to album</string>
+    <string name="panel_best">Your best</string>
+    <string name="panel_not_played">Not played on this level yet.</string>
+    <string name="fact_tiles">Tiles</string>
+    <string name="fact_per_second">Per second</string>
+    <string name="fact_long">Long</string>
+    <string name="fact_slides">Slides</string>
+
+    <string name="scan_from_files">From files</string>
+
+    <string name="settings_calibrate_for">Sound through: %1$s</string>
+    <string name="settings_calibrate_summary">Offset %1$s. Each headphones keeps its own: calibrate once with each.</string>
+    <string name="output_speaker">the phone\'s speaker</string>
+    <string name="output_wired">wired headphones</string>
+    <string name="output_usb">USB audio</string>
+    <string name="output_bluetooth">Bluetooth</string>
+    <string name="output_bluetooth_named">Bluetooth (%1$s)</string>
+    <string name="settings_more">More</string>
+    <string name="settings_advanced">Advanced mode</string>
+    <string name="settings_advanced_summary">Every setting, and the tuning tools: Tile Lab, and in a song\'s panel Watch demo and Tap Studio.</string>
+    <string name="settings_tick_volume">Tick volume</string>
+    <string name="settings_pause_bottom">Pause button at the bottom</string>
+    <string name="settings_pause_bottom_summary">In reach of your thumbs. After a pause, a 3-2-1 countdown starts the song a little before where it stopped.</string>
+</resources>

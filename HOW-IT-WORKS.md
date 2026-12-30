@@ -128,6 +128,20 @@ A tile can only sit **on the beat grid**: on a beat, half a beat, or a quarter o
 thirds of a beat in swung songs, where the off-beat notes fall late). That's how the BPM decides
 right from wrong: a sound between grid positions never gets a tile of its own.
 
+### Only the music: where the song starts and ends (round 11)
+
+Many files don't start or end with music: a few seconds of silence, a long fade-out, a spoken
+intro, crowd noise, a logo jingle. Since round 11 Open Tiles finds where the music really starts
+and ends, and the game plays only that part: the song starts three quarters of a second before
+its first note, and the progress bar runs to where its last sound has died away. Talk and noise
+are told from music with the beat model's help (music has a beat you can hear in its notes, or
+attacks that repeat with the beat), only at the edges and never more than 40% of a song; a quiet
+or ambient intro stays, and so does anything with a pulse. **No tile comes after the music any
+more:** before, a reverb tail or a fade-out could get tiles several seconds after the last note.
+It all happens on the phone; no online list of non-music parts is looked up, as that would tell a
+server which videos your songs came from. Your own Tap Studio sheet still plays from the very
+start: you tapped it from there.
+
 ### Which positions get a tile
 
 Every grid position gets a score:
@@ -260,18 +274,21 @@ hear the beat:
 - A frame takes about two screen refreshes to appear, so the board is drawn where the song will be
   when you see it.
 - Your taps are timed by the moment your finger touched the glass, not by when the app noticed.
-- **Calibrate timing** (on the home screen since round 6, and in Settings) has two ways (round 7,
-  GitHub #10). **Look and listen**: a metronome plays and a tile falls onto the line on every
-  click; you move the setting until the line flashes exactly as you hear the click. Nothing to tap,
+- **Calibrate timing** (first in Settings since round 11; on the home screen in rounds 6 to 10)
+  has two ways (round 7, GitHub #10). **Look and listen**: a metronome plays and a tile falls onto
+  the line on every click; you move the setting until the line flashes exactly as you hear the
+  click. Nothing to tap,
   so your reaction time doesn't count; a value you know can be set to the millisecond. **Tap
   along**: you tap with the metronome, and Open Tiles measures your headphones' delay plus your
   own habit (delays up to half a second now come out right; before, a long Bluetooth delay could
-  come out as an early tap).
+  come out as an early tap). Since round 11 the phone's speaker and each pair of headphones keep
+  their own setting: calibrate once with each.
 - The board scrolls **by time** (round 5), so tiles never bunch up or stretch when the beat grid
   bends a little; since round 6 its speed follows the song's parts a little (section 5).
-- **Tapping an empty lane is a mistake** in every mode (round 5): in the forgiving mode it breaks
-  the combo and counts as a miss; in Classic it costs a life. In the forgiving mode a tap just
-  before a tile reaches its window is ignored, not counted.
+- **Tapping an empty lane is a mistake** in every mode (round 5): it breaks the combo, halves the
+  multiplier and takes some health (section 12); with One life or Four lives (Classic mode until
+  round 11) it costs a life. At low precision (the Relaxed modifier) a tap just before a tile
+  reaches its window is ignored, not counted.
 - **The line follows your taps** (round 7, as in Magic Tiles): Open Tiles watches where on the
   screen you hit tiles. If, over the last two seconds, you keep tapping clearly higher or lower
   than the line (more than about a quarter of a tile), the line glides there, slowly enough that
@@ -283,7 +300,7 @@ hear the beat:
 - **A tile gets away only off the screen** (round 8): one that passes the line unhit keeps
   scrolling and can still be hit (usually a Good: its timing is late); it's missed only once it
   has left the bottom of the screen. So tapping low is never punished while the line comes down to
-  you. (In Classic, tapping the next row instead lets the skipped one get away right then.)
+  you. (With One life or Four lives, tapping the next row instead lets the skipped one get away right then.)
 - **Long tiles** (rounds 6 to 9): press one anywhere on it. The light appears under your finger
   and rises at once to half a row above it, like Magic Tiles; the tile's top and the light's front
   are equally round, so the light fills the top just as the tile ends. Long tiles are drawn that much
@@ -295,7 +312,8 @@ hear the beat:
   tile's bottom edge, its light getting there just as the slide is due, and Settings → Look →
   *Slides look* offers ten ways to draw where they meet (a ramp, a hook, a pipe, a strap, an arrow,
   chevrons, a shadow, dots, a wave, a lightning bolt), each playing, to pick the best.
-- **Precision** (Settings → Game; GitHub #7, round 6): mostly about timing. A tap hits a tile when
+- **Precision** (GitHub #7, round 6; since round 11 the Strict and Relaxed modifiers set it to 100%
+  and 0%, and it is 50% without them): mostly about timing. A tap hits a tile when
   your finger is on it **or** the tile is at the line within its window, with a little room around
   the tile and the lane's edge; raising precision narrows the window (and the room). From **50%,
   the default, the floor is lava**: every tap that hits no tile is a mistake (below the lowest
@@ -339,7 +357,7 @@ it off and sets the game's volume.
 
 ## 9. Checking it yourself
 
-- **Watch demo** (long-press a song): the game plays itself and **adds a tick to every tile, mixed
+- **Watch demo** (in a song's panel, with Advanced mode on): the game plays itself and **adds a tick to every tile, mixed
   into the song itself** (so the tick can never be late). If the ticks land on the beat, the
   chart is right; if the tiles look early or late against the ticks, it's the screen delay, and
   calibration fixes it.
@@ -426,6 +444,39 @@ What Magic Tiles 3 does, and what Open Tiles took from it:
   follows the song's build-ups and climax. It could become an option.
 - **The whole song speeds up 2–2.6% every half minute.** Not taken: that's a game mode, and the
   owner wants one speed per song.
+
+## 12. Scores, ranks and modifiers (round 11)
+
+Since round 11 a game is scored the way Beat Saber scores one.
+
+- **Points by timing.** A tile hit within 60 ms of its time gives 115 points; further off gives
+  less, down to 70 at the edge of the time it can still be hit. A long tile held to its end adds
+  20 for each row it lasts (at most 10 rows).
+- **The multiplier.** Every hit is multiplied by the combo multiplier: ×1 at first, ×2 after 2
+  hits in a row, ×4 after 4 more, ×8 after 8 more. A tile that gets away, or a mistake (a tap on
+  the empty board), halves it. So a long clean run counts most.
+- **Accuracy against a perfect game.** Open Tiles works out what a perfect game of the same level
+  would score: the same tiles, every one within 60 ms, the multiplier climbing as fast as it can.
+  Your accuracy is your score divided by that. It is measured against the level itself, and the
+  levels are evened out by tiles a second (section 5, *Every song equally hard*), so 95% on one
+  song means about the same as 95% on another, and letters can be compared across songs.
+- **Rank letters:** SSS from 99.9%, SS from 98%, S from 95%, A from 85%, B from 75%, C from 60%,
+  D from 40%, else E. They are stricter than Beat Saber's, because a tile is easier to hit well
+  than a block is to cut. The letter shows live next to the multiplier and big at the end; the
+  best letter and score of each level are kept. (Bests from before round 11 were on another
+  scale: the next game on that level replaces them.)
+- **The health bar.** It starts half full. A hit fills 1%, a tile that gets away takes 15%, a
+  mistake 10%. Empty, the game is lost. A few misses are fine; a bad run ends it.
+- **Modifiers** change the game, and the score by a share; the shares add up, as in Beat Saber.
+  Ghost (+11%) and Faster (+8%) make 119%: the score is multiplied by 1.19. Easier modifiers also
+  cap the rank: with Slower (−30%, so 70%) the best letter is C. A high rank can't be won the easy
+  way.
+  - **No fail** lets the song play on when the bar runs out, but then the score is halved, and so
+    is the accuracy the letter comes from.
+  - **One life** and **Four lives** play by Piano Tiles' rules (the lowest row first) instead of
+    the bar. **Zen** has no failing and no score, and isn't kept.
+  - Classic mode, its lives and the Precision setting (before round 11) became the One life, Four
+    lives, Strict and Relaxed modifiers. Without a timing modifier, a game plays at 50% precision.
 
 ## Why not Spotify?
 
