@@ -152,6 +152,8 @@ leave_game() {
 }
 
 adb install -r "$apk" || fail "The APK didn't install"
+# As a player who allowed them: the tile service's notification shows (GitHub #16).
+adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS 2> /dev/null || true
 adb logcat -c || true
 size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -n 1)
 screen_width=${size%x*}
@@ -192,6 +194,52 @@ if [ -n "$made" ]; then
 fi
 model=$(adb logcat -d -s OpenTiles:I | grep -E 'Beat model loaded|No beat model' | tail -n 1)
 if [ -n "$model" ]; then echo "- $model" >> "$summary"; fi
+
+# GitHub #16: the starter songs' tiles are still being made; with the app in the background, the
+# tile service must keep it going, with its notification, and the songs must go on.
+made_count() { adb logcat -d -s OpenTiles:I | grep -c 'Tiles for .* made in'; }
+before=$(made_count)
+if [ "$before" -lt 10 ]; then
+  echo "Making tiles in the background ($before of 10 songs made)"
+  adb shell input keyevent KEYCODE_HOME
+  sleep 45
+  check_no_crash "while making tiles in the background"
+  pid=$(adb shell pidof "$pkg" | tr -d '\r')
+  adb shell dumpsys activity services "$pkg" > services.txt 2>&1
+  adb shell dumpsys notification --noredact > notifications.txt 2>&1
+  after=$(made_count)
+  {
+    echo "--- Tile service ---"
+    grep -E 'ServiceRecord|isForeground|foregroundId|types=' services.txt | head -n 12
+    echo "--- Its notification ---"
+    grep -E "pkg=$pkg" notifications.txt | head -n 6
+    if [ -n "$pid" ]; then echo "--- oom_score_adj: $(adb shell cat /proc/"$pid"/oom_score_adj | tr -d '\r')"; fi
+    echo "--- Open Tiles' log about it ---"
+    adb logcat -d -s OpenTiles:* | grep -iE 'background|tile service|Tiles for' | tail -n 20
+  } > background.txt
+  cat background.txt
+  if [ -z "$pid" ]; then
+    decode background.txt
+    fail "Open Tiles was closed 45 seconds after going to the background while making tiles (GitHub #16)" decoded.txt
+  fi
+  if ! grep -q 'TileService' services.txt || ! grep -q 'isForeground=true' services.txt; then
+    decode background.txt
+    fail "Tiles were being made but the tile service wasn't running in the foreground (GitHub #16)" decoded.txt
+  fi
+  if ! grep -q "pkg=$pkg" notifications.txt; then
+    decode background.txt
+    fail "The tile service showed no notification (GitHub #16)" decoded.txt
+  fi
+  echo "- In the background: the tile service ran with its notification; songs made: $before, then $after after 45 s" >> "$summary"
+  if [ "$after" -le "$before" ] && [ "$after" -lt 10 ]; then
+    warn "No song's tiles were finished in 45 seconds in the background ($before of 10 made)"
+  fi
+  adb shell am start -W -n "$pkg/.MainActivity"
+  sleep 4
+  check_no_crash "when coming back from making tiles in the background"
+else
+  warn "Every song's tiles were already made: the background tile service wasn't checked"
+fi
 
 echo "Opening the demo song's panel"
 # Home shows the built-in album first (round 11): a song opens its panel, with its levels, the

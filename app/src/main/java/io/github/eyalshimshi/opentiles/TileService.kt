@@ -58,6 +58,7 @@ class TileService : Service() {
             stop()
             return START_NOT_STICKY
         }
+        if (!running) Log.i(TAG, "Making tiles in the background: ${library.progress.value.size} songs to go")
         running = true
         if (!watching) {
             watching = true
@@ -94,6 +95,7 @@ class TileService : Service() {
 
     /** Android 15 and newer end a long background job after some hours: the rest waits for the app's next start. */
     override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "Android's time limit for background work ended the tile service")
         stop()
     }
 
@@ -105,6 +107,7 @@ class TileService : Service() {
     }
 
     private fun stop() {
+        if (running) Log.i(TAG, "The tile service stopped")
         running = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
