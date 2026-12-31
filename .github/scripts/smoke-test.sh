@@ -214,6 +214,7 @@ if [ "$before" -lt 10 ]; then
     echo "--- Its notification ---"
     grep -E "pkg=$pkg" notifications.txt | head -n 6
     if [ -n "$pid" ]; then echo "--- oom_score_adj: $(adb shell cat /proc/"$pid"/oom_score_adj | tr -d '\r')"; fi
+    echo "--- memory: $(adb shell dumpsys meminfo "$pkg" | grep -E 'TOTAL PSS|TOTAL RSS' | head -n 1 | tr -s ' ')"
     echo "--- Open Tiles' log about it ---"
     adb logcat -d -s OpenTiles:* | grep -iE 'background|tile service|Tiles for' | tail -n 20
   } > background.txt
@@ -230,7 +231,7 @@ if [ "$before" -lt 10 ]; then
     decode background.txt
     fail "The tile service showed no notification (GitHub #16)" decoded.txt
   fi
-  echo "- In the background: the tile service ran with its notification; songs made: $before, then $after after 45 s" >> "$summary"
+  echo "- In the background: the tile service ran with its notification; songs made: $before, then $after after 45 s; $(grep -- '--- memory' background.txt | sed 's/--- //')" >> "$summary"
   if [ "$after" -le "$before" ] && [ "$after" -lt 10 ]; then
     warn "No song's tiles were finished in 45 seconds in the background ($before of 10 made)"
   fi

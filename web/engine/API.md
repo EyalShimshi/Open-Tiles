@@ -105,7 +105,7 @@ Numbers only (no Long), strings, booleans, `Int16Array`/`Float32Array`. Names be
 | `analysis.js` `analyzeSong(source, { seed, onProgress, signal, backend })` | `source`: Blob/File, ArrayBuffer or URL. Decodes on the main thread (Web Audio, 44.1 kHz), sends 16-bit PCM to `worker.js`. `onProgress(0..99)`: decoding 0–25, then the analysis as the app. Resolves to `{chartJson, beatSource, bpm, loudnessDb, peakDb, durationMs, playFromMs, playToMs, stats}`; rejects with an `Error` whose `code` is `too-short`, `unsupported`, `aborted` or `failed`. One at a time (queued). `backend` (tests): `auto`, `wasm`, `none`. |
 | `analysis.js` `setAnalysisMode(mode)` | As the app: `'gentle'` while a game is on screen (rests twice as long as it works between model windows), `'paused'` (calibration), `'normal'`. |
 | `analysis.js` / `engine.js` `engineReady()` | The engine module, loaded once. |
-| `worker.js` | Runs `AnalysisJob` and Beat This! with onnxruntime-web from `../../vendor/ort/` (WebGPU when `navigator.gpu` gives an adapter, else WebAssembly, one thread unless cross-origin isolated), the model from `../../model/beat_this_small0.onnx`; keeps the session between songs; WebGPU failures retry on WebAssembly; no model → the built-in tracker. |
+| `worker.js` | Runs `AnalysisJob` and Beat This! with onnxruntime-web from `../../vendor/ort/` (WebAssembly only: up to four threads when cross-origin isolated, which `sw.js` makes the page from its second visit, else one), the model from `../../model/beat_this_small0.onnx`; keeps the session between songs (`analysis.js` ends the worker 30 s after the last one); no model → the built-in tracker. |
 | `beat-model.js` | The window loop, shared with `scripts/precompute.mjs` (onnxruntime-node). |
 
 ## Build and test

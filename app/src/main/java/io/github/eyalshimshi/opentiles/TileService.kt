@@ -170,6 +170,8 @@ class TileService : Service() {
             .setSilent(true)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            // Shown at once, not after Android's usual 10 seconds (GitHub #16).
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open)
             .build()
     }
@@ -214,7 +216,10 @@ class TileWork(private val context: Context, private val library: SongLibrary, p
         }
     }
 
-    /** The app is on screen again: starts the service if it should be running but Android refused it before. */
+    /**
+     * The app is on screen again, or leaving it (still allowed to start the service then): starts
+     * the service if it should be running but isn't (GitHub #16).
+     */
     fun refresh() {
         if (!TileService.running && library.progress.value.isNotEmpty() && settings.tilesInBackground()) startService()
     }

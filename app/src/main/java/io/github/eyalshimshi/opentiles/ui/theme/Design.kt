@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -68,7 +69,13 @@ class DesignPalette(
     val gold: Color,
     /** A hard outline around buttons and panels (comic), or transparent for none. */
     val ink: Color = Color.Transparent,
-)
+) {
+    /**
+     * Dialogs, menus over the game and messages: [surface] laid on [background], so nothing behind
+     * them shows through where the surface is see-through (the glass designs).
+     */
+    val raised: Color = surface.compositeOver(background)
+}
 
 /**
  * A design's fonts: [display] for titles and big numbers, [label] for buttons, section titles and

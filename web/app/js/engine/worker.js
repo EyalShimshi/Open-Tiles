@@ -1,7 +1,9 @@
 // The analysis worker: the app's analysis (AnalysisJob, the tile engine) with Beat This! on ONNX
 // Runtime Web, off the main thread. Gets 16-bit PCM from analysis.js, posts progress and the
-// result. The model session is kept between songs. When the model can't be loaded or fails, the
-// built-in beat tracker makes the grid, as in the app.
+// result. The model session is kept between songs (analysis.js ends the worker when it has been
+// idle a while). The model runs on WebAssembly, on up to four threads when the page is
+// cross-origin isolated (sw.js makes it so), else on one. When the model can't be loaded or
+// fails, the built-in beat tracker makes the grid, as in the app.
 
 import * as E from '../../engine/opentiles-engine.mjs';
 import { modelShare, openBeatModel } from './beat-model.js';
@@ -12,10 +14,8 @@ const MODEL = new URL('../../model/beat_this_small0.onnx', import.meta.url);
 /** Push the audio in pieces of this many frames (the engine converts each piece at once). */
 const PUSH_FRAMES = 1 << 16;
 
-/** The open model by backend preference ('auto' or 'wasm'): Promise of { run, release, backend } or null. */
-const models = new Map();
-let modelBytes = null;
-let webGpuFailed = false;
+/** The open model: Promise of { run, release, backend } or null. */
+let model = null;
 
 /** As the app's SongAnalyzer: 'gentle' while a game is on screen (rests twice as long as it works), 'paused' (calibration). */
 let mode = 'normal';
@@ -33,17 +33,17 @@ self.onmessage = (event) => {
   }
 };
 
-async function analyze({ id, rate, channels, seed, pcm, useModel = true, backend = 'auto' }) {
+async function analyze({ id, rate, channels, seed, pcm, useModel = true }) {
   const started = performance.now();
   const progress = (share) => self.postMessage({ type: 'progress', id, share });
   // The model loads (download, compile) while the sound is worked out. Should it fail to load,
   // the windows go unanswered and the job uses the built-in tracker.
-  const loading = useModel ? loadModel(backend) : Promise.resolve(null);
+  const loading = useModel ? loadModel() : Promise.resolve(null);
   const job = new E.AnalysisJob(rate, channels, seed);
   const step = PUSH_FRAMES * channels;
   for (let start = 0; start < pcm.length; start += step) job.push(pcm.subarray(start, Math.min(pcm.length, start + step)));
   const count = job.prepare(useModel, progress);
-  let model = count > 0 ? await loading : null;
+  const beats = count > 0 ? await loading : null;
   const prepared = performance.now();
   let modelError = null;
   let worked = performance.now();
@@ -51,27 +51,12 @@ async function analyze({ id, rate, channels, seed, pcm, useModel = true, backend
     progress(modelShare(done, count));
     worked = await rest(worked);
   };
-  if (model) {
+  if (beats) {
     try {
-      await model.run(job, count, onWindow);
+      await beats.run(job, count, onWindow);
     } catch (error) {
       modelError = error;
-      // WebGPU can fail on some machines: the windows again on the CPU (WebAssembly).
-      if (model.backend === 'webgpu') {
-        webGpuFailed = true;
-        models.delete('auto');
-        await Promise.resolve(model.release()).catch(() => {});
-        model = await loadModel('wasm');
-        if (model) {
-          try {
-            await model.run(job, count, onWindow);
-            modelError = null;
-          } catch (again) {
-            modelError = again;
-          }
-        }
-      }
-      if (modelError) console.warn('Open Tiles: the beat model failed; the built-in tracker instead', modelError);
+      console.warn('Open Tiles: the beat model failed; the built-in tracker instead', error);
     }
   }
   const ran = performance.now();
@@ -84,7 +69,7 @@ async function analyze({ id, rate, channels, seed, pcm, useModel = true, backend
     result: {
       ...result,
       stats: {
-        backend: model && !modelError ? model.backend : 'none',
+        backend: beats && !modelError ? beats.backend : 'none',
         windows: count,
         prepareMs: Math.round(prepared - started),
         modelMs: Math.round(ran - prepared),
@@ -104,38 +89,26 @@ async function rest(since) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The model on [backend] ('auto': WebGPU when the browser has it, else WebAssembly), or null when it can't be loaded. */
-function loadModel(backend) {
-  const key = backend === 'wasm' || webGpuFailed ? 'wasm' : 'auto';
-  let model = models.get(key);
-  if (!model) {
-    model = openModel(key).catch((error) => {
-      console.warn('Open Tiles: no beat model; the built-in tracker instead', error);
-      models.delete(key);
-      return null;
-    });
-    models.set(key, model);
-  }
+/**
+ * The model, or null when it can't be loaded. Only WebAssembly: with threads it is faster than
+ * WebGPU was (8 s against 12 s for a 2.5-minute song), and ONNX Runtime's WebGPU build alone
+ * was a 7 MB download (round 12).
+ */
+function loadModel() {
+  model ??= openModel().catch((error) => {
+    console.warn('Open Tiles: no beat model; the built-in tracker instead', error);
+    model = null;
+    return null;
+  });
   return model;
 }
 
-async function openModel(key) {
-  modelBytes ??= await fetchModel();
-  if (key === 'auto' && (await hasWebGpu())) {
-    try {
-      const ort = await import(new URL('ort.webgpu.min.mjs', VENDOR).href);
-      configure(ort);
-      const model = await openBeatModel(ort, modelBytes, { executionProviders: ['webgpu'], logSeverityLevel: 3 });
-      return { ...model, backend: 'webgpu' };
-    } catch (error) {
-      webGpuFailed = true;
-      console.warn('Open Tiles: WebGPU unavailable for the beat model; WebAssembly instead', error);
-    }
-  }
+async function openModel() {
+  const bytes = await fetchModel();
   const ort = await import(new URL('ort.wasm.min.mjs', VENDOR).href);
   configure(ort);
-  const model = await openBeatModel(ort, modelBytes, { executionProviders: ['wasm'], logSeverityLevel: 3 });
-  return { ...model, backend: `wasm/${ort.env.wasm.numThreads}` };
+  const opened = await openBeatModel(ort, bytes, { executionProviders: ['wasm'], logSeverityLevel: 3 });
+  return { ...opened, backend: `wasm/${ort.env.wasm.numThreads}` };
 }
 
 async function fetchModel() {
@@ -150,14 +123,6 @@ function configure(ort) {
   ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
   ort.env.wasm.proxy = false;
   ort.env.logLevel = 'error';
-}
-
-async function hasWebGpu() {
-  try {
-    return !!(navigator.gpu && (await navigator.gpu.requestAdapter()));
-  } catch {
-    return false;
-  }
 }
 
 function codeOf(error) {

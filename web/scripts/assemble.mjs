@@ -25,15 +25,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const web = path.resolve(here, '..');
 const repo = path.resolve(web, '..');
 
-/** The files of onnxruntime-web the site uses (js/engine/worker.js): WebAssembly, and WebGPU where the browser has it. */
-export const ORT_FILES = [
-  'ort.wasm.min.mjs',
-  'ort-wasm-simd-threaded.mjs',
-  'ort-wasm-simd-threaded.wasm',
-  'ort.webgpu.min.mjs',
-  'ort-wasm-simd-threaded.asyncify.mjs',
-  'ort-wasm-simd-threaded.asyncify.wasm',
-];
+/** The files of onnxruntime-web the site uses (js/engine/worker.js): WebAssembly only (round 12: no WebGPU build, 27 MB). */
+export const ORT_FILES = ['ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'];
 
 /** ONNX Runtime's license (github.com/microsoft/onnxruntime/blob/main/LICENSE). */
 const ORT_LICENSE = `ONNX Runtime Web ${(() => {
@@ -180,7 +173,8 @@ function main() {
 
   const engine = firstExisting(options.engine, path.join(web, 'engine/build/dist/js/productionLibrary'), path.join(app, 'engine'));
   if (!engine || !existsSync(path.join(engine, 'opentiles-engine.mjs'))) throw new Error('No engine build: run the engine build (web/engine) or give --engine');
-  copyFiles(engine, path.join(out, 'engine'), (name) => /\.(mjs|map)$/.test(name));
+  // The source map stays out: half a megabyte no player needs.
+  copyFiles(engine, path.join(out, 'engine'), (name) => /\.mjs$/.test(name));
 
   // onnxruntime-web's dist folder: --ort (or $OT_ORT), else web/node_modules.
   const ort = firstExisting(options.ort, process.env.OT_ORT, path.join(web, 'node_modules/onnxruntime-web/dist'));

@@ -1,7 +1,8 @@
 // Makes a song's tiles in the browser, as the app's SongAnalyzer does on the phone: the song is
 // decoded here (Web Audio can only decode on the main thread), then a worker (worker.js) runs the
 // analysis with the Beat This! model (or the built-in tracker when the model can't run). One
-// analysis at a time; the worker keeps the model between songs.
+// analysis at a time; the worker keeps the model between songs, and goes when no song has been
+// analyzed for [IDLE_MS], so the model's memory is given back (round 12).
 
 import { engineReady } from './engine.js';
 
@@ -13,11 +14,15 @@ const DECODE_RATE = 44100;
 const MAX_SECONDS = 15 * 60 + 1;
 /** Share of the progress for reading and decoding; the rest is the analysis (as the app). */
 const DECODING_SHARE = 0.25;
+/** The worker (with the model, its threads and their memory) ends this long after the last song. */
+export const IDLE_MS = 30_000;
 
 let worker = null;
 let nextId = 1;
 let queue = Promise.resolve();
 let mode = 'normal';
+let pending = 0;
+let idleTimer = null;
 
 /**
  * How the analysis runs, as in the app: 'normal'; 'gentle' while a game is on screen (it rests
@@ -33,12 +38,17 @@ export function setAnalysisMode(next) {
  * song's [seed] (engine seedOf(id)). [onProgress] gets 0 to 99. Resolves to { chartJson,
  * beatSource, bpm, loudnessDb, peakDb, durationMs, playFromMs, playToMs, stats }; rejects with an
  * Error whose code is 'too-short', 'unsupported' (can't be read or decoded), 'aborted' ([signal])
- * or 'failed'. [backend] (for tests): 'auto' (WebGPU when the browser has it, else WebAssembly),
- * 'wasm', or 'none' (the built-in beat tracker).
+ * or 'failed'. [backend] (for tests): 'auto' or 'wasm' (the model, on WebAssembly), or 'none'
+ * (the built-in beat tracker).
  */
 export function analyzeSong(source, { seed = 0, onProgress = () => {}, signal = null, backend = 'auto' } = {}) {
+  pending++;
+  clearTimeout(idleTimer);
   const run = queue.then(() => analyzeNow(source, seed | 0, progressReporter(onProgress), signal, backend));
   queue = run.catch(() => {});
+  queue.then(() => {
+    if (--pending === 0) idleTimer = setTimeout(stopWorker, IDLE_MS);
+  });
   return run;
 }
 

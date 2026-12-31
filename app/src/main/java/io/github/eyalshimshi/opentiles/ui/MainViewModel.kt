@@ -499,6 +499,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** The app went to the background: never let a game or a recording run on unseen. */
     fun onAppPaused() {
         foreground.value = false
+        container.tileWork.refresh()
         when (val current = screenState.value) {
             is Screen.Game -> current.controller.pause()
             is Screen.Studio -> current.controller.pause()

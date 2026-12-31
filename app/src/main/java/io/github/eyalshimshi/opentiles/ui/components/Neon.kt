@@ -455,13 +455,18 @@ fun NeonProgress(progress: () -> Float, modifier: Modifier = Modifier, color: Co
     }
 }
 
-/** A panel in the design's surface color and shape, with an edge in [color] (or the design's ink). */
+/**
+ * A panel in the design's surface color and shape, with an edge in [color] (or the design's ink).
+ * A [raised] one floats over other things (a dialog, a menu over the game, a message): it is
+ * opaque even in the glass designs, so its words stay readable.
+ */
 @Composable
 fun NeonPanel(
     modifier: Modifier = Modifier,
     color: Color = LocalNeon.current.accent,
     glow: Boolean = false,
     padding: Dp = 16.dp,
+    raised: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = NeonShapes.Panel
@@ -473,7 +478,7 @@ fun NeonPanel(
             .neonGlow(if (glow) color else Color.Transparent, shape, 0.7f)
             .hardShadow(shape, design.shadow, ink)
             .clip(shape)
-            .background(Neon.Surface)
+            .background(if (raised) Neon.Raised else Neon.Surface)
             .border(if (inked) 2.5.dp else 1.dp, if (inked) ink else color.copy(alpha = if (glow) 0.9f else 0.4f), shape)
             .padding(padding),
         content = content,
@@ -484,7 +489,7 @@ fun NeonPanel(
 @Composable
 fun NeonDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
-        NeonPanel(Modifier.fillMaxWidth(), glow = true, padding = 20.dp) {
+        NeonPanel(Modifier.fillMaxWidth(), glow = true, padding = 20.dp, raised = true) {
             GlowText(title.uppercase(), style = MaterialTheme.typography.titleLarge, maxLines = 2)
             Spacer(Modifier.height(16.dp))
             Column(Modifier.verticalScroll(rememberScrollState()), content = content)

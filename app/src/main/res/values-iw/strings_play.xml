@@ -32,6 +32,12 @@
     <string name="settings_tiles_while_playing">הכנת אריחים בזמן משחק</string>
     <string name="settings_tiles_while_playing_summary">שירים שהוספתם מקבלים אריחים בזמן שאתם מנגנים שירים אחרים. כבוי: הם מחכים עד שיוצאים מהמשחק, למשחק הכי חלק בטלפון איטי. Tap Studio והכיול תמיד מחכים, כדי שהתזמון שלהם יישאר מדויק.</string>
     <string name="settings_tiles_background">המשך הכנת אריחים ברקע</string>
+    <string name="settings_notifications_off">ההתראות כבויות</string>
+    <string name="settings_notifications_off_summary">Open Tiles לא יכולה להראות את השירים שבהכנה, ויש טלפונים שסוגרים אפליקציות שעובדות בלי להיראות. הקישו כדי להפעיל אותן.</string>
+    <string name="settings_battery_optimized">השימוש בסוללה מותאם</string>
+    <string name="settings_battery_optimized_summary">Android עלולה לעצור את Open Tiles ברקע. הקישו, ואז סוללה ← ללא הגבלה.</string>
+    <string name="settings_still_closed">עדיין נסגרת ברקע?</string>
+    <string name="settings_still_closed_summary">יש טלפונים (Xiaomi, Samsung, Huawei, OnePlus…) שסוגרים אפליקציות בכל זאת: באתר dontkillmyapp.com מוסבר מה לשנות בטלפון שלכם.</string>
     <string name="settings_tiles_background_summary">האריחים ממשיכים להיות מוכנים כשיוצאים מ־Open Tiles או מכבים את המסך, עם התראה שקטה על ההתקדמות. כבוי: רק כש־Open Tiles פתוח.</string>
     <string name="tiles_channel">הכנת אריחים</string>
     <string name="tiles_notification_title">מכין אריחים</string>

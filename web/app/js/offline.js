@@ -1,12 +1,12 @@
 // Makes Open Tiles work without a connection: once the page has settled, the service worker
 // (sw.js) is asked to keep the files the site needs (the code the page loaded, the tile engine
-// and its worker, the starter songs' charts). Installed as an app, the big files are kept too:
-// the starter songs, the beat model and ONNX Runtime (else they are kept when first used).
+// and its worker, the starter songs' charts). The big files (each starter song, the beat model
+// and ONNX Runtime) are kept when first used, installed as an app too: nothing big is downloaded
+// ahead (round 12; installing used to fetch about 40 MB).
 
 const ENGINE_FILES = ['engine/opentiles-engine.mjs', 'js/engine/analysis.js', 'js/engine/engine.js', 'js/engine/worker.js', 'js/engine/beat-model.js'];
 const SHELL_FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable.svg', 'fonts/audiowide.ttf', 'songs/index.json'];
 
-const installed = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
 
 /** The site's own files the page has loaded so far, relative to the site. */
 function loadedFiles(base) {
@@ -17,27 +17,16 @@ function loadedFiles(base) {
     .map((url) => url.slice(base.length).split('#')[0].split('?')[0]);
 }
 
-async function songFiles() {
+async function chartFiles() {
   try {
     const response = await fetch('songs/index.json');
-    if (!response.ok) return { charts: [], audio: [] };
+    if (!response.ok) return [];
     const list = await response.json();
     const songs = Array.isArray(list) ? list : [];
-    return {
-      charts: songs.map((song) => (typeof song.chart === 'string' ? `songs/${song.chart}` : null)).filter(Boolean),
-      audio: songs.map((song) => (typeof song.file === 'string' ? `songs/${song.file}` : null)).filter(Boolean),
-    };
+    return songs.map((song) => (typeof song.chart === 'string' ? `songs/${song.chart}` : null)).filter(Boolean);
   } catch {
-    return { charts: [], audio: [] };
+    return [];
   }
-}
-
-function modelFiles() {
-  const files = ['model/beat_this_small0.onnx'];
-  // The worker runs the model on WebGPU where there is one, with ONNX Runtime's asyncify build.
-  if (navigator.gpu) files.push('vendor/ort/ort.webgpu.min.mjs', 'vendor/ort/ort-wasm-simd-threaded.asyncify.mjs', 'vendor/ort/ort-wasm-simd-threaded.asyncify.wasm');
-  else files.push('vendor/ort/ort.wasm.min.mjs', 'vendor/ort/ort-wasm-simd-threaded.mjs', 'vendor/ort/ort-wasm-simd-threaded.wasm');
-  return files;
 }
 
 /** Asks the service worker to keep what Open Tiles needs offline (files it has already are skipped). */
@@ -47,11 +36,7 @@ export async function keepOffline() {
   const worker = registration.active;
   if (!worker) return;
   const base = new URL('./', location.href).href;
-  const { charts, audio } = await songFiles();
-  const files = new Set([...SHELL_FILES, ...ENGINE_FILES, ...loadedFiles(base), ...charts]);
-  if (installed()) {
-    for (const file of [...audio, ...modelFiles()]) files.add(file);
-  }
+  const files = new Set([...SHELL_FILES, ...ENGINE_FILES, ...loadedFiles(base), ...(await chartFiles())]);
   worker.postMessage({ type: 'keep', files: [...files] });
 }
 

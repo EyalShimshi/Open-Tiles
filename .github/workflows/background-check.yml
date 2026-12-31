@@ -1,0 +1,52 @@
+name: Background check
+
+# GitHub #16: whether Open Tiles keeps making tiles in the background on Android 15 and 16 (the
+# smoke test checks Android 14). Run it from the Actions tab with a build's release tag, or none
+# for the newest build; .github/scripts/background-check.sh says what it checks.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Release tag whose APK to check, e.g. build-35 (empty: the newest)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [35, 36]
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Download the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          tag="$RELEASE"
+          if [ -z "$tag" ]; then tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName'); fi
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'open-tiles-*.apk' --output open-tiles.apk
+          echo "Checking $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Make tiles in the background on Android API ${{ matrix.api-level }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash .github/scripts/background-check.sh open-tiles.apk

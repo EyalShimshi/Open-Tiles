@@ -11,7 +11,9 @@ const BANDS = 128;
  * -node) and session [options]. Resolves to { run(job, count, onWindow, signal), release() }.
  */
 export async function openBeatModel(ort, model, options = {}) {
-  const session = await ort.InferenceSession.create(model, { graphOptimizationLevel: 'all', ...options });
+  // As the app: the attention matrices are large, so their memory isn't kept in an arena or planned
+  // ahead (WebAssembly memory never shrinks: this keeps the analysis's peak, and the tab, lighter).
+  const session = await ort.InferenceSession.create(model, { graphOptimizationLevel: 'all', enableCpuMemArena: false, enableMemPattern: false, ...options });
   const input = session.inputNames[0];
   const outputs = session.outputNames;
   const beat = outputs.includes('beat') ? 'beat' : outputs[0];

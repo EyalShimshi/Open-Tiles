@@ -819,6 +819,7 @@ internal fun Overlay(title: String, body: String?, color: Color = LocalNeon.curr
             color = color,
             glow = true,
             padding = 24.dp,
+            raised = true,
             modifier = Modifier
                 .widthIn(max = 380.dp)
                 .padding(24.dp)

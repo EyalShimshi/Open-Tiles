@@ -8,6 +8,10 @@
 // The big files that rarely change (the beat model, ONNX Runtime, the songs, the font) are kept
 // when first used, or ahead when the page asks ('keep' messages from js/offline.js).
 // In development (VERSION 'dev', no precache.json) everything comes from the network first.
+//
+// Everything this worker answers gets the headers that make the page cross-origin isolated, which
+// GitHub Pages can't send: from the second visit on, ONNX Runtime runs the beat model on up to
+// four threads (twice as fast). The site loads only its own files, so nothing is blocked.
 const VERSION = 'dev';
 const ASSETS_VERSION = 'dev';
 const SHELL = `open-tiles-shell-${VERSION}`;
@@ -75,10 +79,20 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith(scope)) return;
   if (url.pathname === `${scope}sw.js` || url.pathname === `${scope}precache.json`) return;
-  if (isAsset(url.pathname)) event.respondWith(cacheFirst(request, ASSETS));
-  else if (DEV) event.respondWith(networkFirst(request));
-  else event.respondWith(request.mode === 'navigate' && isPage(url.pathname) ? page(request) : cacheFirst(request, SHELL));
+  if (isAsset(url.pathname)) event.respondWith(cacheFirst(request, ASSETS).then(isolated));
+  else if (DEV) event.respondWith(networkFirst(request).then(isolated));
+  else event.respondWith((request.mode === 'navigate' && isPage(url.pathname) ? page(request) : cacheFirst(request, SHELL)).then(isolated));
 });
+
+/** [response] with the cross-origin isolation headers (the page, its workers and their files). */
+function isolated(response) {
+  if (!response || response.status === 0 || response.type === 'opaqueredirect' || response.redirected) return response;
+  const headers = new Headers(response.headers);
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+  const empty = response.status === 204 || response.status === 304;
+  return new Response(empty ? null : response.body, { status: response.status, statusText: response.statusText, headers });
+}
 
 /** The app's own page: the site's folder or index.html (not, say, a license file opened directly). */
 function isPage(path) {

@@ -267,7 +267,9 @@ try {
     `(() => { const row = [...document.querySelectorAll('.song-row')].find((r) => /click-track/.test(r.textContent)); return row && !row.classList.contains('song-row--busy') && row.querySelector('.song-row__status').textContent; })()`,
     { timeout: ANALYSIS_MS, interval: 500 },
   );
+  const isolated = await page.evaluate('self.crossOriginIsolated');
   step('Its tiles are made in the browser', /BPM/.test(analyzed ?? ''), analyzed ?? 'timed out');
+  if (!isolated) warnings.push('The song was analyzed without cross-origin isolation: the model ran on one thread');
   await shot(page, '11c-song-analyzed');
   if (added) {
     await page.click('.song-row');
@@ -363,6 +365,21 @@ try {
   }
   const kept = await page.waitFor(`navigator.serviceWorker?.controller ? caches.keys().then((names) => names.length > 0) : false`, { timeout: 10000 });
   if (kept) {
+    // From the second visit, the service worker's headers isolate the page, so the beat model gets threads.
+    await open(page);
+    await page.waitFor(`${songRows} >= ${starterCount}`, { timeout: 15000 });
+    step('The service worker makes the page cross-origin isolated', (await page.evaluate('self.crossOriginIsolated')) === true);
+    // Isolated, the beat model gets threads (its worker's files come through the service worker too).
+    const threaded = await page.evaluate(`(async () => {
+      const songs = await (await fetch('songs/index.json')).json();
+      const song = songs.find((s) => /\\.mp3$/.test(s.file));
+      const { analyzeSong } = await import('./js/engine/analysis.js');
+      const result = await analyzeSong('songs/' + song.file, { seed: 1 });
+      return { backend: result.stats.backend, cores: navigator.hardwareConcurrency || 1 };
+    })()`);
+    const threads = Number(/^wasm\/(\d+)$/.exec(threaded?.backend ?? '')?.[1] ?? 0);
+    if (threaded?.cores > 2) step('Isolated, the beat model runs on several threads', threads > 1, JSON.stringify(threaded));
+    else warnings.push(`Only ${threaded?.cores} cores: the beat model's threads weren't checked (${JSON.stringify(threaded)})`);
     await sleep(3000);
     server.kill();
     await sleep(300);

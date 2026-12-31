@@ -32,6 +32,12 @@
     <string name="settings_tiles_while_playing">Make tiles while you play</string>
     <string name="settings_tiles_while_playing_summary">Songs you added get their tiles while you play other songs. Off: they wait until you leave the game, for the smoothest game on a slower phone. Tap Studio and the calibration always wait, so their timing stays exact.</string>
     <string name="settings_tiles_background">Keep making tiles in the background</string>
+    <string name="settings_notifications_off">Notifications are off</string>
+    <string name="settings_notifications_off_summary">Open Tiles can\'t show the songs being made, and some phones close apps that work unseen. Tap to turn them on.</string>
+    <string name="settings_battery_optimized">Battery use is optimized</string>
+    <string name="settings_battery_optimized_summary">Android may stop Open Tiles in the background. Tap, then Battery → Unrestricted.</string>
+    <string name="settings_still_closed">Still closed in the background?</string>
+    <string name="settings_still_closed_summary">Some phones (Xiaomi, Samsung, Huawei, OnePlus…) close apps anyway: dontkillmyapp.com shows what to change on yours.</string>
     <string name="settings_tiles_background_summary">Tiles go on being made when you leave Open Tiles or turn the screen off, with a quiet notification of how far they are. Off: only while Open Tiles is open.</string>
     <string name="tiles_channel">Making tiles</string>
     <string name="tiles_notification_title">Making tiles</string>

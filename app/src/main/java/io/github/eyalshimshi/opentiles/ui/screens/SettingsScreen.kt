@@ -1,5 +1,11 @@
 package io.github.eyalshimshi.opentiles.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,14 +26,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.eyalshimshi.opentiles.BuildConfig
 import io.github.eyalshimshi.opentiles.audio.AudioOutput
@@ -74,6 +84,7 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val recorded = songs.orEmpty().count { it.takes > 0 }
     val advanced = settings.advanced
+    val background = rememberBackgroundState()
     Column(Modifier.fillMaxSize()) {
         NeonTopBar(stringResource(R.string.settings_title), onBack)
         Column(
@@ -155,6 +166,13 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                 )
             }
 
+            // GitHub #16: without notifications the tiles are made unseen, and some phones close such apps.
+            if (!advanced && settings.tilesInBackground && !background.notifications) {
+                SettingsGroup(stringResource(R.string.settings_making_tiles)) {
+                    NotificationsOffRow()
+                }
+            }
+
             if (advanced) {
                 SettingsGroup(stringResource(R.string.settings_game)) {
                     SwitchRow(
@@ -195,6 +213,7 @@ fun SettingsScreen(settings: AppSettings, viewModel: MainViewModel, onBack: () -
                         checked = settings.tilesInBackground,
                         onChange = viewModel::setTilesInBackground,
                     )
+                    if (settings.tilesInBackground) BackgroundHelpRows(background)
                 }
 
                 SettingsGroup(stringResource(R.string.settings_tuning)) {
@@ -345,3 +364,74 @@ private fun speedName(speed: TileSpeed): Int = when (speed) {
     TileSpeed.NORMAL -> R.string.speed_normal
     TileSpeed.FASTER -> R.string.speed_faster
 }
+
+/** What Android allows Open Tiles in the background (GitHub #16). */
+private class BackgroundState(val notifications: Boolean, val unrestricted: Boolean)
+
+/** Read again each time the screen comes back, as from the system settings these rows open. */
+@Composable
+private fun rememberBackgroundState(): BackgroundState {
+    val context = LocalContext.current
+    var state by remember { mutableStateOf(backgroundState(context)) }
+    LifecycleResumeEffect(Unit) {
+        state = backgroundState(context)
+        onPauseOrDispose {}
+    }
+    return state
+}
+
+private fun backgroundState(context: Context) = BackgroundState(
+    notifications = NotificationManagerCompat.from(context).areNotificationsEnabled(),
+    unrestricted = context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true,
+)
+
+@Composable
+private fun NotificationsOffRow() {
+    val context = LocalContext.current
+    ClickRow(
+        title = stringResource(R.string.settings_notifications_off),
+        summary = stringResource(R.string.settings_notifications_off_summary),
+        onClick = {
+            openSystemSettings(context, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        },
+    )
+}
+
+/** Under Keep making tiles in the background: what may stop it on this phone, and where to change it. */
+@Composable
+private fun BackgroundHelpRows(state: BackgroundState) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    if (!state.notifications) {
+        RowDivider()
+        NotificationsOffRow()
+    }
+    if (!state.unrestricted) {
+        RowDivider()
+        ClickRow(
+            title = stringResource(R.string.settings_battery_optimized),
+            summary = stringResource(R.string.settings_battery_optimized_summary),
+            onClick = { openSystemSettings(context, appDetails(context)) },
+        )
+    }
+    RowDivider()
+    ClickRow(
+        title = stringResource(R.string.settings_still_closed),
+        summary = stringResource(R.string.settings_still_closed_summary),
+        onClick = { uriHandler.openUri(DONT_KILL_MY_APP_URL) },
+    )
+}
+
+private fun appDetails(context: Context) = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+
+/** Opens [intent], or the app's page in the system settings where a phone has no such screen. */
+private fun openSystemSettings(context: Context, intent: Intent) {
+    try {
+        context.startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        context.startActivity(appDetails(context))
+    }
+}
+
+/** How to keep apps working in the background, phone maker by phone maker. */
+private const val DONT_KILL_MY_APP_URL = "https://dontkillmyapp.com/"

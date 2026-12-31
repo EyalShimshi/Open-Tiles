@@ -24,6 +24,8 @@ object Neon {
     val Background: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.background
     val Surface: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.surface
     val SurfaceHigh: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.surfaceHigh
+    /** Panels that float over other things: always opaque. */
+    val Raised: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.raised
     val Text: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.text
     val TextMuted: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.textMuted
     val Danger: Color @Composable @ReadOnlyComposable get() = LocalDesign.current.palette.danger

@@ -416,6 +416,7 @@ internal fun Toast(text: String, onGone: () -> Unit, modifier: Modifier) {
     }
     NeonPanel(
         glow = true,
+        raised = true,
         modifier = modifier
             .navigationBarsPadding()
             .padding(16.dp)

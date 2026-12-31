@@ -16,9 +16,13 @@ The same game as the Android app, made for the browser: **https://www.shimshii.c
 - **`app/`** is the site: plain ES modules with no build step. The screens use Preact + htm
   (`app/vendor/`); the board is one canvas drawn each frame with no other work, so games stay
   smooth. `js/game/` is the game (board, controls, results, calibration), `js/engine/` runs the
-  analysis in a Web Worker with Beat This! on ONNX Runtime Web (WebGPU where there is one, else
-  WebAssembly), and the rest is the app around it (home, albums, the song panel, modifiers,
-  settings, storage in IndexedDB, the service worker that makes it work offline). The words are
+  analysis in a Web Worker with Beat This! on ONNX Runtime Web (WebAssembly; the worker ends 30 s
+  after the last song, giving its memory back), and the rest is the app around it (home, albums,
+  the song panel, modifiers, settings, storage in IndexedDB, the service worker that makes it work
+  offline). The service worker also adds the headers that make the page cross-origin isolated
+  (GitHub Pages can't send them), so from the second visit the model runs on up to four threads,
+  about twice as fast. The big files (the model, ONNX Runtime, each song) are downloaded only when
+  first needed (SPEC D-108). The words are
   the Android app's own (`js/strings.gen.js`, made from `strings*.xml` by
   `scripts/strings.mjs`), with a few of the web's own (`js/web-strings.js`, game words in
   `js/game/`).
@@ -45,7 +49,7 @@ node scripts/precompute.mjs ../precomputed                               # start
 node scripts/assemble.mjs ../site --charts ../precomputed                # the whole site, as CI makes it
 node scripts/serve.mjs ../site 8080                                      # then http://localhost:8080/Open-Tiles/
 node scripts/smoke.mjs ../site --shots=../shots                          # the headless-Chrome check (--quick for less)
-node scripts/analysis-check.mjs ../site                                  # songs analyzed in a real browser
+node scripts/analysis-check.mjs ../site                                  # songs analyzed in a real browser (isolated, as published)
 ```
 
 The model is `app/src/main/assets/beat_this_small0.onnx` (CI exports it; on a computer, take it

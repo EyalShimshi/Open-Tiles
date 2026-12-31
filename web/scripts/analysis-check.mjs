@@ -16,6 +16,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const BASE = '/Open-Tiles/';
+/** As the published site's service worker adds them (sw.js): the page is cross-origin isolated, so the model gets threads. */
+const ISOLATION = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -62,7 +64,7 @@ window.runCheck = async (file, id, backend) => {
   const chart = E.WebChart.parse(result.chartJson);
   const facts = Object.fromEntries(E.difficulties().map((d) => [d, JSON.parse(chart.facts(d)).tiles]));
   return { seconds, progress, facts, beatSource: result.beatSource, bpm: result.bpm, durationMs: result.durationMs,
-    stats: result.stats, chartJson: result.chartJson, gpu: !!navigator.gpu, isolated: crossOriginIsolated };
+    stats: result.stats, chartJson: result.chartJson, isolated: crossOriginIsolated };
 };
 /** The errors analyzeSong reports: { unsupported, tooShort, aborted } as the codes it gave. */
 window.runErrors = async (file) => {
@@ -93,13 +95,13 @@ function serve(site) {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (!url.pathname.startsWith(BASE)) return res.writeHead(404).end();
     const inside = decodeURIComponent(url.pathname.slice(BASE.length));
-    if (inside === '__analysis-check.html') return res.writeHead(200, { 'Content-Type': TYPES['.html'] }).end(checkPage(site));
-    if (inside === '__analysis-check.js') return res.writeHead(200, { 'Content-Type': TYPES['.js'] }).end(CHECK_SCRIPT);
+    if (inside === '__analysis-check.html') return res.writeHead(200, { ...ISOLATION, 'Content-Type': TYPES['.html'] }).end(checkPage(site));
+    if (inside === '__analysis-check.js') return res.writeHead(200, { ...ISOLATION, 'Content-Type': TYPES['.js'] }).end(CHECK_SCRIPT);
     const file = path.resolve(site, inside || 'index.html');
     if (!file.startsWith(site + path.sep)) return res.writeHead(403).end();
     const info = await stat(file).catch(() => null);
     if (!info?.isFile()) return res.writeHead(404).end();
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { ...ISOLATION, 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(await readFile(file));
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
@@ -244,7 +246,7 @@ async function main() {
     const result = await page.evaluate(`runCheck(${JSON.stringify(song.file)}, ${JSON.stringify(song.id)}, ${JSON.stringify(options.backend)})`);
     const ahead = JSON.parse(readFileSync(path.join(options.site, 'songs', song.chart), 'utf8'));
     const agreement = beatAgreement(result.chartJson, ahead.chart);
-    console.log(`${song.id}: ${result.seconds.toFixed(1)} s in the browser (${JSON.stringify(result.stats)}), WebGPU API ${result.gpu}, isolated ${result.isolated}`);
+    console.log(`${song.id}: ${result.seconds.toFixed(1)} s in the browser (${JSON.stringify(result.stats)}), isolated ${result.isolated}`);
     console.log(`  ${result.beatSource}, ${result.bpm.toFixed(1)} BPM, tiles ${JSON.stringify(result.facts)}; precomputed: ${ahead.beatSource}, ${ahead.bpm.toFixed(1)} BPM`);
     console.log(`  beats within 20 ms of the precomputed chart's: ${(agreement * 100).toFixed(1)}%`);
     console.log(`  progress: ${result.progress.map(([p, ms]) => `${p}@${(ms / 1000).toFixed(1)}`).join(' ')}`);
