@@ -31,6 +31,9 @@ report() {
     echo "memory: ${memory:-?}"
     echo "songs made: $(made_count) of 10"
     adb logcat -d -s OpenTiles:* | grep -iE 'background|tile service|Tiles for|time limit' | tail -n 6
+    # Why the service couldn't go to the foreground: the exception, and what Android logged about it.
+    adb logcat -d -s OpenTiles:W | grep -vE 'Tiles for' | grep -A 6 "Can't keep making tiles" | head -n 14
+    adb logcat -d | grep -iE 'ActivityManager|ActiveServices' | grep -iE 'opentiles|fgs|foreground' | grep -iE 'not allowed|denied|exception|time limit|type' | tail -n 8
     echo '```'
   } | tee -a "$summary"
   if [ "$(made_count)" -ge 10 ]; then return 0; fi
