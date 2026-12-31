@@ -113,17 +113,36 @@ class TileService : Service() {
         stopSelf()
     }
 
-    private fun goForeground(notification: Notification): Boolean = try {
-        val type = when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            else -> 0
+    /**
+     * Media processing on Android 15 and newer, else data sync (each has its own six hours a day on
+     * Android 15+, so one refused falls back to the other). Android's own call, not ServiceCompat's:
+     * androidx.core drops types newer than it knows, so media processing reached Android as "none",
+     * which it refuses, and from Android 15 the tiles were never made in the background (GitHub #16).
+     */
+    private fun goForeground(notification: Notification): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return try {
+                startForeground(NOTIFICATION_ID, notification)
+                true
+            } catch (e: Exception) {
+                Log.w(TAG, "Can't keep making tiles in the background", e)
+                false
+            }
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
-        true
-    } catch (e: Exception) {
-        Log.w(TAG, "Can't keep making tiles in the background", e)
-        false
+        val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        }
+        for (type in types) {
+            try {
+                startForeground(NOTIFICATION_ID, notification, type)
+                return true
+            } catch (e: Exception) {
+                Log.w(TAG, "Can't keep making tiles in the background (service type $type)", e)
+            }
+        }
+        return false
     }
 
     private fun show(notification: Notification) {

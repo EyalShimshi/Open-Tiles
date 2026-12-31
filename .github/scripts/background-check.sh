@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # GitHub #16: makes tiles with Open Tiles in the background on this emulator and reports whether it
 # kept going: the tile service, its notification, the process's priority and memory, and the songs
-# made, first with the screen on, then with the screen off and the phone in Doze. Android 15 and
+# made, first with the screen on, then with the screen off and the phone in Doze (and why Android
+# refused the service, if it did: until round 13 it got the type "none" on Android 15+). Android 15 and
 # newer run the service as media processing, Android 14 (the smoke test) as data sync. Fails if
 # Open Tiles was closed, or the service wasn't in the foreground, while songs were still waiting.
 # Usage: background-check.sh <apk>

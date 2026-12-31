@@ -1,9 +1,14 @@
 name: Background check
 
 # GitHub #16: whether Open Tiles keeps making tiles in the background on Android 15 and 16 (the
-# smoke test checks Android 14). Run it from the Actions tab with a build's release tag, or none
-# for the newest build; .github/scripts/background-check.sh says what it checks.
+# smoke test checks Android 14; Android 15 refused the service until round 13). Runs after each
+# successful build of main, on its pre-release; or from the Actions tab with a build's release
+# tag (none: the newest). .github/scripts/background-check.sh says what it checks.
 on:
+  workflow_run:
+    workflows: ["Build APK"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       release:
@@ -16,6 +21,7 @@ permissions:
 
 jobs:
   check:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -29,7 +35,7 @@ jobs:
       - name: Download the APK
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE: ${{ inputs.release }}
+          RELEASE: ${{ github.event_name == 'workflow_run' && format('build-{0}', github.event.workflow_run.run_number) || inputs.release }}
         run: |
           tag="$RELEASE"
           if [ -z "$tag" ]; then tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName'); fi
